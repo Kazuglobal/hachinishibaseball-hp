@@ -25,7 +25,7 @@ export class BreadcrumbComponent implements OnInit {
     'alumni-activities': 'OB活躍情報',
     'match-results': '試合結果',
     'support': 'ご支援のお願い',
-    'cheer': '現役応援 投げ銭',
+    'cheer': '現役応援 記念ボール寄付',
     'contact': 'お問い合わせ',
     'activities': '活動報告一覧',
     'activity': '活動報告詳細',
