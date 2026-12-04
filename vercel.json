@@ -140,6 +140,10 @@
       "destination": "/alumni-voice/nozaki-junsei.html"
     },
     {
+      "source": "/alumni-voice/sato-yasumasa",
+      "destination": "/alumni-voice/sato-yasumasa.html"
+    },
+    {
       "source": "/((?!api/|.*\\..*).*)",
       "destination": "/index.html"
     }
