@@ -12,6 +12,8 @@ export interface AlumniVoiceLink {
 export interface AlumniVoice {
   id: string;
   image: string;
+  /** 記事ページ上部の写真の表示位置(CSS object-position)。省略時は中央 */
+  imagePosition?: string;
   title: string;
   family: string;
   generation: string;
