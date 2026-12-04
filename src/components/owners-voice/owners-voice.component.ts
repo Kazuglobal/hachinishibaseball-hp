@@ -35,10 +35,10 @@ export class OwnersVoiceComponent implements OnInit, OnDestroy {
       family: '45期生 - 宮崎 一綺 様',
     },
     {
-      id: 'coming-soon-4',
-      image: 'https://picsum.photos/seed/alumni4/800/1000',
-      title: '準備中',
-      family: '準備中',
+      id: 'sato-yasumasa',
+      image: '/assets/images/sato-yasumasa1.jpg',
+      title: '「人生は一度きり。とりあえず、やってみる。」— 一度は野球部を離れた投手が、挑戦で切り拓いた道',
+      family: '25期生 - 佐藤 泰正 様',
     },
   ];
   
