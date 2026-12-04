@@ -17,6 +17,12 @@ export class OwnersVoiceComponent implements OnInit, OnDestroy {
 
   voices = [
     {
+      id: 'sato-yasumasa',
+      image: '/assets/images/sato-yasumasa1.jpg',
+      title: '「人生は一度きり。とりあえず、やってみる。」— 一度は野球部を離れた投手が、挑戦で切り拓いた道',
+      family: '25期生 - 佐藤 泰正 様',
+    },
+    {
       id: 'hayashino-satoshi',
       image: '/assets/images/hayashino.jpg',
       title: '野球部での経験が、今の自分の礎です。',
@@ -33,12 +39,6 @@ export class OwnersVoiceComponent implements OnInit, OnDestroy {
       image: '/assets/images/miyazaki-card.png',
       title: '甲子園は通過点 — 初代甲子園キャプテンが語る、仲間と歩んだ道',
       family: '45期生 - 宮崎 一綺 様',
-    },
-    {
-      id: 'sato-yasumasa',
-      image: '/assets/images/sato-yasumasa1.jpg',
-      title: '「人生は一度きり。とりあえず、やってみる。」— 一度は野球部を離れた投手が、挑戦で切り拓いた道',
-      family: '25期生 - 佐藤 泰正 様',
     },
   ];
   
@@ -66,8 +66,8 @@ export class OwnersVoiceComponent implements OnInit, OnDestroy {
 
   constructor(@Inject(PLATFORM_ID) platformId: object) {
     this.isBrowser = isPlatformBrowser(platformId);
-    // 初期表示で林野さんの記事が先頭にくるように設定
-    const initialIndex = this.voices.findIndex(v => v.id === 'hayashino-satoshi');
+    // 初期表示で佐藤さんの記事が先頭にくるように設定
+    const initialIndex = this.voices.findIndex(v => v.id === 'sato-yasumasa');
     this.currentIndex.set(initialIndex >= 0 ? initialIndex : 0);
   }
 
