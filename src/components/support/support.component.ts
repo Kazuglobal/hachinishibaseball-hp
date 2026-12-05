@@ -158,9 +158,8 @@ export class SupportComponent implements OnInit {
   ];
 
   // 2026年の支援者一覧
-  donors2026: Donor[] = [
-    { period: '25期', names: ['小川 貴史 様'] }
-  ];
+  // ※小川 貴史 様（25期）はオンライン会費納入者ユニフォーム枠で表示（重複掲載を避けるためここからは除外）
+  donors2026: Donor[] = [];
 
   // ミニチュアユニフォーム用にフラット化した一覧
   readonly uniformDonors2026: UniformDonorItem[] = this.flattenDonors(this.donors2026, 2026);
@@ -168,9 +167,7 @@ export class SupportComponent implements OnInit {
   readonly uniformDonors2024: UniformDonorItem[] = this.flattenDonors(this.donors, 2024);
 
   // 支援者一覧へ移行済みのオンライン納入セッションID（重複表示防止）
-  private readonly migratedOnlineSessionIds = new Set<string>([
-    'cs_live_agL5ZmsPJTYg7Kc8XYxHN0JVXCzdgjAWfUbZpZ6yTG9cZEuSBU5hhmvufo', // 25期 小川 貴史 様（2026年支援者一覧へ掲載）
-  ]);
+  private readonly migratedOnlineSessionIds = new Set<string>([]);
 
   // オンライン納入者（自動反映分）をユニフォームアイテムに変換
   readonly onlineUniformDonors = computed<UniformDonorItem[]>(() =>
