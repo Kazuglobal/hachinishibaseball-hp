@@ -94,7 +94,7 @@ export class CheerTippingComponent implements OnInit {
     this.seoService.updateSEO({
       title: '現役応援 記念ボール寄付 | 八戸西高校野球部OB会',
       description:
-        '1口500円から八戸西高校野球部の練習球を支援！ご寄付いただくと、Blender 3D記念ボール演出とともに「青森県立八戸西高等学校 記念ボール（お名前・回期入り）」を進呈・保存いただけます。',
+        '1口500円から八戸西高校野球部の練習球を支援！ご寄付いただくと、寄付者一覧にお名前が掲載され、3D記念ボール演出とともにお名前入りの記念ボール画像を保存いただけます（実物の発送はありません）。OB以外の方も受け付けています。',
       keywords:
         '八戸西高校,八戸西高校野球部,OB会,応援,投げ銭,寄付,500円,記念ボール,練習球支援',
       url: 'https://hachinohenishibaseball.com/cheer',
