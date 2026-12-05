@@ -3,6 +3,28 @@
     <h1 class="sr-only">八戸西高等学校野球部OB会 現役応援 記念ボール寄付</h1>
     <app-section-title mainTitle="現役応援 記念ボール寄付" subTitle="1球500円からの練習球支援"></app-section-title>
 
+    <!-- 重要なお知らせ：実物の発送なし／OB以外も歓迎 -->
+    <div class="mt-8 max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="bg-white border-2 border-[#B31B1B] rounded-lg p-5 shadow-sm">
+        <p class="text-xs font-bold tracking-widest text-[#B31B1B] mb-1">ご寄付いただくと</p>
+        <p class="font-serif-jp text-lg sm:text-xl font-bold text-[#002D62] leading-snug">
+          寄付者一覧に<span class="text-[#B31B1B]">お名前が掲載</span>されます
+        </p>
+        <p class="text-xs sm:text-sm text-gray-700 leading-relaxed mt-2">
+          お名前入りの記念ボール画像（デジタル）を保存できます。<strong>実物のボールが届くわけではありません</strong>のでご了承ください。
+        </p>
+      </div>
+      <div class="bg-[#002D62] text-white rounded-lg p-5 shadow-sm">
+        <p class="text-xs font-bold tracking-widest text-white/75 mb-1">どなたでもご参加いただけます</p>
+        <p class="font-serif-jp text-lg sm:text-xl font-bold leading-snug">
+          <span class="text-yellow-300">OB以外の方</span>のご寄付も受け付けています
+        </p>
+        <p class="text-xs sm:text-sm text-white/90 leading-relaxed mt-2">
+          保護者・ご家族・地域の方・野球ファンの方など、どなたでも1球500円から応援できます。
+        </p>
+      </div>
+    </div>
+
     <!-- 決済確認中オーバーレイ -->
     @if (isVerifying()) {
       <div class="fixed inset-0 z-[90] bg-black/65 flex items-center justify-center p-4">
@@ -41,11 +63,11 @@
               MEMORIAL BALL SUPPORT — 1球 500円
             </p>
             <h2 class="font-serif-jp text-2xl sm:text-3xl font-bold text-[#002D62] leading-snug mb-4">
-              練習球の寄付で、<br />八戸西高等学校 記念ボールを進呈
+              練習球の寄付で、<br />寄付者一覧にお名前が載ります
             </h2>
             <p class="text-sm sm:text-[15px] text-gray-700 leading-8">
               現役部員の打撃練習・硬式球を1球500円からご支援いただけます。
-              ご寄付いただいた方には、部員の応援映像とともに、お名前・回期・シリアル番号入りの「青森県立八戸西高等学校 記念ボール」を進呈（画像保存可）し、下部の記念ボール一覧へ掲載いたします。
+              ご寄付いただいた方のお名前・回期（立場）・シリアル番号を、下部の記念ボール一覧へ掲載いたします。部員の応援映像とともに、お名前入りの記念ボール画像（デジタル）も保存できます。<strong>実物のボールの発送はありません。</strong>OB以外の方もご参加いただけます。
             </p>
           </div>
 
@@ -131,7 +153,7 @@
           <!-- お名前 -->
           <div>
             <label for="cheer-name" class="block text-sm font-semibold text-gray-800 mb-1.5">
-              記念ボールに記載するお名前 <span class="text-[#B31B1B]">*</span>
+              寄付者一覧に掲載するお名前 <span class="text-[#B31B1B]">*</span>
             </label>
             <input
               id="cheer-name"
@@ -224,7 +246,7 @@
                 <span class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
                 <span>決済画面へ移動中...</span>
               } @else {
-                <span>¥{{ totalAmount().toLocaleString() }} 応援して記念ボールを受け取る</span>
+                <span>¥{{ totalAmount().toLocaleString() }} 寄付して、お名前を掲載する</span>
               }
             </button>
 
@@ -248,11 +270,11 @@
       <div class="lg:col-span-5 bg-white rounded-lg p-6 sm:p-8 border border-gray-200 shadow-sm">
         <div class="flex items-center justify-between pb-3 mb-4 border-b border-gray-200">
           <span class="text-xs font-bold tracking-widest text-gray-500 uppercase">PREVIEW</span>
-          <span class="text-xs font-semibold text-[#002D62]">進呈される記念ボール</span>
+          <span class="text-xs font-semibold text-[#002D62]">掲載・保存できる記念ボール画像</span>
         </div>
 
         <p class="text-xs sm:text-sm text-gray-600 leading-relaxed mb-5">
-          ご寄付完了後、お名前と回期を記載した記念ボール画像（表裏両面入り）を保存いただけます。
+          ご寄付完了後、お名前と回期を記載した記念ボール画像（表裏両面入り）を保存いただけます。※デジタル画像であり、実物のボールの発送はありません。
         </p>
 
         <div class="rounded bg-[#002D62] p-6 flex flex-col items-center text-white">
