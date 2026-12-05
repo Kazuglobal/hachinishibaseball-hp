@@ -175,6 +175,7 @@ export class SupportComponent implements OnInit {
       .allOnlineRecords()
       .filter((rec) => !this.migratedOnlineSessionIds.has(rec.sessionId || rec.id))
       .map((rec) => this.recordToUniformItem(rec))
+      .sort((x, y) => this.comparePeriod(x, y))
   );
 
   // 年会費クレジットカード納入フォーム状態（投げ銭制度と同様のフロー）
@@ -238,6 +239,20 @@ export class SupportComponent implements OnInit {
       this.membershipService.loadRecords();
       this.handleStripeReturnParams();
     }
+  }
+
+  /** 回期の数値を取り出す（全角数字対応）。数字がない立場（保護者など）は末尾へ */
+  private periodNumber(period: string): number {
+    const m = period.normalize('NFKC').match(/\d+/);
+    return m ? parseInt(m[0], 10) : Number.POSITIVE_INFINITY;
+  }
+
+  /** 回期の昇順。同じ回期は納入日時の早い順 */
+  private comparePeriod(a: UniformDonorItem, b: UniformDonorItem): number {
+    const pa = this.periodNumber(a.period);
+    const pb = this.periodNumber(b.period);
+    if (pa !== pb) return pa < pb ? -1 : 1;
+    return (a.createdAt ?? '').localeCompare(b.createdAt ?? '');
   }
 
   private flattenDonors(list: Donor[], year: number): UniformDonorItem[] {
