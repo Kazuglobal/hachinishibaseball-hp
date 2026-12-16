@@ -144,7 +144,7 @@ export function paintPlayer(c: Pen, x: number, y: number, height: number, speed:
   metres: number, heading: number, jump: number, dive: number, reach: number, lean: number,
   uniform: UniformId = 'classic') {
   const red = uniform === 'gray-red';
-  const striped = uniform === 'pinstripe';
+  const striped = uniform === 'classic-pinstripe';
   const trim = red ? '#9f1734' : '#203852';
   const pace = Math.sin(metres * 2.55) * speed;
   const flight = dive < 0 ? 0 : clamp(Math.min(dive / .34, (1 - dive) / .28), 0, 1);
@@ -209,7 +209,6 @@ export function paintPlayer(c: Pen, x: number, y: number, height: number, speed:
 // frame origins and timing, including the high-resolution ready pose.
 export const FIELDER_ATLAS: Record<UniformId, string> = {
   classic: 'assets/images/game/catch-fielder.webp',
-  pinstripe: 'assets/images/game/catch-fielder-pinstripe.webp',
   'gray-red': 'assets/images/game/catch-fielder-gray-red.webp',
   'classic-pinstripe': 'assets/images/game/catch-fielder-classic-pinstripe.webp',
 };

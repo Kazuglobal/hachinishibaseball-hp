@@ -1,13 +1,15 @@
 import { expect, test } from '@playwright/test';
 
-test('写真モデルを320pxで選び、再読込と投打・守備への移動後も選択を保持する', async ({page}) => {
+test('白×紺を320pxで選び、再読込と投打・守備への移動後も選択を保持する', async ({page}) => {
   await page.setViewportSize({width:320,height:740});
   const errors:string[]=[];
   page.on('pageerror', e=>errors.push(e.message));
   await page.goto('/game');
   const group=page.getByRole('group',{name:'ユニフォーム'});
-  const label='写真モデル・白×紺';
-  await expect(group.getByRole('radio')).toHaveCount(4);
+  const label='白×紺';
+  await expect(group.getByRole('radio')).toHaveCount(3);
+  await expect(group.getByText('白ストライプ',{exact:true})).toHaveCount(0);
+  await expect(group.getByText(/写真モデル/)).toHaveCount(0);
   await group.getByText(label,{exact:true}).tap();
   await expect(group.getByRole('radio',{name:label,exact:true})).toBeChecked();
   expect(await group.getByText(label,{exact:true}).evaluate(el=>{
@@ -28,4 +30,17 @@ test('写真モデルを320pxで選び、再読込と投打・守備への移動
     await expect(group.getByRole('radio',{name:label,exact:true})).toBeChecked();
   }
   expect(errors).toEqual([]);
+});
+
+test('廃止した白ストライプの保存値を白×紺へ引き継ぐ',async ({page})=>{
+  await page.addInitScript(()=>{
+    const key='hachinishi.game.uniform.v1';
+    if(!localStorage.getItem(key)) localStorage.setItem(key,'pinstripe');
+  });
+  await page.goto('/game');
+  const group=page.getByRole('group',{name:'ユニフォーム'});
+  await expect(group.getByRole('radio',{name:'白×紺',exact:true})).toBeChecked();
+  expect(await page.evaluate(()=>localStorage.getItem('hachinishi.game.uniform.v1'))).toBe('classic-pinstripe');
+  await page.reload();
+  await expect(group.getByRole('radio',{name:'白×紺',exact:true})).toBeChecked();
 });
