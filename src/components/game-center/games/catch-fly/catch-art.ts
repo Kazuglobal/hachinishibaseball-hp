@@ -1,4 +1,5 @@
 import { clamp, fenceDistanceAt, FIELD } from '../../shared/baseball-physics';
+import { CATCH } from './catch-dynamics';
 
 type Pen = CanvasRenderingContext2D;
 type Ink = string | CanvasGradient;
@@ -29,7 +30,7 @@ function ramp(c: Pen, top: number, bottom: number, ...colors: string[]) {
 
 /** Grandstand, hills and tower lights use a distant parallax layer; the diamond is in metres. */
 export function paintPark(c: Pen, w: number, h: number, camX: number,
-  camZ: number, project: Project) {
+  camZ: number, project: Project, atlas?: HTMLImageElement) {
   const plate = project(0, 0, 0)!;
   const base = plate.y;
   const unit = Math.min(h, w * .82);
@@ -123,6 +124,12 @@ export function paintPark(c: Pen, w: number, h: number, camX: number,
     const p = project(x, 0, z)!;
     if (p.x < 0 || p.x > w) continue;
     const s = p.scale;
+    if (atlas?.complete && atlas.naturalWidth === SHEET_WIDTH) {
+      const height = Math.max(6, s * 1.88);
+      oval(c, '#102a2670', p.x, p.y, height * .25, height * .073);
+      drawPose(c, atlas, x === 0 ? 8 : 3, p.x, p.y, height);
+      continue;
+    }
     stroke(c, '#203945', .55 * s, p.x, p.y, p.x, p.y - 1.65 * s);
     stroke(c, '#f2ead1', .51 * s, p.x, p.y - .26 * s, p.x, p.y - 1.28 * s);
     oval(c, '#172e46', p.x, p.y - 1.58 * s, .26 * s, .21 * s);
@@ -225,41 +232,69 @@ interface FielderPose {
   diveLeft: boolean;
   reach: number;
   ready: boolean;
-  /** Seconds since capture; null while the ball is live or on a miss. */
-  secured: number | null;
+  flightTime: number;
+  /** Post-play clock; remains null while the ball is live. */
+  elapsed: number | null;
+  caught: boolean;
 }
 
-/** Render an original Blender-baked player with a stable ground anchor.
- * Atlas order matches scripts/render-catch-fielder.py for reproducibility.
- */
+export const SHEET_WIDTH = 2256;
+const RUN = 16, JUMP = 144, SECURE = 160, DIVE = 168;
+const STRIDE = 3.5; // metres per full gait cycle, calibrated to RUN_FOOT in Blender
+
+/** Undo pack-catch-fielder.py's transparent crop. Both tile sizes share
+ * the projected ground plane of the original square render. */
+function drawPose(c: Pen, atlas: HTMLImageElement, frame: number, x: number, y: number, height: number) {
+  const unit = height * 1.86 / 224;
+  if (frame >= DIVE) {
+    const i = frame - DIVE;
+    c.drawImage(atlas, 1680 + i % 3 * 192, 576 + Math.floor(i / 3) * 138, 192, 138,
+      x - 96 * unit, y - 121 * unit, 192 * unit, 138 * unit);
+  } else {
+    c.drawImage(atlas, frame % 14 * 120, Math.floor(frame / 14) * 176, 120, 176,
+      x - 60 * unit, y - 155 * unit, 120 * unit, 176 * unit);
+  }
+}
+
+/** Advance presentation through the landing even after the physics and
+ * controls have stopped. A miss must not leave the fielder floating. */
 export function paintFielderSprite(c: Pen, atlas: HTMLImageElement, pose: FielderPose) {
-  const {
-    x, y, height, vx, vz, distance, jumpHeight, jumpPhase, divePhase, diveLeft, reach, ready, secured
-  } = pose;
-  const running = Math.hypot(vx, vz) >= 1.2;
+  const { x, y, height, vx, vz, distance, jumpPhase, divePhase, diveLeft,
+    reach, ready, flightTime, caught, elapsed } = pose;
+  const after = elapsed ?? 0;
+  const dive = divePhase >= 0 ? divePhase + after / CATCH.diveTime : -1;
+  const jump = jumpPhase >= 0 ? jumpPhase + after / CATCH.jumpTime : -1;
+  const lift = jump < 0 || jump >= 1 ? 0 : elapsed === null ? pose.jumpHeight : 3 * jump * (1 - jump);
+
   let frame: number;
-  if (ready) frame = 0;
-  else if (divePhase >= 0) {
-    const p = secured === null ? divePhase : Math.min(.64, Math.max(.42, divePhase) + secured * .35);
-    frame = (diveLeft ? 54 : 46) + Math.round(7 * p);
-  } else if (jumpPhase >= 0 && (secured === null || secured < .18)) {
-    const p = secured === null ? jumpPhase : clamp(jumpPhase + secured * 2, 0, 1);
-    frame = 38 + Math.round(7 * p);
-  } else if (secured !== null) frame = 62 + Math.round(5 * clamp(secured / .48, 0, 1));
-  else if (running) {
-    const orientation = Math.abs(vx) > .75 * Math.abs(vz) ? (vx > 0 ? 1 : 2) : (vz < 0 ? 0 : 3);
-    frame = 6 + orientation * 8 + Math.floor(distance * 8 / 2.76) % 8;
-  } else frame = 1 + Math.round(reach * 4);
-  const yOffset = secured !== null && jumpPhase >= 0
-    ? jumpHeight * Math.max(0, 1 - secured / .38)
-    : jumpHeight;
-  const width = height * 1.86;
-  const shadow = divePhase < 0 ? .25 : .5;
-  oval(c, '#05262032', x - height * .08, y + 1, height * (shadow + yOffset * .14), height * .069);
-  oval(c, '#08271e4f', x, y, height * shadow * .76, height * .035 * (1 - yOffset * .7));
-  const dx = x - width * .5;
-  const dy = y - width * .7635 - yOffset * height / 1.82;
-  if (ready) c.drawImage(atlas, 1280, 0, 576, 576, dx, dy, width, width);
-  else c.drawImage(atlas, (frame % 8) * 160, Math.floor(frame / 8) * 160, 160, 160,
-    dx, dy, width, width);
+  if (dive >= 0 && (dive < 1 || caught)) {
+    // A successful dive ends on one knee; on a miss gather both feet.
+    const fraction = Math.min(caught ? .86 : 1, dive);
+    frame = DIVE + (diveLeft ? 16 : 0) + Math.round(15 * fraction);
+  } else if (jump >= 0 && jump < 1) {
+    frame = JUMP + Math.round(15 * Math.min(caught ? .78 : 1, jump));
+  } else if (caught) {
+    const pull = jumpPhase < 0 ? after : after - (1 - jumpPhase) * CATCH.jumpTime;
+    frame = SECURE + Math.round(7 * clamp(pull / .44, 0, 1));
+  } else if (elapsed !== null) {
+    frame = Math.round(7 * clamp(after / .45, 0, 1));
+  } else if (Math.hypot(vx, vz) >= 1.2) {
+    const octant = (8 + Math.round(Math.atan2(vx, -vz) * 4 / Math.PI)) % 8;
+    frame = RUN + octant * 16 + Math.floor(distance * 16 / STRIDE) % 16;
+  } else if (flightTime < CATCH.reveal) {
+    frame = Math.round(7 * flightTime / CATCH.reveal);
+  } else {
+    frame = 8 + Math.round(reach * 7);
+  }
+
+  const sprawl = dive < 0 ? 0 : clamp(Math.min(dive / .4, (1 - dive) / .29), 0, 1);
+  const spread = height * (.26 + .32 * sprawl);
+  oval(c, '#05262036', x - .07 * height, y + 1, spread + height * lift * .15, height * .06);
+  oval(c, '#08271e62', x, y, spread * .86, height * .039 * (1 - lift * .68));
+  if (ready) {
+    const size = height * 1.86;
+    c.drawImage(atlas, 1680, 0, 576, 576, x - size * .5, y - size * .7635, size, size);
+  } else {
+    drawPose(c, atlas, frame, x, y - lift * height / 1.82, height);
+  }
 }

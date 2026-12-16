@@ -1,5 +1,6 @@
+import { awayBatterPose, homePitcherPose } from '../../shared/player-motion';
+import { paintBatter, paintPitcher } from '../../shared/player-art';
 import { clamp } from '../../shared/baseball-physics';
-import { SWING_MS, WINDUP_MS } from './pitch-model';
 
 type Surface = CanvasRenderingContext2D;
 type Paint = string | CanvasGradient;
@@ -171,27 +172,6 @@ export class PitchScene {
     });
   }
 
-  private cap(x: number, y: number, brim: number, helmet = false): void {
-    const c = this.c;
-    c.save(); c.translate(x,y); c.scale(brim,1);
-    const g = this.gradient(-16, 10, helmet ? '#b96a4d' : '#698598',
-      helmet ? '#7b332c' : '#293f53', helmet ? '#371e26' : '#121b29');
-    this.shape(g, p=>{
-      p.moveTo(-13,-3); p.bezierCurveTo(-17,-21, 4,-23, 12,-12);
-      p.quadraticCurveTo(18,-6,14,6); p.quadraticCurveTo(-1,-4,-13,-3);
-    });
-    this.stroke(helmet ? '#d99468' : '#95a8b7', .6,-11,-10,-7,-15,0,-17,6,-15);
-    this.shape(helmet ? '#55272a' : '#182939',p=>{
-      p.moveTo(-13,-3); p.bezierCurveTo(-28,1,-28,7,-16,6);
-      p.lineTo(7,-1); p.quadraticCurveTo(-4,-6,-13,-3);
-    });
-    if (helmet) {
-      this.oval(7,5,6,8,'#5b292c',.25);
-      this.oval(7,4,2.3,3.2,'#2c2528');
-    }
-    c.restore();
-  }
-
   private cleat(x: number,y: number, direction: number, angle = 0, scale = 1): void {
     const c = this.c;
     c.save(); c.translate(x,y); c.scale(direction*scale, scale); c.rotate(angle);
@@ -218,7 +198,18 @@ export class PitchScene {
     this.oval(look*.45,-1,8.3,8.1,this.gradient(-9,9,'#efbd93','#be845f','#704736'));
     this.stroke('#3e2929',1.4,look-7,-4,look-3,-4);
     this.stroke('#3e2929',1.4,look+3,-4,look+7,-5);
-    this.oval(look-.3,.1,1.9,2.2,'#e4ac7a');
+    for(const side of [-1,1]){
+      this.oval(4.4*side,-2.1,2.1,.83,'#fff0d9');
+      this.oval(4.4*side+look*.52,-2,.91,1.03,'#2b2023');
+      this.stroke('#2c2323',.62,2.4*side,-2,5.2*side,-3,7*side,-2.7);
+    }
+    this.oval(look*.5,.5,1.75,2.5,'#e4ac7a');
+    this.stroke('#7a4032',.74,-1+look*.5,2,look*.5,2.55,1.3+look*.5,2);
+    this.stroke('#693932',.92,-2.6,4.6,1.7,4.4);
+    this.stroke('#111a28',1.9,-9,-9,-6,9,-3,13);
+    this.stroke('#111a28',1.9,9,-9,6,9,3,13);
+    this.stroke('#b2bec1',.65,-9,-9,-6,9,-3,13);
+    this.stroke('#b2bec1',.65,9,-9,6,9,3,13);
     this.stroke('#393439',1.7,-10,-9,-12,-3,-8,10,0,13,8,10,12,-3,10,-9);
     this.stroke('#aab7b6',.9,-10,-9,-12,-3,-8,10,0,13,8,10,12,-3,10,-9);
     for (const i of [-7,0,6]) {
@@ -246,10 +237,24 @@ export class PitchScene {
     });
     this.stroke('#2a3a48',1.2,200,129,207,146,206,160);
     this.stroke('#bbc7c9',.7,199,121,203,120,213,117);
-    const ux=mix(185,183,call),uy=mix(176,112,call);
-    this.ribbon([197,129,9],[188,149,8],[ux,uy,4],['#677f89','#414f61','#263443']);
-    this.oval(ux,uy,4.3,5.3,this.gradient(uy-5,uy+5,'#d9a583','#a97158','#664834'));
-    if (call > .2) this.stroke('#795342',.8,ux-2,uy-4,ux+2,uy-3,ux+3,uy);
+    // The plate umpire bends the elbow to call the strike, rather than
+    // collapsing the whole arm into a single curved ribbon.
+    const ux=mix(183,174,call),uy=mix(175,109,call);
+    const ex=179-12*call, ey=150-10*call;
+    this.ribbon([198,127,9],[188-9*call,134,9],[ex,ey,6.1],['#667782','#414f61','#263443']);
+    this.oval(ex,ey,6.1,6.3,'#364757');
+    this.ribbon([ex,ey,5.8],[ex-2,(ey+uy)/2,6.5],[ux,uy,4],['#d4a77f','#a76d4e','#754a3f']);
+    this.stroke('#172a40',1.7,ex-4,ey-6,ex+5,ey-1,ex+8,ey);
+    this.stroke('#b8c5c4',.6,ex-4,ey-8,ex+4,ey-4,ex+8,ey-2);
+    this.oval(ux,uy,5.3,6.3,this.gradient(uy-6,uy+6,'#e3b489','#ad7251','#664834'));
+    for(let i=-2;i<4;i+=2) this.stroke('#673524',.59,ux+i,uy-3,ux+i-1,uy+1);
+    this.stroke('#e1ab7b',1.86,ux-3,uy+2,ux+1,uy,ux+3,uy-3);
+    this.stroke('#bbc9c5',1.11,206,120,218,125,233,118);
+    this.stroke('#203143',2,203,120,217,128,235,120,234,132);
+    this.stroke('#243449',.8,217,127,218,143);
+    this.stroke('#1a2b39',1.1,195,139,202,136,207,136);
+    this.poly('#1c3244',196,126,205,125,206,132,201,135,196,132);
+    this.stroke('#bfa565',.85,198,128,204,128,201,132,198,128);
     this.mask(216+idle*.25,99-call*11,false,(x-240)*.009);
     const legs: [number,number,number][]=[[-1,194,197],[1,287,282]];
     for (const [s,k,f] of legs) {
@@ -258,7 +263,14 @@ export class PitchScene {
         p.moveTo(k-10,197); p.quadraticCurveTo(k-3,183,k+11,197);
         p.lineTo(f+6,255); p.quadraticCurveTo(f+2,261,f-8,254);
       });
+      this.oval(k,199,10.2,12.1,this.gradient(187,211,'#afbfca','#496881','#162c43'));
+      this.oval(k,198,7.8,8.3,this.gradient(189,205,'#7d96a8','#324458'));
       this.stroke('#93a1a9',1.25,k-6,200,(k+f)/2-7,229,f-4,251);
+      this.stroke('#162234',1.6,k+3,212,(k+f)/2+4,229,f+3,246);
+      this.stroke('#8a98a7',.65,k-5,214,k+4,216,k+6,214);
+      this.stroke('#e5c48a',1.3,k-7,199,k,202,k+6,199);
+      this.stroke('#142335',8,f,253,f,263);
+      this.stroke('#647689',.85,f-5,251,f+4,251);
       this.stroke('#111e2d',2,k+9,207,k+12,208,k-7,213);
       this.stroke('#172637',2,f+7,244,f-7,247);
       this.cleat(f,267,s,0,.72);
@@ -281,9 +293,21 @@ export class PitchScene {
       this.stroke('#152835',2.8,-width,yy+1,0,yy+5,width,yy+1);
       this.stroke('#7089a0',.8,-width,yy-1,0,yy+3,width,yy-1);
     }
-    this.mask(0,135,true,(x-240)*.025); c.restore();
+    this.stroke('#0d2137',1.35,-24,152,-24,197,-17,209);
+    this.stroke('#0d2137',1.35,24,152,24,197,17,209);
+    this.stroke('#a4b8c7',.8,-24,149,-14,151,-4,158);
+    this.stroke('#a4b8c7',.8,24,149,14,151,4,158);
+    this.stroke('#ddb874',1.3,-4,161,0,163,4,161);
+    this.mask(lean*.19,135+recoil*.13,true,(x-240)*.025); c.restore();
     const gx=x+recoil*.3, gy=y+recoil;
-    this.ribbon([267+lean,154+squat,10],[279+lean+(gx-240)*.27,190+squat,10],[gx,gy+9,5],['#8398a5','#446077','#182c43']);
+    // Shoulder, elbow and mitt remain visibly linked, even at outside corners.
+    const elbowX=273+lean+(gx-240)*.21, elbowY=183+squat+(gy-175)*.55;
+    this.ribbon([266+lean,155+squat,9],[276+lean,163+squat,10],[elbowX,elbowY,6.7],
+      ['#eff0da','#a8b6bf','#60778c']);
+    this.oval(elbowX,elbowY,7.2,7.2,'#293d54');
+    this.ribbon([elbowX,elbowY,7.2],[(elbowX+gx)/2,(elbowY+gy)/2+8,7.3],[gx,gy+8,5],
+      ['#627c95','#334a65','#122640']);
+    this.stroke('#a0b1b7',.8,elbowX+2,elbowY+3,(elbowX+gx)/2,(elbowY+gy)/2+7);
     c.translate(gx,gy);
     c.rotate((gx-243)/120-.27+close*.40);
     c.scale(1-close*.25,1-close*.30);
@@ -304,158 +328,13 @@ export class PitchScene {
     c.restore();
   }
 
-  /** バットの芯が接触時刻で投球地点を通る。踏み込みと腰の回転は手に先行。 */
-  batter(t: number,tx: number,ty: number,swing: boolean,missed: boolean,idle: number): void {
-    const c=this.c;
-    const gather = ease((t+390)/184), stride=ease((t+220)/110);
-    const rotate=swing?ease((t+SWING_MS+30)/145):0;
-    const drive=swing?ease((t+SWING_MS)/SWING_MS):0;
-    const finish=swing?ease(t/210):0, reset=ease((t-500)/310);
-    const action=1-reset, weight=(rotate+.7*stride-.45*gather)*action;
-    const cx=326-10*weight, hip=170-1.8*stride+idle*.5;
-    const xF=304-13*stride*action,yF=271-7*(Math.sin(stride*Math.PI))*action;
-    const xB=351+3*finish*action,yB=277-3*rotate*action;
-    c.save();c.lineCap=c.lineJoin='round';
-    for(const side of [1,-1]) {
-      const front=side<0;const fx=front?xF:xB, fy=front?yF:yB;
-      const kx=mix(cx+side*17,fx,.44)-4*weight, ky=212+side*1.2+idle*.5;
-      const hx=cx+side*9;
-      this.ribbon([hx,hip,12],[kx,ky-3,11],[kx+side,ky+20,8],
-        front?['#f2e7d5','#c4c5c3','#737681']:['#cfceca','#a9afb6','#616c7b']);
-      this.stroke('#8d4540',1.1,hx+7,hip+5,kx+8,ky-2,kx+7,ky+13);
-      this.stroke('#7c8187',.7,kx-8,ky+6,kx-3,ky+10,kx+2,ky+8);
-      this.ribbon([kx+side,ky+13,7],[mix(kx,fx,.60),ky+28,7],[fx,fy-7,4],
-        ['#53657b','#293a53','#0b1829']);
-      this.stroke('#713432',1.6,kx+side+2,ky+17,mix(kx,fx,.63)+2,ky+28,fx+2,fy-9);
-      this.cleat(fx,fy,front?-1:1,front?0:rotate*action*.25,.92);
-    }
-    const should=-10*weight;
-    const torsoTop = hip-55.5;
-    c.save();c.translate(cx,hip);c.rotate(-.12-rotate*action*.23);
-    this.shape(this.gradient(-63,3,'#fff1d9','#cad2d1','#9cabb7','#6b7785'),p=>{
-      p.moveTo(-17,-62);p.quadraticCurveTo(-5,-67,8,-65);p.quadraticCurveTo(23,-62,26,-51);
-      p.quadraticCurveTo(20,-28,17,-19);p.quadraticCurveTo(12,-10,17,-2);
-      p.quadraticCurveTo(1,5,-18,0);p.quadraticCurveTo(-18,-12,-21,-24);p.quadraticCurveTo(-24,-49,-17,-62);
-    });
-    this.stroke('#8b4442',1.4,-7,-63,-2,-56,-5,-35,-4,-8);
-    this.stroke('#777d84',.95,22,-48,14,-38,12,-29);
-    this.stroke('#8d8c86',.9,-16,-28,-9,-24,-5,-21);
-    this.stroke('#ece8d6',1.0,6,-20,13,-17,15,-13);
-    this.stroke('#30383e',4.4,-17,-.5,-6,1,16,-.5);
-    this.stroke('#bc9f76',1.3,-9,.2,-4,1);
-    this.ribbon([-3,-61,6],[-7,-65,6],[-8,-72,5],['#d0a488','#916149','#573f33']);
-    c.translate(-8,-81+idle*.25);c.rotate(-rotate*action*.12);
-    this.shape(this.gradient(-13,14,'#f0bc8d','#c69267','#8a5949'),p=>{
-      p.moveTo(-13,-8);p.lineTo(-14,-2);p.lineTo(-17,4);p.lineTo(-13,5);
-      p.quadraticCurveTo(-13,13,-7,15);p.quadraticCurveTo(2,16,9,4);p.lineTo(11,-8);
-    });
-    this.stroke('#43352e',1.15,-13,-2,-9,-2);
-    this.oval(-11,-.3,.8,.55,'#2f2d31');
-    this.stroke('#6b4637',.75,-12,8,-8.5,8.2);
-    this.cap(0,-8,1,true);c.restore();
-
-    const bx=mix(mix(342+gather*2,295,drive),317,finish);
-    const by=mix(mix(110+idle-gather*5,143+(ty-180)*.48,drive),111,finish);
-    const tx1=mix(mix(376,tx+(tx-bx)*.25,drive),362,finish);
-    const ty1=mix(mix(39,ty+(ty-by)*.25-(missed?23:0),drive),52,finish)
-      -38*Math.sin(drive*Math.PI)+45*Math.sin(finish*Math.PI);
-    this.ribbon([cx-13,torsoTop+should*.15,9],[cx-26-9*rotate,torsoTop+33,10],[bx-3,by+4,4],
-      ['#aa6153','#733c37','#43282d']);
-    const wood=this.gradient(Math.min(by,ty1),Math.max(by,ty1)+1,'#e4c499','#b08d61','#614834');
-    this.ribbon([bx-2,by+3,2.8],[mix(bx,tx1,.53),mix(by,ty1,.53),4.2],[tx1,ty1,4.4],['#dac09d','#a18059','#725438']);
-    this.stroke(wood,1,mix(bx,tx1,.46)-1,mix(by,ty1,.46),tx1-1,ty1);
-    this.stroke('#383333',2,bx+2,by-1,mix(bx,tx1,.22),mix(by,ty1,.22));
-    this.ribbon([cx+15,torsoTop+3,8],[cx+27-18*rotate,torsoTop+31,9],[bx+2,by+4,5],
-      ['#d9986d','#9b6b52','#573934']);
-    this.ribbon([cx+14,torsoTop-4,11],[cx+21-8*rotate,torsoTop+10,11],[cx+22-11*rotate,torsoTop+20,8],
-      ['#f5e9d6','#c7c9c6','#838c9d']);
-    this.stroke('#744744',1.7,cx+17-11*rotate,torsoTop+18,cx+22-11*rotate,torsoTop+20,cx+28-11*rotate,torsoTop+18);
-    this.oval(bx,by,5.6,5.3,this.gradient(by-5,by+5,'#f4e5c9','#b5b8b8','#697686'),-.28);
-    this.oval(bx+4,by-6.3,4.9,4.2,this.gradient(by-11,by-1,'#f4e5c9','#b5b8b8','#697686'),-.28);
-    this.stroke('#763f37',1,bx-3,by+3,bx+4,by+2,bx+4,by-1);
-    c.restore();
+  /** バットの芯が接触時刻で投球地点を通る。 */
+  batter(t:number,tx:number,ty:number,swing:boolean,missed:boolean,idle:number):void {
+    const p=awayBatterPose(t,tx,ty,swing,missed,idle);
+    paintBatter(this.c,p,true,false,swing && t>115 && t<535);
   }
 
-  /** オーバースロー。軸足から踏み出し脚へ体重を移し、手首を返して球を離す。 */
-  pitcher(ms: number,releaseX: number,releaseY: number,idle: number): void {
-    const c=this.c;
-    const gather=ease((ms+WINDUP_MS)/165), step=ease((ms+180)/133);
-    const rotation=ease((ms+120)/120), follow=ease(ms/235), recovery=ease((ms-510)/360);
-    const action=1-recovery;
-    const shift=(-11*gather+25*step+21*rotation)*action;
-    const headX=23+shift+18*follow*action,headY=144-8*gather+29*follow*action+idle;
-    const shoulderX=50+shift+14*follow*action, shoulderY=198-10*gather+26*follow*action;
-    const elbowX=mix(75,45,gather)+shift+21*rotation*action,
-          elbowY=226-72*gather+24*rotation+58*follow*action;
-    const hx=mix(mix(92,64,gather),releaseX,rotation)+40*follow*action;
-    const hy=mix(mix(173,130,gather),releaseY,rotation)+136*follow*action+idle*(1-rotation);
-    c.save(); c.lineCap=c.lineJoin='round';
-    // 手前の足は画角外。踏み込み足はリリース前に地面へ着く。
-    if(step>.16 && action>.15){
-      const footX=mix(65,119,step),footY=355-27*Math.sin(step*Math.PI);
-      this.oval(footX,355,32,5,'rgba(33,31,26,.22)');
-      this.ribbon([33+shift,314,25],[52+shift,345-11*step,19],[footX-18,footY-12,11],['#efebe4','#b7c3c6','#6b8798']);
-      this.ribbon([footX-22,footY-15,11],[footX-6,footY-16,10],[footX-2,footY-6,8],['#eceadd','#aebdc2','#626f7d']);
-      this.stroke('#9ca8a8',.9,footX-29,footY-18,footX-12,footY-13,footX-10,footY-7);
-      this.cleat(footX,footY,1,-.32*(1-step),1.2);
-    }
-    // 右上腕と前腕の直線的なつなぎ目をなくし、肘からリリースへ連動させる。
-    this.ribbon([shoulderX,shoulderY,19],[elbowX-8,elbowY-4,16],[elbowX,elbowY,12],
-      ['#e9e7d8','#a4b3bb','#55697a']);
-    this.ribbon([elbowX,elbowY,11],[mix(elbowX,hx,.52),mix(elbowY,hy,.52),11],[hx,hy+11,6],
-      ['#d5a483','#a36a4c','#647080']);
-    this.stroke('#dfb98c',.8,mix(elbowX,hx,.65)-3,mix(elbowY,hy,.65)+3,hx-4,hy+12);
-    this.oval(hx,hy+6,8,10,this.gradient(hy-5,hy+18,'#f3c59b','#be8567','#85553e'),-.25);
-    if(ms<0) {
-      const ball=this.c.createRadialGradient(hx-3,hy-5,1,hx,hy,10);
-      ball.addColorStop(0,'#fff9e7');ball.addColorStop(.65,'#ded8c3');ball.addColorStop(1,'#aaaba2');
-      this.oval(hx,hy,10,10,ball);
-      this.stroke('#9c4f40',.85,hx-6,hy-7,hx-3,hy-2,hx-3,hy+2,hx-5,hy+6);
-      for(let i=0;i<6;i++)this.stroke('#af5748',.8,hx-5.5+(i>2?0:.8),hy-5+i*2,hx-3,hy-5.5+i*2);
-    }
-    // 球をまたぐ人差し指と中指、支える親指。リリース後は手のひらが伏せる。
-    const curl=1-rotation*.62+follow*.56;
-    this.stroke('#8e5e4b',3,hx+5,hy+12,hx+10,hy+6,hx+8,hy+1);
-    this.stroke('#dfaf89',2,hx+4,hy+11,hx+9,hy+6,hx+8,hy+1);
-    this.stroke('#d8a47a',3.1,hx+8,hy+4,hx+7,hy-5*curl,hx+3,hy-8*curl);
-    this.stroke('#ebbd93',2.1,hx+5,hy+3,hx+3,hy-6*curl,hx+1,hy-9*curl);
-    this.stroke('#7e5c46',.8,hx+3,hy-4*curl,hx+6,hy-4.5*curl);
-    this.stroke('#f1ceae',.8,hx+1.4,hy-7*curl,hx+4,hy-7.8*curl);
-    c.translate(shift,idle + 13*follow*action);
-    c.rotate(.13*rotation*action);
-    const cloth=c.createLinearGradient(-10,207,80,288);
-    cloth.addColorStop(0,'#f1ead5');cloth.addColorStop(.46,'#d0d7d5');cloth.addColorStop(.72,'#a1afb5');cloth.addColorStop(1,'#758896');
-    this.shape(cloth,p=>{
-      p.moveTo(-34,206);p.quadraticCurveTo(-18,185,5,179);
-      p.bezierCurveTo(20,182,33,180,53,186);p.quadraticCurveTo(68,194,71,213);
-      p.quadraticCurveTo(66,239,64,255);p.quadraticCurveTo(57,288,69,315);p.lineTo(62,365);p.lineTo(-47,367);
-    });
-    this.stroke('#26384a',3.3,-4,181,12,187,32,183);
-    this.stroke('#c1c5be',.95,-3,184,12,190,34,185);
-    this.stroke('#85959c',1.15,42,188,59,202,55,228,59,247);
-    this.stroke('#e2e4dc',1.1,44,191,55,203,52,223,56,245);
-    this.stroke('#889aa3',1.4,65,275,51,285,55,304,65,328);
-    this.stroke('#a9b6b7',1,57,270,47,277,42,276);
-    this.stroke('#8396a2',1.5,25,312,44,315,56,326);
-    this.stroke('#9eada8',1.2,-5,330,9,325,17,327);
-    this.stroke('#b8c1bd',1,37,348,48,351,54,357);
-    c.save();c.translate(9,250);c.transform(.93,.09,-.05,1,0,0);
-    c.fillStyle='#304457';c.font='850 14px Arial';c.fillText('NISHI',0,-14);
-    c.font='900 57px Arial';c.fillText('1',5,41);c.restore();
-    c.restore();
-    c.save();c.translate(headX,headY);c.rotate(.08+follow*.25*action);
-    this.shape(this.gradient(-15,47,'#dba77c','#bd8c6a','#795242'),p=>{
-      p.moveTo(-20,-15);p.quadraticCurveTo(1,-24,17,-10);p.lineTo(27,7);
-      p.quadraticCurveTo(26,16,21,18);p.lineTo(21,31);p.quadraticCurveTo(13,33,12,44);
-      p.quadraticCurveTo(2,47,-7,39);p.lineTo(-15,25);p.quadraticCurveTo(-28,7,-20,-15);
-    });
-    this.shape(this.gradient(-19,26,'#574032','#3d2b27','#2c2224'),p=>{
-      p.moveTo(-20,-13);p.quadraticCurveTo(1,-25,18,-12);p.lineTo(22,2);
-      p.quadraticCurveTo(10,8,11,22);p.quadraticCurveTo(-3,36,-14,21);p.quadraticCurveTo(-24,7,-20,-13);
-    });
-    this.oval(19,12,5.2,8.3,this.gradient(4,20,'#cf9a72','#bf8361','#815b49'),.15);
-    this.stroke('#925e46',.9,18,8,21,7,22,11,18,14,18,16);
-    c.translate(-4,-10);c.scale(1.62,1.6);this.cap(0,0,-1);
-    c.restore();
+  pitcher(ms:number,releaseX:number,releaseY:number,idle:number):void {
+    paintPitcher(this.c,homePitcherPose(ms,releaseX,releaseY,idle),ms<0,true);
   }
 }

@@ -24,6 +24,7 @@ import {
 } from '../../shared/baseball-physics';
 
 import { BATTING, choosePitch, randomStream, flightClock } from './batting';
+import { swingPhase } from '../../shared/player-motion';
 import { drawBallpark, drawPitcher, drawBatter, drawFlight } from './ballpark';
 
 type GameState = 'ready' | 'windup' | 'pitching' | 'flying' | 'result' | 'gameover';
@@ -793,14 +794,16 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
       c.drawImage(this.bgLayer,0,0,w,h);
       const phase = state === 'ready' ? 0 : 1 + (now - this.pitchStartMs) / this.windupMs;
       const pitcher = this.project(0,0,this.RELEASE.z);
-      drawPitcher(c,pitcher.x,pitcher.y,pitcher.scale,phase);
+      const idle = this.reduceMotion ? 0 : Math.sin(now * .0031);
+      drawPitcher(c,pitcher.x,pitcher.y,pitcher.scale,phase,idle);
       const batter = this.project(this.BATTER_X,0,0);
       const dt = now - this.swingStartMs;
-      const swing = !this.isSwinging ? 0 : dt < this.BAT_LAG_MS
-        ? (dt / this.BAT_LAG_MS)**1.6 : 1 + clamp((dt-this.BAT_LAG_MS-46)/170,0,1);
+      const swing = this.isSwinging ? swingPhase(dt-this.BAT_LAG_MS,this.BAT_LAG_MS) : 0;
       const aim = this.zoneToWorld({x:this.meetX(),y:this.meetY()});
-      drawBatter(c,batter.x,batter.y,batter.scale,clamp(phase,0,1),swing,
-        (aim.x-this.BATTER_X)*100,aim.y*100);
+      const taken = !this.isSwinging && this.passedPlate
+        ? clamp((now-this.pitchStartMs-this.pitchFlightMs)/560,0,1) : 0;
+      drawBatter(c,batter.x,batter.y,batter.scale,clamp(phase,0,1)*(1-taken),swing,
+        (aim.x-this.BATTER_X)*100,aim.y*100,-idle);
       if (!this.flightTraj) {
         this.drawStrikeZone();
         this.drawMeetCursor();

@@ -13,7 +13,7 @@ import {
 } from '../../shared/baseball-physics';
 
 import { CATCH, limitOutfield, planFly, runVelocity, samplePath } from './catch-dynamics';
-import { FIELDER_ATLAS, paintFielderSprite, paintPark, paintPlayer } from './catch-art';
+import { FIELDER_ATLAS, SHEET_WIDTH, paintFielderSprite, paintPark, paintPlayer } from './catch-art';
 
 type GameState = 'ready' | 'flight' | 'result' | 'gameover';
 type CatchKind = 'normal' | 'running' | 'jumping' | 'diving' | 'fence' | null;
@@ -738,7 +738,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private drawField(): void {
-    paintPark(this.ctx, this.canvasWidth, this.canvasHeight, this.camX, this.camZ, this.project.bind(this));
+    paintPark(this.ctx, this.canvasWidth, this.canvasHeight, this.camX, this.camZ, this.project.bind(this), this.fielderAtlas);
   }
 
   private drawLandingMarker(): void {
@@ -845,13 +845,18 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
       clamp(p.scale * 2.25, Math.max(49, .151 * this.canvasHeight), this.canvasHeight * .247);
     const reach = this.resolved && !this.plays().at(-1)?.caught ? 0 :
       clamp((this.flightT - this.meetTime + .38) * 3.7, 0, 1);
-    if (this.fielderAtlas?.complete && this.fielderAtlas.naturalWidth > 0) {
+    if (this.fielderAtlas?.complete && this.fielderAtlas.naturalWidth === SHEET_WIDTH) {
+      const caught = this.resolved && !!this.plays().at(-1)?.caught;
+      // Integrate the replay speed on the presentation clock. Multiplying
+      // the whole clock by the current rate would skip poses when slow-mo ends.
+      const slow = caught && !this.reduced && (this.jumpT >= 0 || this.diveT >= 0);
+      const elapsed = this.resultClock - (slow ? .65 * Math.min(.9, this.resultClock) : 0);
       paintFielderSprite(this.ctx, this.fielderAtlas, {
         x: p.x, y: p.y, height: size, vx: this.fvx, vz: this.fvz,
         distance: this.runDistance, jumpHeight: this.jumpOffset(),
         jumpPhase: this.jumpT / this.JUMP_DURATION, divePhase: this.diveT / this.DIVE_DURATION,
         diveLeft: this.diveDirX < 0, reach, ready,
-        secured: this.resolved && this.plays().at(-1)?.caught ? this.resultClock * (this.reduced ? 1 : this.timeScale) : null,
+        flightTime: this.flightT, elapsed: this.resolved ? elapsed : null, caught,
       });
       return;
     }
