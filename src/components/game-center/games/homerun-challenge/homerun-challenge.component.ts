@@ -1,9 +1,14 @@
+import { readUniformPreference } from '../../shared/uniform-preference';
+import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
 import { Component, ChangeDetectionStrategy, signal, computed, inject, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, PLATFORM_ID, Inject, HostListener } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { GameScoreService } from '../../../../services/game-score.service';
 import { SEOService } from '../../../../services/seo.service';
+import { handSign, readHandedness, saveHandedness, type Hand } from '../../shared/handedness';
+import { HandednessComponent } from '../../shared/handedness.component';
+import { GameResultComponent } from '../../shared/game-result.component';
 import {
   FIELD,
   PitchType,
@@ -11,7 +16,6 @@ import {
   breakOffsetAt,
   pitchFlightTime,
   isStrike,
-  computeContact,
   resolveBattedBall,
   PlayResult,
   PlayOutcome,
@@ -23,8 +27,9 @@ import {
   SWING_WINDOW_MS,
 } from '../../shared/baseball-physics';
 
-import { BATTING, choosePitch, randomStream, flightClock } from './batting';
-import { swingPhase } from '../../shared/player-motion';
+import { BATTING, choosePitch, randomStream, flightClock, moundDeliveryDepth, FRONT_PLANT_PHASE, contactForBatter, pitchFlightX } from './batting';
+import { PITCHER_HAND_BALL_RADIUS } from '../strike-pitching/pitch-model';
+import { battingLoad, swingPhase } from '../../shared/player-motion';
 import { drawBallpark, drawPitcher, drawBatter, drawFlight } from './ballpark';
 
 type GameState = 'ready' | 'windup' | 'pitching' | 'flying' | 'result' | 'gameover';
@@ -62,7 +67,7 @@ interface AtBatRecord {
 @Component({
   selector: 'app-homerun-challenge',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule],
+  imports: [CommonModule, RouterLink, FormsModule, GameResultComponent, HandednessComponent],
   templateUrl: './homerun-challenge.component.html',
   styleUrl: './homerun-challenge.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -81,7 +86,13 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
   private seed = 0;
   private pitchRandom = randomStream(0);
   private contactRandom = randomStream(0);
+  private readonly uniform = readUniformPreference();
+  readonly handedness = signal(readHandedness('homerun'));
   private bgLayer?: HTMLCanvasElement;
+  private lightingSkyline?: HTMLImageElement;
+  private lightingClay?: HTMLImageElement;
+  private lightingDestroyed = false;
+
   private lastFrame = 0;
   private frameStep = 1;
   private manualAim = false;
@@ -127,6 +138,8 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
   nickname = '';
   savedRank = signal(0);
   scoreSaved = signal(false);
+  rankingSaving = signal(false);
+  private rankingRunId?: string;
   highScore = signal(0);
   nicknameError = signal<string | null>(null);
 
@@ -229,6 +242,8 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
     this.ctx = canvas.getContext('2d')!;
     this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.resizeCanvas();
+    this.lightingSkyline = this.loadLightingImage('ballpark-skyline.webp');
+    this.lightingClay = this.loadLightingImage('ballpark-clay.webp');
 
     this.resizeHandler = () => this.resizeCanvas();
     window.addEventListener('resize', this.resizeHandler);
@@ -240,7 +255,22 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
     }
   }
 
+  private loadLightingImage(file: string): HTMLImageElement {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      if (this.lightingDestroyed) return;
+      this.bgLayer = undefined;
+      this.drawGame();
+    };
+    img.src = `assets/images/game/${file}`;
+    return img;
+  }
+
   ngOnDestroy(): void {
+    this.lightingDestroyed = true;
+    if (this.lightingSkyline) this.lightingSkyline.onload = null;
+    if (this.lightingClay) this.lightingClay.onload = null;
     if (this.animationId) cancelAnimationFrame(this.animationId);
     if (this.isBrowser && this.resizeHandler) window.removeEventListener('resize', this.resizeHandler);
     this.resizeObserver?.disconnect();
@@ -349,6 +379,31 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
   // ====================================================================
   // ゲーム進行
   // ====================================================================
+  setHand(which: 'pitcher' | 'batter', hand: Hand): void {
+    if (this.gameState() !== 'ready' || this.handedness()[which] === hand) return;
+    const next={...this.handedness(),[which]:hand};
+    this.handedness.set(next);
+    saveHandedness('homerun',next);
+    this.drawGame();
+  }
+
+  returnToSetup(): void {
+    if (this.gameState() !== 'gameover' || this.rankingSaving()) return;
+    this.atBat.set(0);
+    this.score.set(0);
+    this.balls.set(0);
+    this.strikes.set(0);
+    this.meetX.set(0);
+    this.meetY.set(0);
+    this.atBatResults.set([]);
+    this.pitchLog.set([]);
+    this.lastPlay.set(null);
+    this.flightTraj=null;
+    this.isSwinging=false;
+    this.gameState.set('ready');
+    if (this.isBrowser) requestAnimationFrame(()=>this.resizeCanvas());
+  }
+
   startGame(repeat = false): void {
     if (this.gameState() !== 'ready' && this.gameState() !== 'gameover') return;
 
@@ -364,6 +419,8 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
     this.pitchLog.set([]);
     this.savedRank.set(0);
     this.scoreSaved.set(false);
+    this.rankingSaving.set(false);
+    this.rankingRunId=undefined;
     this.nicknameError.set(null);
     this.lastPlay.set(null);
     this.playBgm();
@@ -410,7 +467,9 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
 
     const selected = choosePitch(this.atBat(), this.balls(), this.strikes(), this.pitchRandom);
     this.pitch = selected.pitch;
-    this.pitchLocation = selected.location;
+    const x=selected.location.x;
+    this.pitchLocation = this.handedness().pitcher === 'left' && x
+      ? {...selected.location,x:-x} : selected.location;
     this.pitchSpeedKmh = selected.speedKmh;
     this.pitchFlightMs = pitchFlightTime(this.pitchSpeedKmh) * 1000;
 
@@ -507,13 +566,13 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
     // タッチ操作は指で狙う分だけ精度が落ちるため、モバイルは判定を少し甘くする
     const assist = this.isMobile ? 0.68 : 1;
 
-    const contact = computeContact({
+    const contact = contactForBatter({
       timingErrorMs: timingErrorMs * assist,
       verticalMissCm: verticalMissCm * assist,
       horizontalMissCm: horizontalMissCm * assist,
       pitchSpeedKmh: this.pitchSpeedKmh,
       power: 1.025,
-    }, this.contactRandom);
+    }, this.handedness().batter, this.contactRandom);
 
     this.revealPitch.set(true);
     this.logPitch('swing');
@@ -681,18 +740,18 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
     this.animationId = 0;
   }
 
-  saveScore(): void {
-    if (this.scoreSaved()) return;
+  async saveScore(): Promise<void> {
+    if (this.gameState() !== 'gameover' || this.scoreSaved() || this.rankingSaving()) return;
 
     const trimmed = (this.nickname ?? '').trim();
     // 制御文字を除去
-    const sanitized = trimmed.replace(/[\x00-\x1f\x7f]/g, '');
+    const sanitized = trimmed.normalize('NFC');
 
     if (!sanitized) {
       this.nicknameError.set('ニックネームを入力してください。');
       return;
     }
-    if (sanitized.length > 20) {
+    if ([...sanitized].length > 20 || /[\p{Cc}\p{Cf}<>]/u.test(sanitized)) {
       this.nicknameError.set('ニックネームは1〜20文字で入力してください。');
       return;
     }
@@ -700,10 +759,18 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
     this.nickname = sanitized;
     this.nicknameError.set(null);
 
-    const rank = this.gameScoreService.addScore('homerun', sanitized, this.score());
-    this.savedRank.set(rank);
-    this.scoreSaved.set(true);
+    const runId=this.rankingRunId ??= crypto.randomUUID();
+    this.rankingSaving.set(true);
+    const result=await this.gameScoreService.publishScore('homerun',sanitized,this.score(),runId);
+    if(this.rankingRunId!==runId) return;
+    this.rankingSaving.set(false);
     this.highScore.set(this.gameScoreService.getHighScore('homerun'));
+    if (result.scope === 'device') {
+      this.savedRank.set(result.rank);
+      this.scoreSaved.set(true);
+    } else {
+      this.nicknameError.set('上位5件に入りませんでした。または、この端末の保存が無効です。');
+    }
   }
 
   // ====================================================================
@@ -754,7 +821,7 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
 
     // リリース点から本塁へ直線補間
     const z = this.RELEASE.z * (1 - p);
-    const baseX = this.RELEASE.x + (target.x - this.RELEASE.x) * p;
+    const baseX = pitchFlightX(this.RELEASE.x,target.x,brk.x,p,this.handedness().pitcher);
     const baseY = this.RELEASE.y + (target.y - this.RELEASE.y) * p;
 
     // 重力による弧（始点と終点が決まった放物線は直線より上を通る）。
@@ -762,9 +829,11 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
     const T = this.pitchFlightMs / 1000;
     const gravityArc = (9.81 / 2) * T * T * p * (1 - p);
 
-    const proj = this.project(baseX - brk.x, baseY + brk.y + gravityArc, Math.max(-1.5, z));
-    // ボール直径7.3cm
-    const r = Math.max(2.2, (0.0366 * proj.scale));
+    const proj = this.project(baseX, baseY + brk.y + gravityArc, Math.max(-1.5, z));
+    // Flatten the hand-to-air transition. Keep the same trajectory and the
+    // same size as the ball held in the pitcher's hand on the release frame.
+    const gripR = PITCHER_HAND_BALL_RADIUS/100;
+    const r = (gripR+(0.0366-gripR)*Math.min(1, p*4)) * proj.scale;
     return { x: proj.x, y: proj.y, r, z };
   }
 
@@ -789,21 +858,27 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
         this.bgLayer.width = c.canvas.width; this.bgLayer.height = c.canvas.height;
         const bg = this.bgLayer.getContext('2d')!;
         bg.scale(c.canvas.width/w,c.canvas.height/h);
-        drawBallpark(bg,w,h,this.focal/this.CAM_BACK);
+        drawBallpark(bg,w,h,this.focal/this.CAM_BACK,this.lightingSkyline,this.lightingClay);
       }
       c.drawImage(this.bgLayer,0,0,w,h);
       const phase = state === 'ready' ? 0 : 1 + (now - this.pitchStartMs) / this.windupMs;
-      const pitcher = this.project(0,0,this.RELEASE.z);
+      const rubber=this.project(0,0,FIELD.MOUND_TO_PLATE);
+      const runUp=FIELD.MOUND_TO_PLATE-this.RELEASE.z;
+      const body=this.project(0,0,this.RELEASE.z+moundDeliveryDepth(phase,runUp));
+      const plant=this.project(0,0,this.RELEASE.z+moundDeliveryDepth(FRONT_PLANT_PHASE,runUp));
       const idle = this.reduceMotion ? 0 : Math.sin(now * .0031);
-      drawPitcher(c,pitcher.x,pitcher.y,pitcher.scale,phase,idle);
-      const batter = this.project(this.BATTER_X,0,0);
+      const hands=this.handedness();
+      // The photo model is visible from the batter's side as well. The
+      // existing three choices keep the original opposing team's kit.
+      drawPitcher(c,body,rubber,plant,phase,idle,hands.pitcher,this.uniform);
+      const batterX=this.BATTER_X*handSign(hands.batter);
+      const batter = this.project(batterX,0,0);
       const dt = now - this.swingStartMs;
       const swing = this.isSwinging ? swingPhase(dt-this.BAT_LAG_MS,this.BAT_LAG_MS) : 0;
       const aim = this.zoneToWorld({x:this.meetX(),y:this.meetY()});
-      const taken = !this.isSwinging && this.passedPlate
-        ? clamp((now-this.pitchStartMs-this.pitchFlightMs)/560,0,1) : 0;
-      drawBatter(c,batter.x,batter.y,batter.scale,clamp(phase,0,1)*(1-taken),swing,
-        (aim.x-this.BATTER_X)*100,aim.y*100,-idle);
+      const load = state === 'ready' ? 0 : battingLoad(now-this.pitchStartMs-this.pitchFlightMs);
+      drawBatter(c,batter.x,batter.y,batter.scale,load,swing,
+        (aim.x-batterX)*100,aim.y*100,-idle,this.uniform,hands.batter);
       if (!this.flightTraj) {
         this.drawStrikeZone();
         this.drawMeetCursor();
@@ -891,10 +966,10 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
     const pos = this.ballScreenPos(p);
 
     // 縫い目つきのボール
-    const grad = ctx.createRadialGradient(pos.x - pos.r * 0.3, pos.y - pos.r * 0.3, pos.r * 0.1, pos.x, pos.y, pos.r);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.75, '#f0f0e8');
-    grad.addColorStop(1, '#c9c9bd');
+    const light = BALLPARK_LIGHT.batting;
+    const grad = ctx.createRadialGradient(pos.x + light.keyX * pos.r * .34,
+      pos.y - pos.r * .31, pos.r * .08, pos.x, pos.y, pos.r);
+    light.ball.forEach((color,i) => grad.addColorStop([0,.32,.63,.85,1][i],color));
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(pos.x, pos.y, pos.r, 0, Math.PI * 2);
@@ -912,10 +987,10 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
       ctx.stroke();
     }
 
-    // 遠くにある間はグロー（実際の中継でもボールは光って見える）
-    if (pos.r < 7) {
-      ctx.globalAlpha = 0.4;
-      ctx.fillStyle = '#ffffcc';
+    // 最初の数フレームで球が突然発光して大きく見えないようにする。
+    if (pos.r < 7 && p > 0) {
+      ctx.globalAlpha = .11 * clamp(p/.12, 0, 1);
+      ctx.fillStyle = light.rim;
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, pos.r + 3, 0, Math.PI * 2);
       ctx.fill();

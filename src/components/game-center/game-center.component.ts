@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { GameScoreService, GameType } from '../../services/game-score.service';
 import { SEOService } from '../../services/seo.service';
+import { UNIFORMS, readUniformPreference, saveUniformPreference, type UniformId } from './shared/uniform-preference';
+import { CLASSIC_PINSTRIPE_MARK } from './shared/photo-uniform-mark';
 import { RankingBoardComponent } from './shared/ranking-board/ranking-board.component';
 
 interface GameInfo {
@@ -31,6 +33,14 @@ export class GameCenterComponent implements OnInit {
   gameScoreService = inject(GameScoreService);
 
   selectedRankingGame = signal<GameType>('homerun');
+  readonly uniforms = UNIFORMS;
+  readonly photoUniformMark = CLASSIC_PINSTRIPE_MARK;
+  readonly selectedUniform = signal<UniformId>(readUniformPreference());
+
+  selectUniform(id: UniformId): void {
+    saveUniformPreference(id);
+    this.selectedUniform.set(id);
+  }
 
   games: GameInfo[] = [
     {

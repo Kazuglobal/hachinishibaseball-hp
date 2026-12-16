@@ -1,5 +1,10 @@
 import { clamp, fenceDistanceAt, FIELD } from '../../shared/baseball-physics';
+import type { UniformId } from '../../shared/uniform-preference';
 import { CATCH } from './catch-dynamics';
+import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
+
+const light = BALLPARK_LIGHT.fielding;
+export const SKYLINE = 'assets/images/game/ballpark-skyline.webp';
 
 type Pen = CanvasRenderingContext2D;
 type Ink = string | CanvasGradient;
@@ -28,91 +33,75 @@ function ramp(c: Pen, top: number, bottom: number, ...colors: string[]) {
   return g;
 }
 
-/** Grandstand, hills and tower lights use a distant parallax layer; the diamond is in metres. */
+/** Build a single 128 m x 16 m translucent dry-clay grain strip. The low
+ * frequency patches and compacted dirt are deterministic, never game RNG. */
+let soil: HTMLCanvasElement | undefined;
+function soilStrip() {
+  if (soil) return soil;
+  const tile = document.createElement('canvas');
+  tile.width = 1536; tile.height = 192;
+  const p = tile.getContext('2d')!;
+  const texture = p.createImageData(tile.width, tile.height);
+  let seed = 1711;
+  const rand = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296);
+  const tufts = new Float32Array(192 * 24);
+  for (let i = 0; i < tufts.length; i++) tufts[i] = rand() - .5;
+  for (let i = 0; i < tile.width * tile.height; i++) {
+    const x = i % tile.width, y = Math.floor(i / tile.width);
+    const patch = tufts[Math.floor(y / 8) * 192 + Math.floor(x / 8)];
+    const tone = .8 * (rand() - .5) + .45 * (rand() - .5) + .24 * patch;
+    texture.data[i * 4] = tone > 0 ? 252 : 27;
+    texture.data[i * 4 + 1] = tone > 0 ? 242 : 34;
+    texture.data[i * 4 + 2] = tone > 0 ? 216 : 30;
+    texture.data[i * 4 + 3] = Math.abs(tone) * 83;
+  }
+  p.putImageData(texture, 0, 0);
+  return soil = tile;
+}
+
+/** Short world-aligned strips approximate perspective. Keep the soil
+ * texture locked to the ground when the camera tracks a catch. */
+function soilDetail(c: Pen, w: number, h: number, camX: number, camZ: number, project: Project) {
+  const tile = soilStrip();
+  const centre = tile.width * .5 + 12 * camX;
+  for (let z = Math.max(44, Math.floor(camZ - 36)); z < camZ - 1.7; z += .5) {
+    const a = project(0, 0, z), b = project(0, 0, z + .5);
+    if (!a || !b || a.y > h + 8) break;
+    const span = (w + 16) * 24 / (a.scale + b.scale);
+    c.globalAlpha = clamp((z - camZ + 36) / 14, 0, 1);
+    c.drawImage(tile, centre - span * .5, (z % 16) * 12, span, 6,
+      -8, a.y, w + 16, b.y - a.y + .3);
+  }
+  c.globalAlpha = 1;
+}
+
+/** Only use the distant fence and skyline, never a second photographed
+ * mound or bases. Camera tilt can reveal more sky without moving the field. */
 export function paintPark(c: Pen, w: number, h: number, camX: number,
-  camZ: number, project: Project, atlas?: HTMLImageElement) {
+  camZ: number, project: Project, atlas?: HTMLImageElement, skyline?: HTMLImageElement, uniform: UniformId = 'classic') {
   const plate = project(0, 0, 0)!;
   const base = plate.y;
-  const unit = Math.min(h, w * .82);
-  const pan = -camX * .0025;
   c.save();
-  c.fillStyle = ramp(c, 0, base, '#3172ac', '#89c7e4', '#ffdf9d', '#ffa76a');
+  c.fillStyle = ramp(c, 0, base, '#819fc7', light.sky, '#eedfc3', '#5e6a51');
   c.fillRect(-8, -8, w + 16, base + 10);
-  const sunX = w * (.75 + pan * .4), sunY = base - unit * .16;
-  const halo = c.createRadialGradient(sunX, sunY, 1, sunX, sunY, unit * .48);
-  halo.addColorStop(0, '#fffbd6'); halo.addColorStop(.24, '#ffce8088'); halo.addColorStop(1, '#ffb56000');
-  c.fillStyle = halo; c.fillRect(0, 0, w, base);
-  oval(c, '#fffee1', sunX, sunY, unit * .032, unit * .032);
-  for (let i = 0; i < 7; i++) {
-    const x = w * (.05 + .17 * i + pan * .65), y = base - unit * (.22 + .08 * Math.sin(i * 2));
-    oval(c, '#fff4e250', x, y, unit * .1, unit * .009);
-    oval(c, '#ffeed847', x - unit * .05, y - unit * .013, unit * .054, unit * .011);
+  if (skyline?.naturalWidth) {
+    const fit = Math.max((w + 16) * 1.14 / skyline.naturalWidth, (base + 8) / skyline.naturalHeight);
+    const sw = (w + 16) / fit, sh = (base + 8) / fit;
+    const crop = (skyline.naturalWidth - sw) * .5;
+    c.drawImage(skyline, crop + clamp(camX * .0016 * sw, -crop, crop),
+      skyline.naturalHeight - sh, sw, sh, -8, -8, w + 16, base + 9);
   }
-  for (let j = 0; j < 2; j++) {
-    c.beginPath(); c.moveTo(-10, base + 1);
-    for (let i = -2; i <= 78; i++) {
-      const n = i * .31 + j * 3 + pan;
-      c.lineTo(i * w / 76, base - unit * (.108 - j * .03 +
-        .026 * Math.sin(n) + .009 * Math.cos(3.1 * n) + .005 * Math.sin(7 * n)));
-    }
-    c.lineTo(w + 10, base + 1); c.fillStyle = j ? '#446275' : '#728397'; c.fill();
-  }
-
-  // Tiered bleachers and backstop. Crowd colours are fixed, not random per frame.
-  const deck = base - unit * .071;
-  c.fillStyle = '#455863'; c.fillRect(-8, deck, w + 16, base - deck + 1);
-  for (let row = 0; row < 5; row++) {
-    const y = deck + unit * (.005 + row * .009);
-    c.fillStyle = '#273e52'; c.fillRect(-8, y, w + 16, unit * .004);
-    for (let i = -12; i < 112; i++) {
-      const v = (i + 13) * 29 + row * 13;
-      if (!(v % 5) || !(i % 16)) continue;
-      c.fillStyle = ['#858e92', '#dabda0', '#ecaa60', '#edf2e2', '#b37e6d', '#6396af'][v % 6];
-      c.fillRect((i / 99 + pan) * w, y - unit * .003, unit * .004, unit * .006);
-    }
-  }
-  const lip = base - unit * .019;
-  c.fillStyle = '#174840'; c.fillRect(-8, lip, w + 16, base - lip + 1);
-  c.fillStyle = '#ffcd78'; c.fillRect(-8, lip, w + 16, 1.2);
-  for (const side of [-1, 1]) {
-    const x = w * (.5 + side * .34 + pan), top = deck - unit * .135;
-    stroke(c, '#40515c', unit * .009, x, deck, x, top);
-    stroke(c, '#c4bbb0', unit * .002, x - 1, deck, x - 1, top);
-    c.fillStyle = '#364857'; c.fillRect(x - .046 * unit, top - .02 * unit, .092 * unit, .04 * unit);
-    for (let i = -3; i <= 3; i++) for (let row = -1; row <= 1; row++) {
-      oval(c, '#fff6c8', x + .012 * unit * i, top + .011 * unit * row, unit * .004, unit * .004);
-    }
-    const roofX = w * (.5 + pan) + side * .158 * unit;
-    stroke(c, '#162e40', unit * .01, roofX, deck, roofX, deck - unit * .042);
-  }
-  const middle = w * (.5 + pan);
-  polygon(c, '#17344b', middle - .23 * unit, deck - .045 * unit, middle + .23 * unit,
-    deck - .045 * unit, middle + .19 * unit, deck - .026 * unit, middle - .19 * unit, deck - .026 * unit);
-  stroke(c, '#ffd180', 1.4, middle - .23 * unit, deck - .045 * unit, middle + .23 * unit, deck - .045 * unit);
-
-  c.fillStyle = ramp(c, base, h, '#90b65a', '#4b9759', '#317c52', '#185845');
+  c.fillStyle = ramp(c, base, h, ...light.clay);
   c.fillRect(-8, base, w + 16, h - base + 10);
-  // World-locked mowing bands taper towards the infield.
-  c.fillStyle = '#e7ff9a17';
-  for (let z = 0; z < camZ - 1.2; z += 8) {
-    const a = project(0, 0, z)!;
-    const b = project(0, 0, z + 4);
-    c.fillRect(-8, a.y, w + 16, (b?.y ?? h + 8) - a.y);
-  }
-  const edge = project(0, 0, 44)!;
-  c.fillStyle = ramp(c, base, edge.y, '#d6a574', '#c98152');
-  c.beginPath(); c.moveTo(plate.x, base);
-  for (let a = -55; a <= 55; a += 4) {
-    const r = a * Math.PI / 180, p = project(Math.sin(r) * 44, 0, Math.cos(r) * 44)!;
-    c.lineTo(p.x, p.y);
-  }
-  c.closePath(); c.fill();
+  soilDetail(c, w, h, camX, camZ, project);
+  const sideLight = c.createLinearGradient(0, base, w, h);
+  sideLight.addColorStop(0, '#fff5d323'); sideLight.addColorStop(.5, '#fff2d408');
+  sideLight.addColorStop(1, '#23323828');
+  c.fillStyle = sideLight; c.fillRect(-8, base, w + 16, h - base + 10);
   const step = FIELD.BASE_PATH / Math.sqrt(2);
   const bases = [[0, 0], [step, step], [0, 2 * step], [-step, step]].map(([x,z]) => project(x, 0, z)!);
-  const inner = [[0, 4], [step - 4, step], [0, 2 * step - 4], [4 - step, step]].map(([x,z]) => project(x, 0, z)!);
-  polygon(c, '#529a53', ...inner.flatMap(p => [p.x, p.y]));
   const mound = project(0, 0, FIELD.MOUND_TO_PLATE)!;
-  oval(c, '#d69864', mound.x, mound.y, 3 * mound.scale, Math.max(1, .51 * mound.scale));
+  oval(c, light.clay[1], mound.x, mound.y, 3 * mound.scale, Math.max(1, .51 * mound.scale));
   for (const side of [-1, 1]) {
     const end = Math.min(camZ - 1.3, FIELD.FENCE_LINE / Math.sqrt(2));
     const to = project(side * end, 0, end)!;
@@ -126,13 +115,13 @@ export function paintPark(c: Pen, w: number, h: number, camX: number,
     const s = p.scale;
     if (atlas?.complete && atlas.naturalWidth === SHEET_WIDTH) {
       const height = Math.max(6, s * 1.88);
-      oval(c, '#102a2670', p.x, p.y, height * .25, height * .073);
+      oval(c, '#23312750', p.x + height * .24, p.y + height * .049, height * .4, height * .086);
       drawPose(c, atlas, x === 0 ? 8 : 3, p.x, p.y, height);
       continue;
     }
     stroke(c, '#203945', .55 * s, p.x, p.y, p.x, p.y - 1.65 * s);
     stroke(c, '#f2ead1', .51 * s, p.x, p.y - .26 * s, p.x, p.y - 1.28 * s);
-    oval(c, '#172e46', p.x, p.y - 1.58 * s, .26 * s, .21 * s);
+    oval(c, uniform === 'gray-red' ? '#9f1734' : '#172e46', p.x, p.y - 1.58 * s, .26 * s, .21 * s);
   }
   // Distant limits of the outfield. Every strip uses the same curved fence as the simulation.
   c.beginPath();
@@ -146,31 +135,23 @@ export function paintPark(c: Pen, w: number, h: number, camX: number,
       c.moveTo(a1.x, a1.y); c.lineTo(a2.x, a2.y); c.lineTo(b2.x, b2.y); c.lineTo(b1.x, b1.y); c.closePath();
     }
   }
-  c.fillStyle = '#c68c60'; c.fill();
-  // Subtle fixed grass flecks in the player's vicinity.
-  for (let z = Math.floor(camZ - 35); z < camZ - 5; z++) {
-    const p = project(0, 0, z)!;
-    if (p.y > h + 8 || z < 46) continue;
-    for (let i = -12; i <= 12; i++) {
-      const xi = i + Math.floor(camX / 2), n = xi * 11.8 + z * 3.5;
-      const x = p.x + (xi * 2 + Math.sin(n)) * p.scale;
-      if (x < 0 || x > w) continue;
-      c.fillStyle = i % 2 ? '#e2ffaf22' : '#163d382b';
-      c.fillRect(x, p.y + Math.cos(n) * .16 * p.scale, Math.max(.8, .075 * p.scale), Math.max(.7, .028 * p.scale));
-    }
-  }
+  c.fillStyle = light.clay[2]; c.fill();
   c.restore();
 }
 
 /** Articulated player in a 100-unit frame. Run cycle follows distance, not refresh rate. */
 export function paintPlayer(c: Pen, x: number, y: number, height: number, speed: number,
-  metres: number, heading: number, jump: number, dive: number, reach: number, lean: number) {
+  metres: number, heading: number, jump: number, dive: number, reach: number, lean: number,
+  uniform: UniformId = 'classic') {
+  const red = uniform === 'gray-red';
+  const striped = uniform === 'pinstripe';
+  const trim = red ? '#9f1734' : '#203852';
   const pace = Math.sin(metres * 2.55) * speed;
   const flight = dive < 0 ? 0 : clamp(Math.min(dive / .34, (1 - dive) / .28), 0, 1);
   const bend = (1 - reach) * .05 + .04 * Math.abs(pace);
   const s = height / 100;
   c.save();
-  oval(c, '#092c315f', x - height * .07, y + s * 1.3, height * (.27 + flight * .26), s * 4.8);
+  oval(c, '#1c302964', x - light.keyX * height * .21, y + s * 4.8, height * (.36 + flight * .22), s * 5.8);
   oval(c, '#07251f42', x, y + s * .7, s * 14, s * 2.6);
   c.translate(x, y - jump * height / 1.82);
   c.scale(s, s); c.rotate(heading * (1.35 * flight + .1 * speed));
@@ -180,29 +161,36 @@ export function paintPlayer(c: Pen, x: number, y: number, height: number, speed:
     const ankle = side * (14 + Math.abs(pace) * 7) - 10 * pace + jump * side * 6;
     const toe = -3 - Math.max(0, side * pace * 26) - jump * 11;
     const knee = side * (14 - 5 * pace);
-    stroke(c, '#182f48', 9, knee, -27, ankle, toe);
-    stroke(c, '#355875', 3, knee - 2, -22, ankle - 2, toe);
+    stroke(c, red ? trim : '#182f48', 9, knee, -27, ankle, toe);
+    stroke(c, red ? '#cf4c59' : '#355875', 3, knee - 2, -22, ankle - 2, toe);
     stroke(c, '#9ba6b0', 14, side * 6, -49, knee, -26);
-    stroke(c, '#fff8e6', 10, side * 6 - 1, -49, knee - 1, -27);
+    stroke(c, red ? '#c8cad0' : '#fff8e6', 10, side * 6 - 1, -49, knee - 1, -27);
+    if (striped) {
+      for (const d of [-4, -1, 2]) stroke(c, '#152a4870', .62, side * 6 + d, -49, knee + d, -27);
+    }
     stroke(c, '#697580', 1.5, side * 6 + side * 5, -49, knee + side * 5, -27);
     stroke(c, '#12243b', 6, ankle, toe, ankle + side * 6, toe);
     stroke(c, '#dbc9a7', 1.4, ankle, toe + 3, ankle + side * 6, toe + 3);
   }
   const fabric = c.createLinearGradient(-16, -73, 17, -58);
-  fabric.addColorStop(0, '#d2dbe1'); fabric.addColorStop(.38, '#fffef5');
-  fabric.addColorStop(.72, '#f4efe0'); fabric.addColorStop(1, '#9caeb9');
+  const cloth = red ? ['#e1e2e6', '#c8cad0', '#9faab5', '#8e98a4'] : light.cloth;
+  fabric.addColorStop(0, cloth[2]); fabric.addColorStop(.38, cloth[0]);
+  fabric.addColorStop(.72, cloth[1]); fabric.addColorStop(1, cloth[3]);
   polygon(c, fabric, -10, -50, -16, -75, -6, -81, 6, -81, 16, -75, 10, -50, 11, -44, -11, -44);
+  if (striped) {
+    for (let d = -12; d <= 12; d += 3) stroke(c, '#152a4870', .62, d, -76, d * .77, -50);
+  }
   stroke(c, '#122b46', 3, -11, -49, 11, -49);
   stroke(c, '#9eabb1', 1, -8, -52, 6, -55);
-  c.fillStyle = '#153354'; c.font = '900 21px Arial, sans-serif'; c.textAlign = 'center'; c.fillText('8', 0, -56);
+  c.fillStyle = red ? trim : '#153354'; c.font = '900 21px Arial, sans-serif'; c.textAlign = 'center'; c.fillText('8', 0, -56);
   const raised = Math.max(reach, jump, flight);
   const elbow = -57 - raised * 32 + pace * 3;
   const glove = -49 - 62 * raised + 5 * pace;
   const gx = -23 - 9 * (1 - raised) + lean * 12;
   stroke(c, '#ac6137', 7.5, -13, -73, -23, elbow, gx, glove);
-  stroke(c, '#203852', 8.2, -13, -73, -23, elbow);
+  stroke(c, trim, 8.2, -13, -73, -23, elbow);
   stroke(c, fabric, 11, -12, -74, -17, -70 - 10 * raised);
-  stroke(c, '#203852', 8, 13, -73, 23, -60 + 7 * pace);
+  stroke(c, trim, 8, 13, -73, 23, -60 + 7 * pace);
   stroke(c, '#dc945c', 7, 23, -60 + 7 * pace, 20 + 6 * pace, -46 - 14 * raised);
   stroke(c, fabric, 11, 12, -74, 17, -69);
   oval(c, '#512919', gx, glove, 10, 10);
@@ -211,13 +199,20 @@ export function paintPlayer(c: Pen, x: number, y: number, height: number, speed:
   stroke(c, '#edbb7e', 2, gx - 5, glove + 5, gx + 5, glove + 5);
   oval(c, '#d88a52', 0, -85, 9, 9);
   oval(c, '#242027', 0, -88, 8.2, 7.5);
-  oval(c, '#142945', 0, -93, 10.5, 7.8);
-  oval(c, '#335776', -2, -96, 6.8, 3);
-  stroke(c, '#ffc96c', 1.6, -9, -91, 9, -91);
+  oval(c, red ? trim : '#142945', 0, -93, 10.5, 7.8);
+  oval(c, red ? '#cf4c59' : '#335776', -2, -96, 6.8, 3);
+  stroke(c, uniform === 'classic' ? '#ffc96c' : '#172339', 1.6, -9, -91, 9, -91);
   c.restore();
 }
 
-export const FIELDER_ATLAS = 'assets/images/game/catch-fielder.webp';
+// Load only one pre-lit atlas for the whole team. All kits use identical
+// frame origins and timing, including the high-resolution ready pose.
+export const FIELDER_ATLAS: Record<UniformId, string> = {
+  classic: 'assets/images/game/catch-fielder.webp',
+  pinstripe: 'assets/images/game/catch-fielder-pinstripe.webp',
+  'gray-red': 'assets/images/game/catch-fielder-gray-red.webp',
+  'classic-pinstripe': 'assets/images/game/catch-fielder-classic-pinstripe.webp',
+};
 
 interface FielderPose {
   x: number;
@@ -244,16 +239,39 @@ const STRIDE = 3.5; // metres per full gait cycle, calibrated to RUN_FOOT in Ble
 
 /** Undo pack-catch-fielder.py's transparent crop. Both tile sizes share
  * the projected ground plane of the original square render. */
-function drawPose(c: Pen, atlas: HTMLImageElement, frame: number, x: number, y: number, height: number) {
+function drawPose(c: Pen, atlas: HTMLImageElement | HTMLCanvasElement, frame: number, x: number, y: number, height: number, ready = false) {
+  const d = atlas.width / SHEET_WIDTH;
+  if (ready) {
+    const size = height * 1.86;
+    c.drawImage(atlas, 1680 * d, 0, 576 * d, 576 * d, x - size * .5, y - size * .7635, size, size);
+    return;
+  }
   const unit = height * 1.86 / 224;
   if (frame >= DIVE) {
     const i = frame - DIVE;
-    c.drawImage(atlas, 1680 + i % 3 * 192, 576 + Math.floor(i / 3) * 138, 192, 138,
+    c.drawImage(atlas, (1680 + i % 3 * 192) * d, (576 + Math.floor(i / 3) * 138) * d, 192 * d, 138 * d,
       x - 96 * unit, y - 121 * unit, 192 * unit, 138 * unit);
   } else {
-    c.drawImage(atlas, frame % 14 * 120, Math.floor(frame / 14) * 176, 120, 176,
+    c.drawImage(atlas, frame % 14 * 120 * d, Math.floor(frame / 14) * 176 * d, 120 * d, 176 * d,
       x - 60 * unit, y - 155 * unit, 120 * unit, 176 * unit);
   }
+}
+
+/** Reuse the actual 200 silhouettes, not a fixed oval. A quarter-size
+ * matte gives soft projection edges without a per-frame filter or readback. */
+const mattes = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+function shadowSheet(atlas: HTMLImageElement) {
+  const cached = mattes.get(atlas);
+  if (cached) return cached;
+  const matte = document.createElement('canvas');
+  matte.width = atlas.naturalWidth / 4;
+  matte.height = atlas.naturalHeight / 4;
+  const pen = matte.getContext('2d')!;
+  pen.drawImage(atlas, 0, 0, matte.width, matte.height);
+  pen.globalCompositeOperation = 'source-in';
+  pen.fillStyle = '#122523'; pen.fillRect(0, 0, matte.width, matte.height);
+  mattes.set(atlas, matte);
+  return matte;
 }
 
 /** Advance presentation through the landing even after the physics and
@@ -289,12 +307,21 @@ export function paintFielderSprite(c: Pen, atlas: HTMLImageElement, pose: Fielde
 
   const sprawl = dive < 0 ? 0 : clamp(Math.min(dive / .4, (1 - dive) / .29), 0, 1);
   const spread = height * (.26 + .32 * sprawl);
-  oval(c, '#05262036', x - .07 * height, y + 1, spread + height * lift * .15, height * .06);
-  oval(c, '#08271e62', x, y, spread * .86, height * .039 * (1 - lift * .68));
-  if (ready) {
-    const size = height * 1.86;
-    c.drawImage(atlas, 1680, 0, 576, 576, x - size * .5, y - size * .7635, size, size);
-  } else {
-    drawPose(c, atlas, frame, x, y - lift * height / 1.82, height);
-  }
+  const rise = lift * height / 1.82;
+  c.save();
+  c.translate(x, y);
+  c.transform(1, 0, light.keyX * .64, -.21, 0, 0);
+  c.globalAlpha = .37 - .15 * lift;
+  const matte = shadowSheet(atlas);
+  drawPose(c, matte, frame, 0, -rise, height, ready);
+  // Soft penumbra broadens as the player's feet leave the grass.
+  c.globalAlpha = .10;
+  drawPose(c, matte, frame, height * (.014 + lift * .033), -rise - height * .021, height, ready);
+  c.restore();
+  c.save();
+  c.globalAlpha = 1 - lift * 1.1;
+  oval(c, '#142f252e', x, y + 1, spread, height * .056);
+  oval(c, '#13211f4a', x, y, spread * .78, height * .028);
+  c.restore();
+  drawPose(c, atlas, frame, x, y - rise, height, ready);
 }

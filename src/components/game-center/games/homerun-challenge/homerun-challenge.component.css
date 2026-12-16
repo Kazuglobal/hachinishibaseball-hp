@@ -41,3 +41,9 @@ canvas { touch-action:none; display:block; cursor:crosshair; outline-offset:-3px
   .board { padding:3px; margin-bottom:4px; }
   .launch { padding:3px; }
 }
+
+main[hidden] { display: none !important; }
+
+.setup-again {color:#b6dce9; text-decoration:underline; text-underline-offset:.22em; min-height:44px; padding-inline:1rem}
+.setup-again:focus-visible {outline:2px solid #ffd879; outline-offset:2px}
+.setup-again:disabled {opacity:.55}

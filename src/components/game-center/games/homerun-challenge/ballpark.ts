@@ -1,12 +1,15 @@
+import { handSign, type Hand } from '../../shared/handedness';
+import type { UniformId } from '../../shared/uniform-preference';
+import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
 import { batterPose, pitcherPose } from '../../shared/player-motion';
 import { paintBatter, paintPitcher } from '../../shared/player-art';
 import { clamp, FIELD, fenceDistanceAt, lerp, type PlayResult } from '../../shared/baseball-physics';
-import { flightPoint, randomStream } from './batting';
+import { flightPoint, moundPivotLock, moundFrontLock, randomStream } from './batting';
 
 type Ctx = CanvasRenderingContext2D;
 type Point = [number, number];
 const tau = 2 * Math.PI;
-function ellipse(c: Ctx, x: number, y: number, rx: number, ry: number, fill: string) {
+function ellipse(c: Ctx, x: number, y: number, rx: number, ry: number, fill: string | CanvasGradient) {
   c.beginPath();
   c.ellipse(x, y, rx, ry, 0, 0, tau);
   c.fillStyle = fill;
@@ -31,102 +34,96 @@ function fade(c: Ctx, start: number, end: number, ...colors: string[]) {
   return g;
 }
 
-/** 夕暮れの球場。試合中はこのレイヤーを再利用し、観客のちらつきも防ぐ。 */
-export function drawBallpark(c: Ctx, w: number, h: number, plateScale: number) {
+/** Cache the photoreal background; game geometry stays in world projection. */
+export function drawBallpark(c: Ctx, w: number, h: number, plateScale: number,
+  skyline?: HTMLImageElement, clay?: HTMLImageElement) {
   const r = randomStream(187);
+  const light = BALLPARK_LIGHT.batting;
   const horizon = h * .30;
-  c.fillStyle = fade(c, 0, horizon, '#122f5d', '#705579', '#fa8662', '#ffeeae');
-  c.fillRect(0, 0, w, horizon);
-  for (let i = 0; i < 32; i++) {
-    const x = r() * w, y = r() * h * .19;
-    ellipse(c, x, y, (r() * .11 + .03) * w, (r() * .006 + .001) * h, '#ffc59525');
-  }
-  ellipse(c, .68 * w, h * .158, .036 * h, .036 * h, '#ffe6a8');
-  for (const [layer, color] of ['#a15e62', '#583854', '#26324b'].entries()) {
-    const ridge: Point[] = [[0,horizon]];
-    for (let i = 0; i < 100; i++) {
-      const v = .18 + .019 * layer + .025 * Math.cos(i / 7 + layer) + .013 * Math.sin(i / 3) - r() * .008;
-      ridge.push([i * w / 99, v * h]);
-    }
-    path(c, [...ridge, [w,horizon]], color);
-  }
-  for (let i = 0; i < 45; i++) {
-    const x = r() * w, y = (.185 + r() * .05) * h;
-    c.fillStyle = '#293550'; c.fillRect(x, y, w * .024, h * .09);
-    for (let j = 0; j < 4; j++) {
-      c.fillStyle = r() > .55 ? '#fed082' : '#49607a';
-      c.fillRect(x + j * w * .005, y + h * .006, w * .002, h * .004);
-    }
-  }
-  // 観客席、フェンスとスコアボード
-  c.fillStyle = '#132941'; c.fillRect(0, .229*h, w, .09*h);
-  const crowd = ['#b17f73', '#7fa2c3', '#fecc7a', '#efe6d6', '#5a596d', '#264577'];
-  for (let i = 0; i < 1300; i++) {
-    const x = r() * w, row = Math.floor(r() * 6);
-    if (x % (w / 10) < w * .006) continue;
-    c.fillStyle = crowd[Math.floor(r() * crowd.length)];
-    c.fillRect(x, (.231 + row * .008 + r() * .003) * h, .003 * w, .0052 * h);
-  }
-  c.fillStyle = '#e6af50'; c.fillRect(0,.279*h,w,.006*h);
-  c.fillStyle = '#104249'; c.fillRect(0,.285*h,w,.056*h);
-  for (let i = 0; i < 35; i++) { c.fillStyle = '#14303d'; c.fillRect(i*w/34, .285*h, 1, .055*h); }
-  c.fillStyle = '#112a3a'; c.fillRect(.375*w,.177*h,.25*w,.115*h);
-  c.strokeStyle = '#e8bd71'; c.lineWidth = h*.002;
-  c.strokeRect(.379*w,.181*h,.242*w,.102*h);
-  c.textAlign = 'center';
-  c.fillStyle = '#ffe3a5'; c.font = 'bold '+ Math.floor(h*.026)+'px sans-serif';
-  c.fillText('HACHINOHE NISHI', w*.5, h*.22, .21*w);
-  c.fillStyle = '#e3f7ff'; c.font = 'bold '+ Math.floor(h*.018)+'px monospace';
-  c.fillText('1 2 3 4 5 6 7 8 9   R', w*.5, h*.26, w*.21);
-  for (const px of [.135,.865]) {
-    c.save(); c.translate(w*px,h*.066);
-    c.fillStyle = '#252a40'; c.fillRect(-.007*h, 0, .014*h, .166*h);
-    c.fillRect(-.067*h, -.03*h, .134*h, .06*h);
-    for (let y = -1; y <= 1; y++) {
-      for (let x = -4; x <= 4; x++) ellipse(c,x*.014*h,y*.017*h,.0054*h,.0065*h,'#fffddc');
-    }
-    const glow = c.createRadialGradient(0,0,0,0,0,.15*h);
-    glow.addColorStop(0, '#fffec5dd'); glow.addColorStop(.45,'#ffe7b34d'); glow.addColorStop(1,'#ffe7b300');
-    c.fillStyle = glow; c.fillRect(-.16*h,-.16*h,.32*h,.32*h);
-    c.restore();
-  }
-  c.fillStyle = fade(c,.33*h,h,'#528544','#3c7b43','#164834');
-  c.fillRect(0,.333*h,w,.68*h);
-  for (let i = -7; i < 8; i += 2) {
-    path(c, [[w*(.5+i*.055),.334*h],[w*(.555+i*.055),.334*h],[w*(.8+i*.3),h],[w*(.5+i*.3),h]],'#dfff8b11');
-  }
-  const x0 = w/2, y0 = horizon + 1.70 * plateScale;
+  const groundTop = h * .343;
+  const x0 = w / 2;
+  const y0 = horizon + 1.70 * plateScale;
   const my = horizon + 1.70 * plateScale * 9 / (9 + FIELD.MOUND_TO_PLATE);
-  ellipse(c,x0,my,plateScale*.57,plateScale*.085,'#bc8157');
-  ellipse(c,x0,my,plateScale*.46,plateScale*.06,'#985c47');
-  c.fillStyle = '#f3e3c2'; c.fillRect(x0-plateScale*.095,my-2,plateScale*.19,2);
-  ellipse(c,x0,y0+.02*h,w*.61,h*.225,'#87513a');
-  ellipse(c,x0,y0+.03*h,w*.61,h*.225,'#ae724e');
-  ellipse(c,x0,y0+.03*h,w*.46,h*.177,'#a66848');
-  for(let i = 0; i < 1650; i++) {
-    c.fillStyle = r() < .5 ? '#f7d2872d' : '#15182325';
-    c.fillRect(r()*w,(.34+r()*.66)*h,r()*.01*w,.002*h);
+  c.fillStyle = fade(c, 0, groundTop, '#7a9dc2', light.sky, '#e7dabb', '#4b5640');
+  c.fillRect(0, 0, w, groundTop + 1);
+  if (skyline?.naturalWidth) {
+    // Align the base of the actual tree line with the projected dry field.
+    const fit = Math.max(w/skyline.naturalWidth, groundTop/skyline.naturalHeight);
+    const sw = w / fit, sh = groundTop / fit;
+    c.drawImage(skyline, (skyline.naturalWidth-sw)/2, skyline.naturalHeight-sh,
+      sw, sh, 0, 0, w, groundTop + 1);
   }
+  c.fillStyle = fade(c,groundTop,h,...light.clay);
+  c.fillRect(0,groundTop,w,h-groundTop);
+  if (clay?.naturalWidth) {
+    c.globalAlpha = .88;
+    c.drawImage(clay,0,groundTop,w,h-groundTop);
+    c.globalAlpha = 1;
+  } else for(let i = 0; i < 1100; i++) {
+    c.fillStyle = r() < .5 ? '#f4eece30' : '#3f352926';
+    c.fillRect(r()*w,groundTop+r()*(h-groundTop),.3+r()*.008*w,.12+r()*.0015*h);
+  }
+  const sun = c.createLinearGradient(0,groundTop,w,h);
+  sun.addColorStop(0,'#fff5d717'); sun.addColorStop(1,'#2d344519');
+  c.fillStyle = sun; c.fillRect(0,groundTop,w,h-groundTop);
+  c.save();
+  c.translate(x0 + plateScale*.13,my + plateScale*.018);
+  c.scale(plateScale*.65,plateScale*.095);
+  const moundShadow = c.createRadialGradient(0,0,.08,0,0,1);
+  moundShadow.addColorStop(0,'#3a30273d'); moundShadow.addColorStop(1,'#3b251f00');
+  c.fillStyle = moundShadow; c.fillRect(-1,-1,2,2);
+  c.restore();
+  c.save();
+  c.beginPath(); c.ellipse(x0,my,plateScale*.51,plateScale*.073,0,0,tau);
+  c.clip();
+  c.fillStyle = fade(c,my-plateScale*.073,my+plateScale*.073,light.clay[0],light.clay[1],light.clay[2]);
+  c.fillRect(x0-plateScale*.52,my-plateScale*.08,plateScale*1.04,plateScale*.16);
+  if (clay?.naturalWidth) {
+    c.globalAlpha = .29;
+    c.drawImage(clay,x0-plateScale*.52,my-plateScale*.08,plateScale*1.04,plateScale*.16);
+  }
+  c.restore();
+  c.fillStyle = '#eee1c4'; c.fillRect(x0-plateScale*.095,my-2,plateScale*.19,2);
   c.save(); c.translate(x0,y0); c.scale(plateScale,plateScale);
   for(const side of [-1,1]) {
-    c.strokeStyle = '#ffedcfcb'; c.lineWidth = .015;
+    c.strokeStyle = '#fff1d5af'; c.lineWidth = .012;
     c.strokeRect(side*.34,-.16,side*1.0,.35);
-    path(c,[[.22*side,-.04],[2*side,-.44]],'#ffedcfcb',.019);
+    path(c,[[.22*side,-.04],[2*side,-.44]],'#fff0d1c4',.015);
   }
   path(c,[[-.216,-.05],[.216,-.05],[.216,.01],[0,.064],[-.216,.01]],'#ffeed5');
   c.restore();
 }
 
 /** The same anatomical rig drives the two camera angles. */
-export function drawBatter(c:Ctx,x:number,y:number,scale:number,load:number,swing:number,aimX:number,aimHeight:number,idle=0) {
-  c.save(); c.translate(x,y); c.scale(scale/100,scale/100);
-  paintBatter(c,batterPose(load,swing,aimX,aimHeight,idle),false,swing>.72 && swing<1.25,swing>1.52 && swing<2.61);
+export function drawBatter(c:Ctx,x:number,y:number,scale:number,load:number,swing:number,aimX:number,aimHeight:number,idle=0,uniform:UniformId='classic',hand:Hand='right') {
+  const sign=handSign(hand);
+  c.save(); c.translate(x,y); c.scale(sign*scale/100,scale/100);
+  paintBatter(c,batterPose(load,swing,sign*aimX,aimHeight,idle),false,swing>.72 && swing<1.25,swing>1.52 && swing<2.61,uniform,hand==='left');
   c.restore();
 }
 
-export function drawPitcher(c:Ctx,x:number,y:number,scale:number,phase:number,idle=0) {
-  c.save(); c.translate(x,y); c.scale(scale/100,scale/100);
-  paintPitcher(c,pitcherPose(phase,idle),phase<1);
+type MoundProjection = {x:number;y:number;scale:number};
+/** Convert a world-anchored point on the cleat into the body-local ankle.
+ * On the push, the heel rises about the lead-side stud; it does not skate
+ * around the ankle while the pitcher advances off the rubber. */
+export function moundShoeAnchor(body:MoundProjection,anchor:MoundProjection,
+  rest:Point,restAngle:number,angle:number,foot:Point,locked:number):Point {
+  const scale=body.scale/100, ratio=anchor.scale/body.scale;
+  const stud=(r:number):Point=>[11*Math.cos(r)-2*Math.sin(r),11*Math.sin(r)+2*Math.cos(r)];
+  const set=stud(restAngle), now=stud(angle);
+  return [
+    lerp(foot[0],(rest[0]+set[0])*ratio+(anchor.x-body.x)/scale-now[0],locked),
+    lerp(foot[1],(rest[1]+set[1])*ratio+(anchor.y-body.y)/scale-now[1],locked),
+  ];
+}
+export function drawPitcher(c:Ctx,body:MoundProjection,rubber:MoundProjection,plant:MoundProjection,phase:number,idle=0,hand:Hand='right',uniform:UniformId='classic') {
+  const sign=handSign(hand);
+  const pose=pitcherPose(phase,idle), start=pitcherPose(0), step=pitcherPose(.80);
+  const projected=body.scale/100;
+  pose.feet[0]=moundShoeAnchor(body,rubber,start.feet[0],start.toes[0],pose.toes[0],pose.feet[0],moundPivotLock(phase));
+  pose.feet[1]=moundShoeAnchor(body,plant,step.feet[1],step.toes[1],pose.toes[1],pose.feet[1],moundFrontLock(phase));
+  c.save(); c.translate(body.x,body.y); c.scale(sign*projected,projected);
+  paintPitcher(c,pose,phase<1,false,uniform,hand==='left');
   c.restore();
 }
 
@@ -138,20 +135,21 @@ export function drawFlight(c: Ctx, w: number, h: number, play: PlayResult, t: nu
     return [w*(.5+Math.sin(rad)*d*.0048), h*(.915-d*Math.cos(rad)*.0051-height*.0058)];
   };
   c.save();
-  c.fillStyle = fade(c,0,h,'#041936','#184257','#154d45'); c.fillRect(0,0,w,h);
+  const light = BALLPARK_LIGHT.fielding;
+  c.fillStyle = fade(c,0,h,light.sky,'#94aeb2',light.clay[2]); c.fillRect(0,0,w,h);
   const wall = Array.from({length:91},(_,i) => at(fenceDistanceAt(i-45),i-45));
   const top = Array.from({length:91},(_,i) => at(fenceDistanceAt(i-45),i-45,FIELD.FENCE_HEIGHT));
-  path(c, [...wall,at(0,0)], '#256341');
-  for(let i = -45; i <= 39; i+=12) path(c,[at(0,0),...wall.slice(i+45,i+52)],'#32724a');
-  path(c, [...wall,...top.slice().reverse()], '#1b3649');
+  path(c, [...wall,at(0,0)], light.clay[1]);
+  for(let i = -45; i <= 39; i+=12) path(c,[at(0,0),...wall.slice(i+45,i+52)],'#bea98e');
+  path(c, [...wall,...top.slice().reverse()], '#253d36');
   path(c, top, '#f4c65c',2);
   for (let i = 0; i < 6; i++) {
     path(c,wall.map(([x,y])=>[x+(x-w/2)*i*.024,y-h*(.042+i*.018)] as Point),'#56728166',2);
   }
   const base = FIELD.BASE_PATH;
   const bases = [at(0,0),at(base,-45),at(Math.SQRT2*base,0),at(base,45)];
-  path(c,[...bases,bases[0]],'#c18458',h*.033);
-  ellipse(c,...at(FIELD.MOUND_TO_PLATE,0),h*.021,h*.012,'#c18458');
+  path(c,[...bases,bases[0]],light.clay[1],h*.033);
+  ellipse(c,...at(FIELD.MOUND_TO_PLATE,0),h*.021,h*.012,light.clay[1]);
   for(const side of [-45,45]) {
     path(c,[at(0,0),at(FIELD.FENCE_LINE,side)],'#ffeecb',1.5);
     path(c,[at(FIELD.FENCE_LINE,side),at(FIELD.FENCE_LINE,side,24)],'#ffc656',2.5);

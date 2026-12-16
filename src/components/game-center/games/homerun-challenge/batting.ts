@@ -1,7 +1,27 @@
 import {
   PITCH_TYPES, type PitchTypeId, type ZonePoint, rollPitchSpeed,
-  clamp, type BattedBallTrajectory, lerp,
+  clamp, type BattedBallTrajectory, type ContactInput, computeContact, lerp,
 } from '../../shared/baseball-physics';
+import { handSign, type Hand } from '../../shared/handedness';
+
+const deliveryEase = (from:number,to:number,phase:number) => {
+  const f=clamp((phase-from)/(to-from),0,1);
+  return f*f*(3-2*f);
+};
+/** Visual root only. The left shoe arrives first, then the hips move
+ * through it. Ball release remains on the existing world-space plane. */
+export const FRONT_PLANT_PHASE=.80;
+export function moundDeliveryDepth(phase:number,rubberToRelease:number):number {
+  const drive=deliveryEase(.39,.93,phase);
+  const carry=.18*deliveryEase(1,1.24,phase)*(1-deliveryEase(1.50,1.72,phase));
+  return rubberToRelease*(1-drive+deliveryEase(1.51,1.98,phase)-carry);
+}
+export function moundPivotLock(phase:number):number {
+  return 1-deliveryEase(.905,1.05,phase);
+}
+export function moundFrontLock(phase:number):number {
+  return deliveryEase(.775,FRONT_PLANT_PHASE,phase)*(1-deliveryEase(1.57,1.77,phase));
+}
 
 export const BATTING = {
   appearances: 5, swingLagMs: 130, presentationMs: 265,
@@ -79,4 +99,19 @@ export function flightPoint(traj: BattedBallTrajectory, time: number) {
   const a = points[lo], b = points[hi];
   const f = (time - a.t) / (b.t - a.t);
   return { d: lerp(a.d, b.d, f), h: lerp(a.h, b.h, f), t: time };
+}
+
+/** Release and break mirror for the thrower; the selected target stays in world coordinates. */
+export function pitchFlightX(rightRelease: number, target: number, rightBreak: number,
+  progress: number, pitcher: Hand) {
+  const sign=handSign(pitcher);
+  const release=rightRelease*sign;
+  return release+(target-release)*progress-rightBreak*sign;
+}
+
+/** Evaluate the swing from the batter's side, then restore world-space spray. */
+export function contactForBatter(input: ContactInput, batter: Hand, random: () => number) {
+  if (batter === 'right') return computeContact(input,random);
+  const contact=computeContact({...input,horizontalMissCm:-(input.horizontalMissCm ?? 0)},random);
+  return {...contact,sprayAngleDeg:contact.sprayAngleDeg ? -contact.sprayAngleDeg : 0};
 }

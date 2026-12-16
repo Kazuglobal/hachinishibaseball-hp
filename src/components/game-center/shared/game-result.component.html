@@ -1,0 +1,90 @@
+<section tabindex="-1" class="result-screen" [attr.aria-label]="game + 'の結果'">
+  <div class="score-hero" role="img" aria-label="BASEBALL CHALLENGE GAME OVER"></div>
+  <svg class="crown" viewBox="0 0 64 48" aria-hidden="true">
+      <path d="m9 16 12 11L32 5l11 22 12-11-6 26H15Z" fill="currentColor"/>
+      <circle cx="9" cy="15" r="4" fill="currentColor"/><circle cx="32" cy="5" r="4" fill="currentColor"/><circle cx="55" cy="15" r="4" fill="currentColor"/>
+      <path d="m18 34 28-2-1 6H19Z" fill="#fff4b7"/>
+  </svg>
+  <div class="score-panel">
+    <svg class="score-frame" viewBox="0 0 740 240" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="rim" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+        <stop stop-color="#2ee4af"/><stop offset=".34" stop-color="#77edc1"/>
+        <stop offset=".59" stop-color="#ffdf76"/><stop offset=".8" stop-color="#69f944"/>
+        <stop offset="1" stop-color="#dcffe5"/>
+      </linearGradient></defs>
+      <path d="M47 2H693L738 34V206L693 238H47L2 206V34Z" fill="none" stroke="url(#rim)" stroke-width="2.8"/>
+      <path d="M51 8H689L732 37V203L689 232H51L8 203V37Z" fill="none" stroke="#51d88f" stroke-opacity=".33" stroke-width="1"/>
+    </svg>
+    <p class="score-caption">FINAL SCORE</p>
+    <svg class="laurel laurel-left" viewBox="0 0 90 190" aria-hidden="true">
+      <path d="M84 186C23 152 2 91 46 12" fill="none" stroke="currentColor" stroke-width="3"/>
+      <path d="M42 29Q33 12 54 0Q53 19 42 29M30 48Q15 38 24 18Q35 30 30 48M32 52Q37 32 60 28Q49 47 32 52M19 74Q4 63 9 43Q24 55 19 74M22 80Q29 60 49 58Q41 75 22 80M15 104Q-4 93 0 72Q15 84 15 104M19 110Q18 88 40 82Q33 102 19 110M24 132Q5 125 3 103Q20 112 24 132M28 136Q20 118 39 108Q42 126 28 136M45 157Q27 156 12 133Q35 139 45 157M49 161Q37 148 48 130Q60 148 49 161M69 179Q43 182 27 158Q51 163 69 179M72 181Q57 173 60 154Q80 166 72 181Z" fill="currentColor"/>
+    </svg>
+    <svg class="laurel laurel-right" viewBox="0 0 90 190" aria-hidden="true">
+      <path d="M84 186C23 152 2 91 46 12" fill="none" stroke="currentColor" stroke-width="3"/>
+      <path d="M42 29Q33 12 54 0Q53 19 42 29M30 48Q15 38 24 18Q35 30 30 48M32 52Q37 32 60 28Q49 47 32 52M19 74Q4 63 9 43Q24 55 19 74M22 80Q29 60 49 58Q41 75 22 80M15 104Q-4 93 0 72Q15 84 15 104M19 110Q18 88 40 82Q33 102 19 110M24 132Q5 125 3 103Q20 112 24 132M28 136Q20 118 39 108Q42 126 28 136M45 157Q27 156 12 133Q35 139 45 157M49 161Q37 148 48 130Q60 148 49 161M69 179Q43 182 27 158Q51 163 69 179M72 181Q57 173 60 154Q80 166 72 181Z" fill="currentColor"/>
+    </svg>
+    <strong class="final-score" [class.compact-score]="score >= 10000" data-testid="final-score">{{score | number}}</strong>
+  </div>
+  <div class="stat-grid">
+    @for (stat of stats; track stat.label) {
+      <div class="stat-card">
+        <svg class="stat-icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          @switch(stat.icon) {
+            @case('glove') { <path d="M10 28 4 20c-3-4 1-5 3-2l2 2L7 9c0-3 3-3 4-1l2 7-1-11c0-3 4-3 4 0l1 10V5c1-3 4-2 4 1v9l2-7c1-2 4-1 4 1l-1 10c-1 7-4 11-9 11Z"/> }
+            @case('flame') { <path fill="currentColor" stroke="none" d="M15 2c3 7-6 9-5 16-3 0-3-3-3-5C-2 28 13 33 16 29c-4-3-1-7 1-8 2 2 4 4 3 8 12-3 11-14 5-22 0 5-2 6-3 6 1-4-2-9-7-11Z"/> }
+            @case('bat') { <path d="m7 29-4-4 5-3L22 5c5-6 11 0 6 5L10 24Z"/> }
+            @case('target') { <circle cx="16" cy="16" r="12"/><circle cx="16" cy="16" r="6"/><path d="M16 1v8m0 14v8M1 16h8m14 0h8"/> }
+            @default {<circle cx="16" cy="16" r="13"/><path d="M8 6c6 6 6 14 0 20M24 6c-6 6-6 14 0 20M8 12l5-2m-5 8 6 2m5-10 5 2m-6 8 6-2"/>}
+          }
+        </svg>
+        <div class="stat-label">{{stat.label}}</div>
+        @if (stat.gauge !== undefined) { <div class="gauge" [style.--gauge]="stat.gauge + '%'" aria-hidden="true"></div> }
+        <strong class="stat-number">@if (number(stat.value)) { {{stat.value | number}} } @else { {{stat.value}} }<small>{{stat.unit}}</small></strong>
+      </div>
+    }
+  </div>
+  @if(stripLabel) {
+    <div class="distance-strip">
+      <svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="22" cy="5" r="3" fill="currentColor" stroke="none"/><path d="m20 11-5 6 7 4-5 8m-1-12-6 7-7 1m16-13-8-2-5 6m14-4 5 4 5-2"/>
+      </svg>
+      <span>{{stripLabel}}</span><strong>@if(number(stripValue)) { {{stripValue | number}} } @else { {{stripValue}} }<small>{{stripUnit}}</small></strong>
+    </div>
+  }
+  <div class="result-actions">
+    @if(!saved) {
+      <form (submit)="submit($event)">
+        <label for="result-nickname">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M3 22c0-6 4-9 9-9s9 3 9 9Z"/></svg>
+          ニックネーム
+        </label>
+        <div class="nickname-field">
+          <input #field id="result-nickname" name="nickname" type="text" placeholder="名無し" maxlength="20" [value]="nickname" (input)="nicknameChange.emit(field.value)" [disabled]="saving" aria-describedby="result-privacy">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 20 4-1 12-12-3-3L5 16Z"/><path d="m14 7 3 3"/></svg>
+        </div>
+        <p id="result-privacy" class="privacy"><span aria-hidden="true">ⓘ</span> この端末にだけ保存します。本名は入力不要。</p>
+        @if(error) { <p class="error" role="alert">{{error}}</p> }
+        <button type="submit" class="rank-btn" [disabled]="saving">
+          <svg viewBox="0 0 35 28" fill="currentColor" aria-hidden="true"><path d="m3 6 8 8L17.5 2 24 14l8-8-4 19H7Z"/><path d="M7 26h21v2H7Z"/></svg>
+          <span>{{saving ? '登録中…' : 'ランキングに登録'}}</span><b aria-hidden="true">›</b>
+        </button>
+      </form>
+    } @else {
+      <div class="rank-confirmation" role="status">この端末に保存しました<span>端末内ランキング {{rank | number}}位</span></div>
+    }
+    <div class="secondary-actions">
+      <button class="again" type="button" (click)="restart.emit()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 8A9 9 0 0 0 4 7L2 11m0-6v6h6m-4 5a9 9 0 0 0 16 1l2-4m0 6v-6h-6"/></svg>
+        もう一度
+      </button>
+      <a class="select" routerLink="/game">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h8c4 0 7 7 6 11-1 3-3 2-5 0l-2-2H9l-2 2c-2 2-4 3-5 0-1-4 2-11 6-11Z"/><path d="M7 9v5m-2-3h4m7-1h.1m3 3h.1"/></svg>
+        ゲーム選択
+      </a>
+    </div>
+    @if(replay) { <button type="button" class="repeat" (click)="repeat.emit()">同じ配球パターンで再挑戦</button> }
+  </div>
+  <div class="result-turf" aria-hidden="true"></div>
+  <div class="result-support"><ng-content select="[summary]" /><app-game-support /></div>
+</section>

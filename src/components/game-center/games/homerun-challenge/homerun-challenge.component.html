@@ -1,4 +1,4 @@
-<main>
+<main [hidden]="gameState() === 'gameover'">
   <div class="shell">
     <div class="topbar">
       <a routerLink="/game" aria-label="ゲーム選択に戻る">‹ 戻る</a>
@@ -30,6 +30,8 @@
     </div>
 
     @if (gameState() === 'ready') {
+      <app-handedness mode="homerun" [pitcher]="handedness().pitcher" [batter]="handedness().batter"
+        (pitcherChange)="setHand('pitcher',$event)" (batterChange)="setHand('batter',$event)" />
       <p class="note">白い輪が黄色の輪に重なる瞬間にスイング。</p>
       <button class="launch" type="button" (click)="startGame()">START GAME</button>
       <p class="note">5打席で何本打てる？　自己ベスト {{highScore() | number}} 点</p>
@@ -56,26 +58,6 @@
         @else if (showResultMessage()) { {{gameState() === 'result' ? (atBat() === totalAtBats ? '全打席終了' : '次の打席へ') : '次の投球へ'}} }
         @else { 白い輪が黄色の輪と重なる瞬間を狙おう。 }
       </p>
-    } @else {
-      <section class="final" aria-live="polite">
-        <h2>GAME OVER</h2>
-        <strong>{{score() | number}} <small>点</small></strong>
-        <p>打率 {{battingAverage()}}　{{hitCount()}} 安打　{{homerunCount()}} 本塁打</p>
-        <p>最長飛距離 {{maxDistance()}} m　最速打球 {{maxExitVelocity()}} km/h</p>
-        <button type="button" class="launch" (click)="startGame()">もう一度</button>
-        <button type="button" class="replay" (click)="startGame(true)">同じ配球パターンで再挑戦</button>
-        @if (!scoreSaved()) {
-          <label for="nickname">ニックネーム</label>
-          <div class="save">
-            <input id="nickname" type="text" [(ngModel)]="nickname" maxlength="20" placeholder="名無し">
-            <button type="button" (click)="saveScore()">スコアを保存</button>
-          </div>
-          @if (nicknameError()) { <p role="alert">{{nicknameError()}}</p> }
-        } @else {
-          <p>{{savedRank() > 0 ? 'ランキング ' + savedRank() + '位！' : 'スコアを保存しました'}}</p>
-        }
-        <a routerLink="/game">ゲーム選択</a>
-      </section>
     }
 
     @if(gameState() === 'ready' || paused()) {
@@ -132,3 +114,17 @@
     }
   </div>
 </main>
+
+@if (gameState() === 'gameover') {
+  <app-game-result game="ホームランチャレンジ" [score]="score()" [stats]="[
+      {label:'打率',value:battingAverage(),icon:'target'},
+      {label:'安打',value:hitCount(),icon:'bat'},
+      {label:'本塁打',value:homerunCount(),icon:'flame'}]"
+    stripLabel="最長飛距離" [stripValue]="maxDistance()" stripUnit="m"
+    [(nickname)]="nickname" [saving]="rankingSaving()" [saved]="scoreSaved()"
+    [rank]="savedRank()" [error]="nicknameError()" (registerScore)="saveScore()"
+    (restart)="startGame()" [replay]="true" (repeat)="startGame(true)">
+    <p summary>最速打球 {{maxExitVelocity()}} km/h</p>
+    <p summary><button type="button" class="setup-again" [disabled]="rankingSaving()" (click)="returnToSetup()">左右設定を変える</button></p>
+  </app-game-result>
+}

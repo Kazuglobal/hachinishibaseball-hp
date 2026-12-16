@@ -2,6 +2,9 @@
 Run: blender -b -t 5 -P scripts/render-catch-fielder.py
      CATCH_RENDER_POSES=0 CATCH_RENDER_TILE=576 CATCH_RENDER_OUT=/tmp/catch-poster blender -b -P scripts/render-catch-fielder.py
 Pack: python3 scripts/pack-catch-fielder.py
+For alternate kits export CATCH_UNIFORM=pinstripe, gray-red, or classic-pinstripe
+before all three commands. Omit CATCH_RENDER_OUT for both passes: the kit
+and tile size select their own paths to prevent mixing the atlases.
 All geometry, animation and materials below are original. No input assets needed.
 """
 import bpy, math, os
@@ -9,7 +12,10 @@ from mathutils import Vector as V, Matrix
 from math import sin, cos, pi
 
 TILE=int(os.environ.get("CATCH_RENDER_TILE", "224"))
-OUT=os.environ.get('CATCH_RENDER_OUT','/tmp/catch-bake')
+UNIFORM = os.environ.get('CATCH_UNIFORM', 'classic')
+assert UNIFORM in ('classic', 'pinstripe', 'gray-red', 'classic-pinstripe')
+SUFFIX = '' if UNIFORM == 'classic' else '-' + UNIFORM
+OUT=os.environ.get('CATCH_RENDER_OUT', ('/tmp/catch-poster' if TILE > 256 else '/tmp/catch-bake') + SUFFIX)
 os.makedirs(OUT, exist_ok=True)
 scene=bpy.context.scene
 bpy.ops.object.select_all(action='SELECT')
@@ -73,6 +79,65 @@ shoe=mat('Blue cleats',(.023,.045,.081),.43)
 eye=mat('Iris',(.045,.025,.014),.52)
 accent=mat('Champagne braid',(.72,.44,.13))
 lip=mat('Mouth',(.22,.065,.034))
+# Cloth-space thread pattern. The U coordinate wraps each cross-section,
+# so the thin lines follow the tapered legs and shoulders even mid-dive.
+def striped(name, repeats, base=(.81,.82,.85), line=(.009,.023,.061), width=.132):
+    m = mat(name, base, .82, .005)
+    nt=m.node_tree
+    uv=nt.nodes.new('ShaderNodeTexCoord')
+    split=nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(uv.outputs['UV'],split.inputs[0])
+    previous=split.outputs['X']
+    for operation,value in [('MULTIPLY',repeats),('FRACT',0),('LESS_THAN',width)]:
+        op=nt.nodes.new('ShaderNodeMath')
+        op.operation=operation
+        nt.links.new(previous,op.inputs[0])
+        op.inputs[1].default_value=value
+        previous=op.outputs[0]
+    mix=nt.nodes.new('ShaderNodeMixRGB')
+    mix.inputs[1].default_value=(*base,1)
+    mix.inputs[2].default_value=(*line,1)
+    nt.links.new(previous,mix.inputs[0])
+    nt.links.new(mix.outputs[0],nt.nodes['Principled BSDF'].inputs['Base Color'])
+    return m
+
+ink=navy
+brim=capM
+braid=accent
+piping=navy
+capSeam=seam
+sleeve=jersey
+if UNIFORM=='pinstripe':
+    jersey=striped('Pinstripe poplin',32)
+    pants=striped('Pinstripe pants',16)
+    sleeve=striped('Short sleeve',16)
+    braid=white
+elif UNIFORM=='classic-pinstripe':
+    # Daylight-white twill and fine dusty-navy threads. All source colours
+    # are material parameters, not pixels sampled from the supplied photo.
+    poplin = (.89,.91,.94)
+    thread = (.044,.065,.119)
+    jersey=striped('Classic pinstripe shirt',40,poplin,thread,.117)
+    pants=striped('Classic pinstripe trousers',23,poplin,thread,.113)
+    sleeve=striped('Plain-hem striped sleeves',19,poplin,thread,.11)
+    braid=mat('White hem',poplin,.87,.004)
+    piping=pants
+    ink=mat('Reference kit navy',(.020,.027,.052),.84,.007)
+    crest_ink=mat('Navy chest embroidery',(.032,.045,.085),.84,.003)
+    capM=brim=mat('Dark navy cap',(.022,.032,.054),.89,.006)
+    capSeam=mat('Navy seam',(.031,.046,.076),.88)
+    buckle=mat('Matte metal belt buckle',(.14,.16,.18),.49)
+    leather=mat('Sand glove leather',(.43,.255,.109),.72,.005)
+    laces=mat('Glove lacing',(.60,.42,.205),.83)
+elif UNIFORM=='gray-red':
+    jersey=mat('Pearl grey',(.42,.44,.48),.82,.005)
+    pants=mat('Grey twill',(.39,.409,.44),.85,.004)
+    sleeve=jersey
+    ink=mat('Crimson trim',(.397,.009,.032),.82,.01)
+    capM=mat('Scarlet crown',(.385,.012,.037),.93,.008)
+    capSeam=mat('Red thread',(.57,.03,.05),.79)
+    braid=white
+    piping=pants
 idfont=None
 try: idfont=bpy.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
 except RuntimeError: pass
@@ -112,7 +177,17 @@ def build_faces(name, pts, n, color):
             k=j*n+i; l=j*n+(i+1)%n
             faces.append((k,l,l+n,k+n))
     faces.extend([tuple(reversed(range(n))),tuple(range(len(pts)-n,len(pts)))])
-    return mesh(name,pts,faces,color)
+    obj=mesh(name,pts,faces,color)
+    if UNIFORM in ('pinstripe','classic-pinstripe') and color in (jersey,pants,sleeve):
+        uv=obj.data.uv_layers.new(name='Cloth')
+        for j in range(len(faces)-2):
+            a=(j%n)/n
+            b=a+1/n
+            for k,u in enumerate((a,b,b,a)):
+                uv.data[4*j+k].uv=(u,0)
+        for k in range(2*n):
+            uv.data[4*(len(faces)-2)+k].uv=(.03,0)
+    return obj
 
 def tube(name, rings, color, T, segments=13):
     pts=[]
@@ -140,6 +215,43 @@ def text(content,T,offset,size,color,facing):
     right=up.cross(normal).normalized()
     o.rotation_euler=Matrix((right,up,normal)).transposed().to_euler()
     cu.materials.append(color)
+
+# Same local contour as CLASSIC_PINSTRIPE_MARK in player-art.ts, with the
+# quadratic segments subdivided; baking never reads the photograph.
+CLASSIC_CREST = [
+    (-5.85, -3.05),(-3.95, -4.53),(-4.0211, -3.0478),(-3.4611, -1.8544),(-2.27, -0.95),
+    (-2.3733, -2.6367),(-2.8833, -4.0967),(-3.8, -5.33),(-3.0389, -5.9878),(-2.1689, -6.4811),
+    (-1.19, -6.81),(-0.17, -1.36),(0.2511, -1.4311),(0.6211, -1.5644),(0.94, -1.76),
+    (0.13, -6.95),(0.3889, -6.5767),(0.6189, -6.0433),(0.82, -5.35),(1.51, -3.59),
+    (1.23, -5.66),(2.2944, -5.0478),(3.2611, -4.6644),(4.13, -4.51),(3.3, -3.4167),
+    (2.77, -2.1233),(2.54, -0.63),(3.28, 1.2511),(4.5133, 2.7078),(6.24, 3.74),
+    (5.4456, 4.0744),(4.8756, 4.5178),(4.53, 5.07),(3.9711, 4.0111),(3.2944, 3.0744),
+    (2.5, 2.26),(2.72, 3.82),(3.09, 4.48),(3.5733, 5.0333),(4.17, 5.48),
+    (1.82, 5.79),(1.8267, 4.6444),(1.6067, 3.3411),(1.16, 1.88),(0.16, 1.89),
+    (0.0456, 3.5289),(0.2489, 4.8589),(0.77, 5.88),(-0.0533, 5.9922),(-0.91, 6.2222),
+    (-1.8, 6.57),(-1.5689, 5.0456),(-1.6756, 3.5256),(-2.12, 2.01),(-2.77, -0.14),
+    (-3.27, -0.29),(-3.24, 3.62),(-3.3378, 4.6956),(-3.5778, 5.5622),(-3.96, 6.22),
+    (-4.5411, 5.7833),(-5.1644, 5.4867),(-5.83, 5.33),(-5.1578, 4.3478),(-4.6744, 3.0278),
+    (-4.38, 1.37),(-4.3922, -0.3078),(-4.8822, -1.7811),(-5.85, -3.05),
+]
+
+def crest(transform, cx, cz, size, color, rings, bias):
+    from mathutils.geometry import tessellate_polygon
+    contour = [V((-x*size, -y*size, 0)) for x,y in CLASSIC_CREST[:-1]]
+    def stitch(p):
+        # Use the same elliptical cloth cross-sections as loft() so neither
+        # pivoting a shoulder nor curving around the cap buries the mark.
+        x,z = cx+p.x,cz+p.y
+        for a,b in zip(rings,rings[1:]):
+            if a[2]<=z<=b[2]:
+                u=(z-a[2])/(b[2]-a[2])
+                ox,oy,_,rx,ry=[mix(v,w,u) for v,w in zip(a,b)]
+                y=oy+ry*math.sqrt(max(0,1-((x-ox)/rx)**2))
+                return transform((x,y+bias,z))
+        raise ValueError('Embroidered mark extends beyond the cloth')
+    verts = [stitch(p) for p in contour]
+    faces = [tuple(tri) for tri in tessellate_polygon([contour])]
+    mesh('Classic kit embroidered mark', verts, faces, color)
 
 def mix(a, b, t):
     return a + (b-a) * t
@@ -253,23 +365,29 @@ def render(i, group, t, orientation=0):
     # Joined pelvis, folded blousing above the waistband, raglan shoulders.
     loft('Seat',[(0,0,-.116,.108,.079),(0,-.008,-.074,.171,.122),
         (0,-.013,-.012,.177,.127),(0,0,.044,.157,.118)],pants,belt,24)
-    loft('Jersey',[
+    shirt_rings=[
         (0,0,.915,.154,.109),(0,0,.968,.159,.119),(0,0,.992,.176,.128),
         (0,0,1.019,.168,.117),(0,.002,1.035,.172,.121),(0,0,1.073,.162,.114),
         (0,.005,1.12,.167,.113),(0,.008,1.175,.183,.123),(0,.005,1.275,.208,.128),
         (0,.004,1.368,.225,.116),(0,-.001,1.422,.215,.103),
-        (0,-.001,1.468,.169,.083),(0,-.003,1.51,.083,.063)],
-        jersey,torso,28)
-    loft('Collar',[(0,-.001,1.49,.104,.079),(0,-.001,1.512,.092,.068),(0,-.005,1.522,.071,.059)],navy,torso)
+        (0,-.001,1.468,.169,.083),(0,-.003,1.51,.083,.063)]
+    loft('Jersey',shirt_rings,jersey,torso,28)
+    loft('Collar',[(0,-.001,1.49,.104,.079),(0,-.001,1.512,.092,.068),(0,-.005,1.522,.071,.059)],ink,torso)
     loft('Belt',[(0,0,.005,.17,.126),(0,0,.048,.168,.125)],navy,belt,28)
     for a in [0, .75, -.75, 1.8, -1.8]:
         x,y=.168*sin(a),-.125*cos(a)
         tube('Belt loop',[(V((x,y,z)),.012,.006) for z in (0,.056)],pants,belt,8)
-    oval('Buckle',(0,.127,.027),(.029,.009,.017),laces,belt)
+    oval('Buckle',(0,.127,.027),(.029,.009,.017),buckle if UNIFORM=='classic-pinstripe' else laces,belt)
     for z,y in [(1.043,.119),(1.153,.124),(1.245,.133),(1.355,.120),(1.45,.094)]:
         oval('Buttons',(0,y,z),(.004,.003,.004),white,torso)
-    text('8',torso,(0,-.13,1.237),.39,navy,-1)
-    text('NISHI',torso,(0,.135,1.304),.12,navy,1)
+    text('8',torso,(0,-.13,1.237),.39,ink,-1)
+    if UNIFORM=='classic-pinstripe':
+        # +X is the fielder's right looking from behind; wearer-left is -X.
+        crest(torso, -.097, 1.309, .0119, crest_ink, shirt_rings, .0047)
+    elif UNIFORM=='pinstripe':
+        text('N',torso,(-.084,.122,1.304),.165,ink,1)
+    else:
+        text('NISHI',torso,(0,.135,1.304),.12,ink,1)
     # Collar-to-hair transition and a separate skull transform to hold gaze.
     head_basis = rib @ rotate(turn,'Z') @ rotate(gaze,'X')
     def head(p):
@@ -293,14 +411,18 @@ def render(i, group, t, orientation=0):
     loft('Bridge',[(0,.093,1.598,.012,.012),(0,.097,1.607,.016,.02),
         (0,.09,1.65,.008,.009)],skin,head,12)
     oval('Mouth',(0,.093,1.575),(.022,.006,.004),lip,head)
-    loft('Six panel cap',[(0,-.004,1.669,.094,.104),(0,0,1.687,.100,.106),
+    cap_rings=[(0,-.004,1.669,.094,.104),(0,0,1.687,.100,.106),
         (0,-.004,1.72,.101,.104),(0,-.008,1.759,.092,.095),(0,-.01,1.791,.067,.07),
-        (0,-.01,1.81,.023,.024)],capM,head,24)
-    oval('Button',(0,-.01,1.813),(.012,.012,.008),navy,head)
-    text('N',head,(0,.106,1.734),.082,white,1)
+        (0,-.01,1.81,.023,.024)]
+    loft('Six panel cap',cap_rings,capM,head,24)
+    oval('Button',(0,-.01,1.813),(.012,.012,.008),ink,head)
+    if UNIFORM=='classic-pinstripe':
+        crest(head, 0, 1.731, .0042, white, cap_rings, .0038)
+    else:
+        text('N',head,(0,.106,1.734),.082,white,1)
     for a in [0,1.04,-1.04,2.09,-2.09]:
         tube('Crown seam',[(V((sin(a)*r,-.008-cos(a)*r,z)),.002,.002) for r,z in
-            [(.101,1.683),(.101,1.725),(.091,1.759),(.067,1.79),(.014,1.81)]],seam,head,6)
+            [(.101,1.683),(.101,1.725),(.091,1.759),(.067,1.79),(.014,1.81)]],capSeam,head,6)
     P=[]
     for offset in (0,.009):
         for j in range(2):
@@ -311,7 +433,7 @@ def render(i, group, t, orientation=0):
     for k in range(12):
         for j in (0,26): F.append((j+k,j+k+1,j+k+14,j+k+13))
         F.append((13+k,14+k,40+k,39+k))
-    mesh('Curved brim',P,F,capM)
+    mesh('Curved brim',P,F,brim)
     for side in [-1,1]:
         phase = (t + (.5 if side < 0 else 0)) % 1
         hip = pelvis + hips @ V((side*.088,0,-.03))
@@ -343,10 +465,11 @@ def render(i, group, t, orientation=0):
         tube('Twill',[(hip,.105,.112),(hip.lerp(knee,.23),.107,.103),(thigh,.094,.097),
             (hip.lerp(knee,.81),.077,.078),(knee,.071,.076),(knee.lerp(ankle,.084),.073,.071),
             (upper_calf,.072,.074),(knee.lerp(ankle,.51),.066,.067),(cuff,.059,.06)],pants,T,20)
-        tube('Side piping',[(p+V((side*r,0,.0)),.006,.006) for p,r in
-            [(hip,.104),(thigh,.093),(knee,.071),(upper_calf,.071),(cuff,.059)]],navy,T,8)
+        if UNIFORM!='classic-pinstripe':
+            tube('Side piping',[(p+V((side*r,0,.0)),.006,.006) for p,r in
+                [(hip,.104),(thigh,.093),(knee,.071),(upper_calf,.071),(cuff,.059)]],piping,T,8)
         tube('Stocking',[(upper_calf,.066,.063),(cuff,.057,.056),
-            (cuff.lerp(ankle,.65),.042,.042),(ankle,.042,.044)],navy,T)
+            (cuff.lerp(ankle,.65),.042,.042),(ankle,.042,.044)],ink,T)
         # Local foot roll keeps heel, toe box, laces and sole together.
         foot_basis = rotate(splay,'Z') @ rotate(pitch,'X')
         def foot(p):
@@ -398,15 +521,16 @@ def render(i, group, t, orientation=0):
             if dive:
                 wrist.z = max(.083,wrist.z)
                 elbow.z = max(.082,elbow.z)
-        oval('Shoulder',shoulder,(.097,.095,.093),jersey,T)
+        oval('Shoulder',shoulder,(.097,.095,.093),sleeve,T)
         tube('Sleeve',[(shoulder,.099,.098),(shoulder.lerp(elbow,.33),.098,.088),
-            (shoulder.lerp(elbow,.66),.082,.078),(shoulder.lerp(elbow,.78),.08,.077)],jersey,T,18)
-        for a,b,color in [(.65,.68,navy),(.69,.716,accent),(.72,.79,navy)]:
+            (shoulder.lerp(elbow,.66),.082,.078),(shoulder.lerp(elbow,.78),.08,.077)],sleeve,T,18)
+        bands = [(.744,.781,braid)] if UNIFORM=='classic-pinstripe' else [(.65,.68,ink),(.69,.716,braid),(.72,.79,ink)]
+        for a,b,color in bands:
             tube('Sleeve bands',[(shoulder.lerp(elbow,u),.083,.079) for u in (a,b)],color,T,18)
         tube('Undershirt',[(shoulder.lerp(elbow,.65),.064,.063),
             (elbow,.059,.054),(elbow.lerp(wrist,.28),.057,.05),
-            (elbow.lerp(wrist,.68),.045,.041)],navy,T,18)
-        oval('Elbow',elbow,(.057,.056,.056),navy,T)
+            (elbow.lerp(wrist,.68),.045,.041)],ink,T,18)
+        oval('Elbow',elbow,(.057,.056,.056),ink,T)
         tube('Wrist',[(elbow.lerp(wrist,.61),.044,.039),
             (elbow.lerp(wrist,.85),.034,.033),(wrist,.032,.034)],skin,T)
         # Orthonormal hand space. Palm and a separate thumb, curled fingertips,

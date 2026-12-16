@@ -1,4 +1,9 @@
+import { PITCHER_ART_SCALE, PITCHER_HAND_BALL_RADIUS } from '../games/strike-pitching/pitch-model';
+import { BALLPARK_LIGHT } from './ballpark-light.generated';
 import type { BatPose, PitchPose, Point } from './player-motion';
+import type { UniformId } from './uniform-preference';
+import { CLASSIC_PINSTRIPE_MARK } from './photo-uniform-mark';
+export { CLASSIC_PINSTRIPE_MARK } from './photo-uniform-mark';
 
 /**
  * Bespoke game art, built on projected anatomical landmarks rather than fixed
@@ -8,18 +13,41 @@ import type { BatPose, PitchPose, Point } from './player-motion';
 type C = CanvasRenderingContext2D;
 type Ink = string | CanvasGradient;
 type Body = PitchPose | BatPose;
-type Kit = typeof home;
+type Kit = { trim: string; knit: string[]; cap: string[]; accent: string; pants: string[]; shade: string[] };
+type Light = typeof BALLPARK_LIGHT[keyof typeof BALLPARK_LIGHT];
 
-const home = {
+const white = ['#586677','#a5b0b7','#e6e6d9','#fff1d3'];
+const shade = ['#364859','#6a7a89','#b5bfc6','#e2dfc9'];
+const home:Kit = {
+  pants: white, shade,
   trim: '#172d48', knit: ['#08172b','#1e3551','#405773','#233b53'],
   cap: ['#738ca5','#243f60','#10243d','#09182c'], accent: '#efba61',
 };
-const away = {
+const away:Kit = {
+  pants: white, shade,
   trim: '#782735', knit: ['#321e2a','#6f2437','#a34949','#682836'],
   cap: ['#c66b52','#a3393d','#661f30','#371e2b'], accent: '#f3c6a3',
 };
-const white = ['#586677','#a5b0b7','#e6e6d9','#fff1d3'];
-const shade = ['#364859','#6a7a89','#b5bfc6','#e2dfc9'];
+const striped:Kit = {
+  trim:'#202c49', accent:'#e7ebf1',
+  knit:['#14192b','#202a44','#303b59','#25324d'], cap:['#4d586e','#303b54','#1a233a','#141c2e'],
+  pants:['#8992a9','#bdc4d1','#e8ecf1','#fffefc'], shade:['#5b657e','#9ca8bc','#c7d0de','#e8eaf0'],
+};
+const scarlet:Kit = {
+  trim:'#a5253b', accent:'#f0eae7',
+  knit:['#480f26','#77152f','#9a2e47','#831a36'], cap:['#bc6069','#a03c50','#78283e','#552136'],
+  pants:['#7b7e87','#a8a9af','#c7c9cc','#e5e5e3'], shade:['#636973','#91969f','#b5b8be','#d8d9d9'],
+};
+// Separate photo-based option. Keep the school's own stripe uniform intact.
+const photoStripe:Kit = {
+  trim:'#2c3b59', accent:'#f6f7f8',
+  knit:['#151b2c','#23283d','#343e57','#272f46'],
+  cap:['#5c667a','#404c66','#2a354c','#20283b'],
+  pants:['#8d96b0','#bac5d8','#eef1f7','#fffefd'],
+  shade:['#6d7993','#a4adc5','#d7dfea','#eff1f8'],
+};
+const kits:Record<UniformId,Kit> = { 'classic-pinstripe':photoStripe, classic: home, pinstripe: striped, 'gray-red': scarlet };
+const tailored=(kit:Kit)=>kit===striped || kit===scarlet || kit===photoStripe;
 const skin = ['#6e3d37','#ae6347','#df9366','#ffd49c'];
 const cache = new Map<string, Path2D>();
 function path(d: string) {
@@ -34,11 +62,99 @@ function line(c:C, color:Ink, w:number, d:string) {
 function oval(c:C, color:Ink, x:number, y:number, a:number, b:number, angle=0) {
   c.beginPath(); c.ellipse(x,y,a,b,angle,0,2*Math.PI); c.fillStyle=color; c.fill();
 }
-function ramp(c:C, x0:number,y0:number,x1:number,y1:number,colors:string[]) {
+function ramp(c:C, x0:number,y0:number,x1:number,y1:number,colors:readonly string[]) {
   const g=c.createLinearGradient(x0,y0,x1,y1);
   colors.forEach((color,i)=>g.addColorStop(i/(colors.length-1),color));
   return g;
 }
+// Pinstripes follow the same local transforms and silhouettes as the fabric,
+// so they turn with the thigh, shoulder and trunk rather than sliding in screen space.
+// Each pattern is a single, reusable path with slight curvature around the folds.
+// Fine printed pinstripes curve with the projected tailoring and fold under
+// the seams. Keep the line contrast well below the shirt number and white ball.
+const stripes = {
+  shirt: Array.from({length:12},(_,i)=>{
+    const x=-22.4+4.05*i, edge=x/23;
+    return `M${x*1.03} -57 C${x*1.12-1.8} -46 ${x*.93+2} -35 ${x*.96+.9} -27 S${x*.76-1.9} -13 ${x*.85-1.9} -9 Q${x*.93-2-edge} -5 ${x*.9} 4`;
+  }).join(' '),
+  sleeve:'M-10 -10 Q-10 3 -7.6 20 M-6 -10 Q-6.5 5 -4.2 20 M-2 -10 Q-1.4 4 -.8 20 M2 -10 Q3 4 2.6 20 M6 -10 Q8 4 5.7 20 M10 -10 Q12 4 8.9 20',
+  thigh: 'M-12 -5 Q-13 11 -9 35 L-10 47 M-8 -5 Q-9.2 17 -5.7 31 L-6.3 47 M-4 -5 Q-5.1 18 -2.8 31 L-2.8 47 M.4 -5 Q.1 13 .8 30 L.8 47 M4.5 -5 Q6 15 4.4 33 L4.7 47 M8.6 -5 Q10.2 16 7.8 33 L8.4 47 M12.7 -5 Q14.2 18 11 32 L12 47',
+  seat:'M-16 -4 Q-17 7 -14 22 M-12 -4 Q-14 6 -10 22 M-8 -4 Q-9 8 -6 22 M-4 -4 Q-5 8 -2 22 M0 -4 Q0 8 1 22 M4 -4 V22 M8 -4 Q9 8 8 22 M12 -4 Q14 8 11 22 M16 -4 Q17 8 14 22',
+};
+// Tightly spaced threads are visible on full sleeves and trouser legs in the
+// reference. Follow the fabric grain for each moving panel, never screen X.
+const photoPinstripes = {
+  shirt:Array.from({length:18},(_,i)=>{
+    const x=(i-8.5)*2.55;
+    return `M${x*1.05} -56.5 C${x*1.17-1.4} -49 ${x*1.10+1.6} -38 ${x*.98+.7} -28 S${x*.82-1.8} -13 ${x*.89-1.5} -8.8 Q${x*.9-1.65} -4 ${x*.91} 4`;
+  }).join(' '),
+  sleeve:'M-10.6 -15 Q-10.8 3 -8.9 20 M-8 -15 Q-8.2 4 -6.8 20 M-5.4 -15 Q-5.5 5 -4.5 20 M-2.8 -15 Q-2.7 5 -2.4 20 M0 -15 Q.75 5 .05 20 M2.65 -15 Q3.65 5 2.52 20 M5.3 -15 Q6.8 5 4.81 20 M7.9 -15 Q9.45 5 7.1 20 M10.5 -15 Q12.4 4 9.4 20',
+  thigh:Array.from({length:11},(_,i)=>{
+    const x=(i-5)*2.6;
+    return `M${x} -5 Q${x*1.13-.4} 12 ${x*.83-.2} 28 Q${x*.75-.3} 38 ${x*.81-.3} 46.5`;
+  }).join(' '),
+  seat:Array.from({length:15},(_,i)=>{
+    const x=(i-7)*2.52;return `M${x} -4 Q${x*1.09} 6 ${x*.89} 22`;
+  }).join(' '),
+};
+function cloth(c:C,kit:Kit,color:Ink,outline:string,panel:keyof typeof stripes) {
+  fill(c,color,outline);
+  if (kit===photoStripe) {
+    c.save(); c.clip(path(outline));
+    const ink=ramp(c,0,-55,18,12,['#37476875','#2b395967','#26364e9c']);
+    line(c,ink,panel==='shirt'?.40:.36,photoPinstripes[panel]);
+    c.restore();
+  } else if (kit===striped) {
+    c.save(); c.clip(path(outline));
+    line(c,'#26375a80',panel==='shirt'?.37:.40,stripes[panel]);
+    c.restore();
+  }
+}
+// Interlocked initials, outlined as paths so tiny side views don't depend on fonts.
+const crest='M-5.4 -5.8 L-1.95 -5.05 L2.35 1.5 V-3.9 L1.2 -4.4 L1.2 -5.4 L5.5 -5.8 V-4.6 L4.55 -4 V5.45 L2.65 5.45 L-2.35 -2.6 V3.95 L-.95 4.45 V5.5 L-5.45 5.8 V4.7 L-4.35 4.05 V-4.25 L-5.4 -4.65Z';
+// Draw individual bevelled block letters to avoid font substitution on the field.
+const nishi=[
+  'M0 0 H2 L5 5.3 V1.2 H4 V0 H7 V1.2 H6.2 V8.6 H4.7 L1.7 3.3 V7.25 H2.75 V8.6 H0 V7.25 H.55 V1.2 H0Z',
+  'M0 0 H3.8 V1.4 H2.7 V7.15 H3.8 V8.6 H0 V7.15 H1.1 V1.4 H0Z',
+  'M1.15 0 H4.85 L6 .95 V2.25 H4.5 V1.55 H1.65 V3.45 H4.8 L6 4.5 V7.55 L4.85 8.6 H1.15 L0 7.55 V6.15 H1.55 V7.05 H4.45 V4.95 H1.15 L0 3.95 V1Z',
+  'M0 0 H3.1 V1.35 H2.3 V3.5 H4.85 V1.35 H4 V0 H7.05 V1.35 H6.4 V7.25 H7.05 V8.6 H4 V7.25 H4.85 V5 H2.3 V7.25 H3.1 V8.6 H0 V7.25 H.72 V1.35 H0Z',
+  'M0 0 H3.8 V1.4 H2.7 V7.15 H3.8 V8.6 H0 V7.15 H1.1 V1.4 H0Z',
+];
+function photoBadge(c:C,x:number,y:number,sx:number,sy:number,color:string,mirrored=false) {
+  c.save(); c.translate(x,y); c.scale(mirrored?-sx:sx,sy);
+  fill(c,color,CLASSIC_PINSTRIPE_MARK);
+  c.restore();
+}
+function frontBadge(c:C,kit:Kit,mirrored:boolean) {
+  c.save();
+  if(kit===photoStripe) {
+    // Wearer-left chest, below the collar and clear of the button line.
+    photoBadge(c,mirrored?-10:10,-34.5,1.22,1.26,'#293956',mirrored);
+  } else if(kit===striped) {
+    c.translate(8.5,-36.8); c.scale(mirrored?-1.25:1.25,1.25);
+    fill(c,kit.trim,crest);
+    line(c,'#67718788',.39,crest);
+  } else {
+    c.translate(mirrored?16.15:-16.15,-41.8); c.scale(mirrored?-.97:.97,1);
+    nishi.forEach((glyph,i)=>{
+      c.save(); c.translate([0,8.8,14.2,22.1,31][i], [1.35,.3,0,.32,1.35][i]);
+      line(c,'#f7efec',1.65,glyph);
+      line(c,'#792339',.51,glyph); fill(c,kit.trim,glyph);
+      c.restore();
+    });
+  }
+  c.restore();
+}
+function neckline(c:C,kit:Kit) {
+  if(tailored(kit)) {
+    fill(c,kit.knit[1],'M-8.8 -1.9 Q-.5 2.6 8.5 -1.8 L8.2 2.6 Q-.3 7.3 -8.3 2.4Z');
+    line(c,kit.knit[2],.57,'M-8.1 1.7 Q0 5.7 7.7 1.75');
+  } else {
+    fill(c,kit.trim,'M-8.5 -1 Q0 3.5 8.5 -1 L8 3 Q0 7 -8 3Z');
+    line(c,kit.accent,.55,'M-8.1 1.5 Q0 5.6 8.1 1.5');
+  }
+}
+
 const add = ([x,y]:Point,dx:number,dy:number):Point => [x+dx,y+dy];
 const mix = ([x,y]:Point,[a,b]:Point,f:number):Point => [x+(a-x)*f,y+(b-y)*f];
 const dist = (a:Point,b:Point) => Math.hypot(b[0]-a[0], b[1]-a[1]);
@@ -59,8 +175,8 @@ function light(c:C,w:number,k:number,palette:string[],mid=7) {
 }
 
 /** Back-of-helmet, jaw and neck overlap, even when the gaze leads the shoulders. */
-function portrait(c:C,p:Body,s:number,kit:Kit,helmet:boolean,dir:number) {
-  const back = !helmet && kit===home;
+function portrait(c:C,p:Body,s:number,kit:Kit,helmet:boolean,dir:number,mirrored:boolean) {
+  const back = !helmet && kit!==away;
   const chin = add(p.head,-2*s*dir,5*s);
   const k=bone(c,add(p.neck,0,7*s),chin,s,20);
   fill(c,light(c,9,k,skin),'M-7 2 Q-5 9 -7 22 L6 22 Q5 7 7 2 Q0 0 -7 2 Z');
@@ -68,8 +184,7 @@ function portrait(c:C,p:Body,s:number,kit:Kit,helmet:boolean,dir:number) {
   c.restore();
   c.save(); c.translate(...p.neck);
   c.rotate(Math.atan2(p.neck[0]-p.hip[0],p.hip[1]-p.neck[1])); c.scale(s,s);
-  fill(c,kit.trim,'M-8.5 -1 Q0 3.5 8.5 -1 L8 3 Q0 7 -8 3Z');
-  line(c,kit.accent,.55,'M-8.1 1.5 Q0 5.6 8.1 1.5');
+  neckline(c,kit);
   c.restore();
   c.save(); c.translate(...p.head); c.rotate(p.headTilt); c.scale(s*dir,s);
   // Profile: brow, nose, philtrum, lips, chin and mandible, not a round icon.
@@ -100,105 +215,287 @@ function portrait(c:C,p:Body,s:number,kit:Kit,helmet:boolean,dir:number) {
   line(c,'#783f36',.56,'M-1 -1 Q.5 -3 1 -1 L-.1 .5 L.4 1.7'); c.restore();
   // Shadow cast from the bill, and the narrow warm reflected edge on the brim.
   fill(c,'#25192956','M-8 -5 H12 L10 0 L4 -1 L-2 1Z');
+  const crown = helmet
+    ? 'M-12 2 C-17 -7 -12 -15 -4 -16 Q5 -18 11 -12 Q14 -9 13 -5 L9 -4 L6 -4 Q3 -4 3.1 2 Q4 9 -1 9.4 Q-5 9 -6 4.1Z'
+    : 'M-12 -1 Q-13 -9 -7 -12 Q-2 -15 5 -13 Q11 -12 12 -5 Q8 -5 4 -3 L-3 -1Z';
   if(helmet) {
-    fill(c,ramp(c,-3,-16,-8,7,kit.cap),
-      'M-12 2 C-17 -7 -12 -15 -4 -16 Q5 -18 11 -12 Q14 -9 13 -5 L9 -4 L6 -4 Q3 -4 3.1 2 Q4 9 -1 9.4 Q-5 9 -6 4.1Z');
+    // The grey/red kit has a navy batting helmet, but keeps the red field cap.
+    const helmetColors = kit===scarlet ? striped.cap : kit.cap;
+    fill(c,ramp(c,-3,-16,-8,7,helmetColors),crown);
     fill(c,'#a1c2d444','M-12 -6 Q-10 -15 -.2 -15 Q8 -15 10 -10 Q2 -13 -1 -9 L-3 -7Z');
     line(c,'#fff0c2d9',.65,'M-11 -10 Q-8 -14 -1 -14.6 M5 -14 L8 -12.5');
     line(c,'#021428aa',1.2,'M-9 -7 L-6 -7 M-8 -4.6 L-5 -4.6 M-7 -2.4 L-5 -2.5');
     oval(c,'#9bb6cf55',-1,3.4,2.33,2.9,.16); oval(c,'#081423',-1,3.1,1.63,2.3,.16);
-    line(c,kit.trim,.8,'M-1 9 Q1.7 11.4 6.4 12.1');
+    line(c,kit===scarlet?striped.trim:kit.trim,.8,'M-1 9 Q1.7 11.4 6.4 12.1');
   } else {
-    fill(c,ramp(c,0,-13,0,-1,kit.cap),
-      'M-12 -1 Q-13 -9 -7 -12 Q-2 -15 5 -13 Q11 -12 12 -5 Q8 -5 4 -3 L-3 -1Z');
+    fill(c,ramp(c,0,-13,0,-1,kit.cap),crown);
     line(c,'#b7ccde77',.46,'M-10 -9 Q-7 -12 -1 -13 M-1 -13 Q4 -11 5 -4 M-1 -13 Q-4 -8 -3 -2 M5 -13 Q9 -10 10 -5');
     line(c,'#12233999',.8,'M-11 -2 Q-4 -2 5 -4');
     fill(c,'#111c2d','M-8 -1 Q-6 -5 -2 -2 L-2 -1Z');
     oval(c,kit.trim,-.5,-13.25,1.6,.75);
     oval(c,'#181e26',-.7,-7.7,.63,.56);
   }
-  fill(c,kit.trim,'M5 -5.8 Q11 -7 18 -4 Q19 -2 16 -2.4 L7 -3.3Z');
-  line(c,kit.accent,.66,'M7 -5.5 Q13 -5.7 17.8 -3.7');
+  if (kit===photoStripe) {
+    c.save(); c.clip(path(crown));
+    photoBadge(c,7.85,helmet?-9.7:-8.6,helmet?.52:.44,helmet?.58:.46,'#fffefa',mirrored);
+    c.restore();
+  } else if (kit===striped || kit===scarlet) {
+    c.save(); c.clip(path(crown));
+    c.transform(helmet ? .51 : .38,-.06,.06,helmet ? .61 : .48,helmet ? 8.6 : 7.7,helmet ? -9.4 : -8.7);
+    if(mirrored) c.scale(-1,1);
+    fill(c,'#fff7eb',crest); c.restore();
+  }
+  fill(c,kit===scarlet?'#172339':kit.trim,'M5 -5.8 Q11 -7 18 -4 Q19 -2 16 -2.4 L7 -3.3Z');
+  line(c,kit===scarlet?'#70809a':kit.accent,.66,'M7 -5.5 Q13 -5.7 17.8 -3.7');
   c.restore();
 }
 
 /** Continuous hip, thigh-to-knee tuck and stirrup. Place the cleat on
  * the projected sole, not the ankle, to keep heel lift driven by the toe. */
-function leg(c:C,p:Body,i:0|1,s:number,dir:number,kit:Kit) {
-  const hip=add(p.hip,(i?8:-8)*s*dir,3*s), knee=p.knees[i], foot=p.feet[i];
-  const fabric=i?white:shade;
+function leg(c:C,p:Body,i:0|1,s:number,dir:number,kit:Kit,side=0) {
+  const hip=add(p.hip,(i?8:-8)*s*dir*(1-.74*side),(3+(i?2:-2)*side)*s), knee=p.knees[i], foot=p.feet[i];
+  const fabric=i?kit.pants:kit.shade;
   let k=bone(c,knee,foot,s,42);
   fill(c,light(c,6,k,kit.knit,18),'M-6 4 Q-7 15 -5 23 L-3.5 39 L4 39 Q2.6 33 5.7 21 Q8.1 14 6.8 4Z');
-  line(c,kit.accent,1.3,'M-6.2 12 Q0 14 6.5 12 M-6.1 15 Q0 17 6.4 15');
+  if(kit===home || kit===away) line(c,kit.accent,1.3,'M-6.2 12 Q0 14 6.5 12 M-6.1 15 Q0 17 6.4 15');
   line(c,'#ffffff47',.51,'M4.7 18 Q3.2 23 3.3 28 M-2 36 Q.1 35 3.4 36');
-  fill(c,light(c,8,k,fabric,3),'M-8 0 Q-8 4 -7.1 8.5 Q0 12 7.3 8.6 L8 0 Q1 -9 -8 0Z');
-  line(c,'#475064',.74,'M-7.1 8.5 Q0 11.3 7 8.4');
-  fill(c,'#3b3e5244','M-8 3 L5 7.5 L-7 5.4Z');
+  if(kit===photoStripe) {
+    // Photo trousers sit below the knee, exposing solid navy lower socks.
+    cloth(c,kit,light(c,8,k,fabric,5),'M-8 -.8 Q-8.4 6.3 -6.7 13.3 Q0 15.4 6.7 13.3 Q8.5 7.6 8 -.8 Q0 -7.4 -8 -.8Z','seat');
+    line(c,'#6672868a',.63,'M-6.65 13 Q0 15.5 6.6 13.25');
+    line(c,'#f5f1edb2',.55,'M-6.5 12.2 Q.5 14.4 6.5 12.4');
+  } else {
+    cloth(c,kit,light(c,8,k,fabric,3),'M-8 0 Q-8 4 -7.1 8.5 Q0 12 7.3 8.6 L8 0 Q1 -9 -8 0Z','seat');
+    line(c,'#475064',.74,'M-7.1 8.5 Q0 11.3 7 8.4');
+    fill(c,'#3b3e5244','M-8 3 L5 7.5 L-7 5.4Z');
+  }
   c.restore();
   k=bone(c,hip,knee,s,41);
-  fill(c, light(c,12,k,fabric,21),
-    'M-7 -3 Q-13 -3 -12 10 L-12.6 14 L-10.1 26 L-10.6 28 L-9.5 31 L-9.7 36 Q-9 45 0 45.4 Q10 45 9 36 L9.9 31 L9.4 26 Q12.9 18 12.1 6 Q11 -4 4 -4Z');
-  fill(c,'#26324437','M-11 15 Q-6 9 5 10 Q-6 12 -8 16 L-7 23Z M10 24 L7.6 34 L.1 36 L6 32Z M-9.8 27 Q-4 31 3 34 L-8 31Z');
+  cloth(c,kit,light(c,12,k,fabric,21),
+    'M-7 -3 Q-13 -3 -12 10 L-12.6 14 L-10.1 26 L-10.6 28 L-9.5 31 L-9.7 36 Q-9 45 0 45.4 Q10 45 9 36 L9.9 31 L9.4 26 Q12.9 18 12.1 6 Q11 -4 4 -4Z','thigh');
+  if(kit===photoStripe) {
+    fill(c,ramp(c,-14,14,5,17,['#39486141','#39486100']),
+      'M-12.5 12 Q-5 7 9 11 Q-4.1 12.3 -8.9 17.8 Q-7.4 20.5 -6.8 23.6 Q-11 20 -12.5 12Z');
+    fill(c,ramp(c,7,28,0,36,['#3948612b','#39486100']),
+      'M10.7 24 Q8.1 33 1.8 37 Q5.8 37.2 8.6 35.7Z');
+  } else {
+    fill(c,'#26324437','M-11 15 Q-6 9 5 10 Q-6 12 -8 16 L-7 23Z M10 24 L7.6 34 L.1 36 L6 32Z M-9.8 27 Q-4 31 3 34 L-8 31Z');
+  }
   c.save(); c.scale((i?-1:1)*dir,1);
-  line(c,kit.trim,.71,'M-8 -1 Q-10 9 -8.6 13 L-6.2 27 L-7.4 31 L-7.2 37');
+  line(c,kit===photoStripe?'#5f6a8271':kit===scarlet?'#52596992':kit.trim,kit===photoStripe?.50:.71,'M-8 -1 Q-10 9 -8.6 13 L-6.2 27 L-7.4 31 L-7.2 37');
   c.restore();
-  line(c,'#fff5dd94',.51,'M-6 29 L2 33 M-7 32 Q-3 35 .2 35 M8 17 L8.3 23 M-8.7 10 Q-6 8 1 9');
-  line(c,'#393e565e',.71,'M-8 36 Q-1 39 4 37 M3 25 Q5 24 9 21 M-4 5 L-8.6 8');
+  line(c,kit===photoStripe?'#f7f6f761':'#fff5dd94',.51,'M-6 29 L2 33 M-7 32 Q-3 35 .2 35 M8 17 L8.3 23 M-8.7 10 Q-6 8 1 9');
+  line(c,kit===photoStripe?'#393e563b':'#393e565e',.71,'M-8 36 Q-1 39 4 37 M3 25 Q5 24 9 21 M-4 5 L-8.6 8');
   c.restore();
   c.save(); c.translate(...foot); c.rotate(p.toes[i]); c.scale(dir*s,s);
   fill(c,ramp(c,0,-9,0,3,['#485662','#182737','#0b1420']),
     'M-7 1 Q-8 -4 -6 -9 L0 -8 L4 -10 Q9 -5 13 -4.2 Q20 -3 18 1.2 Q12 3 1 1.9 L-6 2Z');
   fill(c,'#19202b','M-7 1.5 Q0 1.6 7 1.5 L18 .3 L17 2.1 L7 3.2 L-7 2.7Z');
   line(c,'#c7c6b7',.76,'M-6 1.5 Q8 2 18 .5 M2 -7 L6 -7.4 M3 -5.5 L8 -5.9 M5 -4 L9 -4.6');
-  line(c,'#708598',1.1,'M-3 -5 L.8 -2 L4 -4.2 M11 -3 L15 -2');
+  line(c,tailored(kit)?'#747a7b':'#708598',1.1,'M-3 -5 L.8 -2 L4 -4.2 M11 -3 L15 -2');
   line(c,'#0b1825',1.48,'M-4 2 L-4 3.4 M.3 2 L.3 3.5 M10 2 L10 3.6 M15 2 L15 3.3');
   c.restore();
 }
 
 /** Shirt follows the hip-to-neck axis. The raised shoulder and sleeve
  * follow their own contact points rather than rotating the whole shirt. */
-function torso(c:C,p:Body,s:number,kit:Kit) {
+function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photoFront=false) {
   const rot=Math.atan2(p.neck[0]-p.hip[0],p.hip[1]-p.neck[1]);
   c.save(); c.translate(...p.hip); c.rotate(rot);
   c.scale(s*p.torso, dist(p.neck,p.hip)/55);
   fill(c,ramp(c,0,2,0,12,['#17243c58','#23354d00']),'M-18 0 L-17 10 L18 10 L18 0Z');
-  if(kit===home) line(c,'#455064a1',.61,'M-14 7 L-4 6 L-4 8 L-13 10Z M5 7 L14 6 L13 8 L5 9Z');
-  fill(c,ramp(c,-23,-8,18,-37,['#536580','#8695a5','#c3cbd0','#f3f0e3','#fff2cf']),
-    'M-18 1 L-20 -3 L-17 -8 L-18 -12 Q-17 -20 -21 -30 Q-27 -47 -17 -51 L-7 -55 Q0 -51 7 -55 L16 -52 Q24 -50 22 -37 Q22 -33 19 -25 L16 -15 L18 -9 L16 -8 L19 -3 L17 .7 Q0 6 -18 1Z');
+  if(kit!==away && kit!==photoStripe) line(c,'#455064a1',.61,'M-14 7 L-4 6 L-4 8 L-13 10Z M5 7 L14 6 L13 8 L5 9Z');
+  const shirt=tailored(kit)
+    ? 'M-17.8 1 C-19.4 -.7 -17.5 -6.3 -17.1 -9.2 Q-17.8 -20.2 -21.2 -31.2 C-26.1 -44.1 -22.1 -50.9 -15 -52.1 L-7.5 -55.1 Q0 -52.1 7.5 -55.1 L15.6 -52.2 Q23.4 -50.3 22.5 -39 Q22 -33.5 19.2 -25.3 Q15.1 -14.2 16.8 -9.5 L18.3 -3.5 Q18.8 -.5 16.9 1.2 Q.5 4.8 -17.8 1Z'
+    : 'M-18 1 L-20 -3 L-17 -8 L-18 -12 Q-17 -20 -21 -30 Q-27 -47 -17 -51 L-7 -55 Q0 -51 7 -55 L16 -52 Q24 -50 22 -37 Q22 -33 19 -25 L16 -15 L18 -9 L16 -8 L19 -3 L17 .7 Q0 6 -18 1Z';
+  if(tailored(kit)) {
+    // Follow the scene light direction, but roll it around the shirt body:
+    // a dusty light grey or pearl-white knit, not glossy plastic.
+    const colors=kit===scarlet
+      ? ['#93969f','#bec1c5','#e0e1df','#d1d2d1','#9e9da5']
+      : kit===photoStripe
+        ? ['#bbc3d9','#e1e6f2','#fffefd','#f7f8fa','#b3b8d0']
+        : ['#afb9ce','#dce1e9','#fffffd','#e9edf2','#b8c2d0'];
+    cloth(c,kit,ramp(c,-26*lighting.keyX,-23,23*lighting.keyX,-34,colors),shirt,'shirt');
+    c.save(); c.clip(path(shirt));
+    fill(c,ramp(c,0,-24,0,5,['#b2aa9b00','#79778248']),
+      'M-22 -24 Q-10 -21 -2 -8 Q11 -8 22 -26 V5 H-22Z');
+    // Broad garment folds narrow to a stitch and disappear into the fabric.
+    fill(c,ramp(c,-22,-36,-8,-26,['#4c5a754d','#4c5a7500']),
+      'M-24 -43 Q-17 -33 -8 -28 Q-14 -31 -17 -26 Q-16 -19 -10 -14 Q-20 -16 -22 -23Z');
+    fill(c,ramp(c,20,-28,8,-27,['#545c7b51','#545c7b00']),
+      'M22 -40 Q18 -27 12 -18 Q14 -16 13 -12 Q19 -20 22 -25Z');
+    fill(c,ramp(c,3,-8,1,1,['#77778300','#77778354']),
+      'M-17 -8 Q-6 -3 7 -8 Q13 -11 18 -13 L17 -7 Q12 -5 9 -4 Q3 .6 -17 1.5Z');
+    line(c,'#52647d46',.55,'M-17 -42 Q-16 -36 -10 -31 M-15 -16 Q-12 -11 -8 -9 M12 -13 Q15 -17 16 -21 M-16 -5 Q-8 -2 0 -5 M3 .3 Q10 -.4 14 -2.2');
+    line(c,'#fffef0a1',.57,'M-16 -47 Q-7 -51 1 -50 M-14 -15 Q-11 -11 -6 -10 M11 -8 Q14 -10 16 -14');
+    c.restore();
+  } else {
+    cloth(c,kit,ramp(c,20*lighting.keyX,-38,-22*lighting.keyX,-10,lighting.cloth),shirt,'shirt');
+  // Reflected infield diffuse follows the hem instead of washing out the face.
+  fill(c,ramp(c,0,-20,0,1,[lighting.bounce+'00',lighting.bounce+'44']),
+    'M-17 -20 Q0 -25 17 -20 L16 -9 L19 -3 L17 .7 Q0 6 -18 1 L-20 -3 L-17 -8Z');
   fill(c,'#27344d4f','M-22 -43 Q-21 -33 -6 -28 Q-14 -28 -16 -25 L-12 -10 L-17 -14 L-18 -24Z M-18 -9 L-5 -5 L-19 -3Z M20 -38 L17 -25 L9 -15 Q12 -26 20 -38 M11 -11 L17 -14 L17 -10 L6 -4Z');
   fill(c,'#fcf1d754','M-16 -48 Q-8 -52 8 -49 L3 -46Z M-15 -23 L-4 -11 L-11 -15Z M12 -34 L9 -6 L15 -24Z');
   line(c,'#4f55684a',.65,'M-19 -46 Q-15 -42 -17 -36 M-14 -23 Q-9 -18 -7 -14 M16 -19 L13 -13 M18 -8 L8 -3 M4 -3 Q-3 -7 -13 -5 M-15 -49 Q-14 -46 -9 -45');
   line(c,'#fff5d9a3',.56,'M-14 -16 L-6 -9 M-17 -3 Q-11 -3 -7 -4 M10 -5 Q13 -9 16 -9 M15 -49 L18 -44 M-7 -48 Q4 -46 12 -48');
-  line(c,kit.trim,2.2,'M-8 -54 Q0 -49 8 -54');
-  line(c,kit.accent,.54,'M-8 -52 Q0 -48 8 -52');
-  if(kit===home) {
-    c.save(); c.transform(1-Math.abs(p.turn)*.21,p.turn*.10,-p.turn*.11,1,-p.turn*7,-1);
-    c.fillStyle=kit.trim; c.textAlign='center'; c.font='900 7.5px Arial,sans-serif'; c.fillText('NISHI',0,-37);
-    // Squared-off sports numerals, drawn the same on all devices.
-    const n='grip' in p
-      ? 'M-5 -34 H5 L8 -31 V-24 L5 -21 L8 -18 V-10 L5 -7 H-5 L-8 -10 V-18 L-5 -21 L-8 -24 V-31Z M-3 -30 V-23 H3 V-30Z M-3 -19 V-11 H3 V-19Z'
-      : 'M-6 -30 L-.3 -34 L3 -34 V-11 H7 V-7 H-6 V-11 H-2 V-27 L-6 -25Z';
-    line(c,'#f3deaa',1.02,n); fill(c,kit.trim,n); c.restore();
+  }
+  const profile=kit===away && 'chestYaw' in p ? Math.sin((p as PitchPose).chestYaw??0) : 0;
+  if(tailored(kit)) {
+    // A narrow hem frames the exposed ribbed undershirt at the neck.
+    line(c,'#4e576576',.83,'M-8 -54 Q0 -50 8 -54');
+    line(c,'#faf7eea0',.78,'M-8 -53.5 Q0 -48.8 8 -53.5');
+  } else if(profile<=0) {
+    line(c,kit.trim,2.2,'M-8 -54 Q0 -49 8 -54');
+    line(c,kit.accent,.54,'M-8 -52 Q0 -48 8 -52');
   } else {
+    c.save(); c.translate(-profile*9,0); c.scale(1-.59*profile,1);
+    line(c,kit.trim,2.2,'M-8 -54 Q0 -49 8 -54');
+    line(c,kit.accent,.54,'M-8 -52 Q0 -48 8 -52'); c.restore();
+  }
+  const frontYaw=photoFront && 'chestYaw' in p ? p.chestYaw??0 : 0;
+  const frontShift=photoFront ? -Math.sin(frontYaw)*11 : 0;
+  const frontWidth=photoFront ? .36+.64*Math.max(0,Math.cos(frontYaw)) : 1;
+  if('grip' in p || photoFront) {
+    // Roll front and back panels around the ribs, clipped to one silhouette.
+    // The catcher's camera sees the chest before the stride, the number after.
+    const u = Math.min(1,Math.max(0,(p.turn-.08)/.88));
+    const back = photoFront ? 0 : kit===away ? 1-u : u;
+    c.save(); c.clip(path(shirt));
+    if(back<1) {
+      c.save(); c.translate(photoFront ? frontShift : 3+back*31,-1);
+      c.transform(photoFront ? frontWidth : 1-.49*back,.12*back,0,1,0,0);
+      if(tailored(kit)) {
+        // The same knit continues across the lap; the top buttons catch light
+        // but the rest sit under the lettering. No big coloured zipper stripe.
+        fill(c,kit===photoStripe?'#d3dbee41':'#e0e4ebab','M-6.9 -54.6 Q-3.5 -49.1 .1 -46.6 L.6 -1 L3.6 -1 L3.4 -49.2 Q6.1 -51.1 7.7 -54.4 L5.8 -54.9 Q3.1 -50.6 1.8 -49.6 Q-2.5 -51.1 -4.8 -55.2Z');
+        line(c,kit===photoStripe?'#5c667a44':'#5c667a54',kit===photoStripe?.47:.58,'M-7 -54 Q-4 -48 .15 -46.5 L.7 -.8 M3.45 -49.4 L3.7 -3');
+        for(const y of [-46,-34,-27,-19,-11,-5]) {
+          oval(c,kit===photoStripe?'#787e8a58':'#787e8a91',1.9,y+.16,.81,.7);
+          oval(c,kit===photoStripe?'#fffefab1':'#fffefa',1.9,y,.52,.43);
+        }
+      } else {
+        line(c,kit.trim,.67,'M-7 -54 L0 -47 L7 -54 M0 -47 V-2');
+        for(let j=-45;j<=-8;j+=7) oval(c,'#fff7df',1,j,.77,.77);
+      }
+      if(kit===away) {
+        if(mirrored) { c.translate(-19,0); c.scale(-1,1); }
+        fill(c,kit.trim,'M-15 -31 L-11 -42 H-8 L-4 -31 H-7 L-7.9 -34 H-11.6 L-12.6 -31Z M-11 -36 H-8.5 L-10 -39Z');
+      } else if(tailored(kit)) {
+        frontBadge(c,kit,mirrored);
+      } else {
+        c.textAlign='center'; c.font='italic 900 10px Georgia,serif';
+        c.save();
+        if(mirrored) { c.translate(-2,0); c.scale(-1,1); }
+        c.lineWidth=1.3; c.strokeStyle='#fffcf2'; c.strokeText('NISHI',-1,-25,36);
+        c.fillStyle=kit.trim; c.fillText('NISHI',-1,-25,36);
+        c.restore();
+        line(c,kit.trim,.8,'M-15 -23 Q1 -21 14 -24');
+      }
+      c.restore();
+    }
+    if(back>0) {
+      c.translate((back-1)*31,-1);
+      c.transform(.53+.47*back,.1*(1-back),0,1,0,0);
+      if(mirrored) c.scale(-1,1);
+      const digit='M-5 -34 H5 L8 -31 V-24 L5 -21 L8 -18 V-10 L5 -7 H-5 L-8 -10 V-18 L-5 -21 L-8 -24 V-31Z M-3 -30 V-23 H3 V-30Z M-3 -19 V-11 H3 V-19Z';
+      line(c,'#f8f8f6',1.48,digit); fill(c,kit.trim,digit);
+    }
+    c.restore();
+  } else if(kit!==away) {
+    // The home pitcher shows his back. Keep the number and use the team
+    // insignia on the yoke rather than drawing the front placket backwards.
+    c.save();
+    if(kit!==home) c.clip(path(shirt));
+    c.transform(1-Math.abs(p.turn)*.21,p.turn*.10,-p.turn*.11,1,-p.turn*7,-1);
+    if(mirrored) c.scale(-1,1);
+    // The reference front crest is not printed on the back. Leave the
+    // fitted back panel clear above the player's number.
+    if(kit===home) {
+      c.fillStyle=kit.trim; c.textAlign='center';
+      c.font='900 7.5px Arial,sans-serif'; c.fillText('NISHI',0,-37);
+    }
+    // Squared-off sports numerals, drawn the same on all devices.
+    const n='M-6 -30 L-.3 -34 L3 -34 V-11 H7 V-7 H-6 V-11 H-2 V-27 L-6 -25Z';
+    line(c,kit===home?'#f3deaa':'#f8f8f6',kit===home?1.02:1.45,n); fill(c,kit.trim,n); c.restore();
+  } else {
+    // At profile only the hem of the front panel is visible. The left
+    // sleeve, dark side seam and collar form the silhouette in the set.
+    const turn=Math.sin(p.chestYaw ?? 0);
+    const u=Math.cos(p.chestYaw ?? 0);
+    const front=Math.max(0,u);
+    const rear=Math.max(0,-u);
+    c.save();c.clip(path(shirt));
+    if(turn>.02) {
+      c.save();c.scale(-1,1);c.globalAlpha*=turn*.87;
+      fill(c,ramp(c,-18,-34,15,-20,['#31394d72','#6b667418','#e3bc9833']),
+        'M-26 -50 L7 -53 Q4 -39 7 -28 L11 1 H-22Z');
+      line(c,'#423f57b5',1,'M-3 -46 Q-9 -27 -4 -19 L-1 0');
+      line(c,'#f8d6b78c',.7,'M-1 -46 Q-7 -28 -2 -20 L1 -1');
+      c.restore();
+    }
+    if(rear>0) {
+      c.save();c.globalAlpha*=Math.min(1,rear*3.6);
+      c.translate(9,0);c.scale(.36+.8*rear,1);
+      line(c,'#e1bc9391',.85,'M-8 -47 Q3 -42 13 -46 M-8 -7 Q4 -11 14 -6');
+      if(mirrored) c.scale(-1,1);
+      line(c,'#f4e3d4',.7,'M-4 -34 L.5 -36 H4 V-14 H9 V-10 H-5 V-14 H0 V-31 L-4 -29Z');
+      fill(c,kit.trim,'M-4 -34 L.5 -36 H4 V-14 H9 V-10 H-5 V-14 H0 V-31 L-4 -29Z');
+      c.restore();
+    }
+    c.save();c.globalAlpha*=Math.min(1,.15+front*2.4);
+    c.translate(-turn*20,0); c.scale(.09+.91*front,1);
     line(c,kit.trim,1,'M-6 -53 L1 -44 L7 -54 M1 -44 L2 -2');
     for(let j=-40;j<=-5;j+=8) oval(c,'#f6dfc4',.1,j,.8,.8);
+    if(mirrored) { c.translate(-19,0); c.scale(-1,1); }
     fill(c,kit.trim,'M-15 -31 L-11 -42 H-8 L-4 -31 H-7 L-7.9 -34 H-11.6 L-12.6 -31Z M-11 -36 H-8.5 L-10 -39Z');
+    c.restore(); c.restore();
   }
-  fill(c,kit.trim,'M-19 -.4 Q0 3 18 -1 L18 3 Q0 7 -19 3.5Z');
-  line(c,'#f4e9d5',1.9,'M-12 0 L-12 4 M12 0 L12 4');
-  if(kit===away) line(c,'#c59b6d',.69,'M-2 1 H2.2 V4 H-2Z');
-  else line(c,'#f4e9d5',1.9,'M0 1 L0 5');
+  const belt='M-19 -.4 Q0 3 18 -1 L18 3 Q0 7 -19 3.5Z';
+  if(tailored(kit)) {
+    fill(c,ramp(c,1,-1,1,5,['#242939','#4b5063','#212536','#11151f']),belt);
+    line(c,'#bac0cb54',.45,'M-18 .3 Q0 3.6 17.6 -.25');
+    const loop=kit===striped || kit===photoStripe?'#e6e8ee':'#c2c5c8';
+    line(c,loop,1.8,'M-13.9 .1 L-14.2 4.3 M12.5 0 L12.2 4.1');
+    if(photoFront || ('grip' in p && p.turn<.45)) {
+      c.save();
+      if(photoFront) {
+        const yaw='hipYaw' in p ? p.hipYaw??frontYaw : frontYaw;
+        c.translate(-Math.sin(yaw)*11,0);
+        c.scale(.4+.6*Math.max(0,Math.cos(yaw)),1);
+      } else c.translate((mirrored?-1:1)*3+p.turn*25,0);
+      const buckle='M-3.8 1.2 H2.7 Q3.4 1.2 3.4 2 V4.9 Q3.4 5.6 2.7 5.6 H-3 Q-3.8 5.6 -3.8 4.8Z';
+      fill(c,'#253144',buckle); line(c,'#aeb3bd',.66,buckle);
+      line(c,kit===photoStripe?'#e8e8eabd':'#e8e8ea',.42,'M-3.35 1.6 L2.85 1.6 M-1 3.35 H2.9'); c.restore();
+    } else line(c,loop,1.5,'M-1.4 1.15 L-1.5 5.5');
+  } else {
+    fill(c,kit.trim,belt);
+    line(c,'#f4e9d5',1.9,'M-12 0 L-12 4 M12 0 L12 4');
+    if(kit===away) line(c,'#c59b6d',.69,'M-2 1 H2.2 V4 H-2Z');
+    else line(c,'#f4e9d5',1.9,'M0 1 L0 5');
+  }
   c.restore();
 }
 
-function arm(c:C,top:Point,elbow:Point,wrist:Point,s:number,kit:Kit,near:boolean,batter:boolean) {
-  const body=batter ? kit.knit : skin;
-  const cuff=mix(top,elbow,.53);
+function arm(c:C,top:Point,elbow:Point,wrist:Point,s:number,kit:Kit,near:boolean,batter:boolean,mirrored:boolean) {
+  const uniformSleeves=tailored(kit);
+  const longSleeves=batter || uniformSleeves;
+  const body=longSleeves ? kit.knit : skin;
+  const cuff=mix(top,elbow,kit===photoStripe?.62:uniformSleeves?.58:.53);
   let k=bone(c,top,elbow,s,30);
   fill(c,light(c,7,k,body,21),'M-6 2 Q-7 10 -6 18 L-4.9 29 Q-5 33 0 34 Q5.4 34 5.3 30 Q7 19 7 15.8 L6 1Z');
   c.restore();
   k=bone(c,elbow,wrist,s,26);
-  fill(c,light(c,6,k,body,10),'M-5 0 Q-5 -4 0 -4.4 Q4.9 -4.3 5.3 0 Q7 6 4.7 14 L3.2 27 H-3.1 L-4.5 16 Q-6.3 8 -5 0Z');
+  const forearm='M-5 0 Q-5 -4 0 -4.4 Q4.9 -4.3 5.3 0 Q7 6 4.7 14 L3.2 27 H-3.1 L-4.5 16 Q-6.3 8 -5 0Z';
+  fill(c,light(c,6,k,body,10),forearm);
+  if(uniformSleeves && !batter) {
+    // Bare wrist beyond the knit opening. Ball and mitt anchors do not move.
+    c.save(); c.clip(path(forearm));
+    fill(c,light(c,5,k,skin,23),'M-5.7 21.4 Q0 23.2 5.6 20.7 V30 H-5.7Z');
+    line(c,kit.knit[0],.76,'M-4.4 21.7 Q0 23 4.35 21.4');
+    line(c,kit.knit[2],.44,'M-4.05 20.6 Q.3 21.85 4.3 20.4');
+    c.restore();
+  }
   line(c,'#141e333a',.86,'M-3.1 3 Q0 4 3 1 M-2 9 L-1.2 17');
   line(c,'#ffe5ba52',.62,'M2 6 Q4 10 1.3 20');
   if(batter) {
@@ -207,12 +504,40 @@ function arm(c:C,top:Point,elbow:Point,wrist:Point,s:number,kit:Kit,near:boolean
   }
   c.restore();
   k=bone(c,top,cuff,s*.9,17);
-  fill(c,light(c,10,k,near?white:shade),
-    'M-9 15 L-8.7 10 C-13 1 -10 -6 -5 -8 Q2 -11 7 -7 Q10 -5 9 6 L10 10 L8.2 17 Q0 20 -9 17Z');
+  const shell=kit===photoStripe
+    ? 'M-8.9 16.6 Q-7.6 12.3 -9 8.7 C-12.2 -.25 -11.8 -10.7 -5.15 -12.4 Q1.5 -14.3 6.5 -10.9 Q9.6 -7.3 8.85 5.9 L9.7 12.4 L8.7 17.1 Q-1.1 19.45 -8.9 16.6Z'
+    : uniformSleeves ? 'M-8.7 16.6 Q-7.4 12.7 -9.1 9.2 C-11.7 2.2 -10 -5.4 -5.4 -7.9 Q.5 -9.8 5.8 -7.45 Q10 -5.8 8.8 5.9 L10 12.4 L8.7 17.1 Q-1 19.5 -8.7 16.6Z'
+    : 'M-9 15 L-8.7 10 C-13 1 -10 -6 -5 -8 Q2 -11 7 -7 Q10 -5 9 6 L10 10 L8.2 17 Q0 20 -9 17Z';
+  cloth(c,kit,light(c,10,k,near?kit.pants:kit.shade),shell,'sleeve');
   fill(c,'#24374a3b','M-9 4 Q-6 10 5 9 L-7 12 L-8 15Z M7 7 L10 4 L8 13 L3 15Z');
   line(c,'#fff5df8f',.7,'M-6 12 Q-2 11 3 11 M-6 -4 Q-1 -8 5 -5 M-8 2 L-7 7 L-2 8');
-  line(c,kit.trim,1.26,'M-9 14.5 Q0 18 8.8 14.6');
-  line(c,kit.accent,.6,'M-9 16.5 Q0 19.6 8.5 16.7'); c.restore();
+  if (near && kit===scarlet) {
+    // Embroidered gold sleeve roundel and narrow red tab.
+    oval(c,'#f1e5c9',0,3.3,4.55,4.3);
+    oval(c,'#d7bc78',0,3.3,3.85,3.7);
+    oval(c,'#495a4b',0,3.3,2.84,2.75);
+    line(c,'#d8b453',.63,'M-2.4 .7 Q-3 2.9 -2 4.85 L0 5.8 Q3.3 4.7 2.4 .8 M-1 4.55 L0 1.5 L1 4.55');
+    line(c,kit.trim,.59,'M-3.9 9.1 L3.9 9.1 M-2.7 10.6 L2.9 10.6');
+  } else if (near && kit===photoStripe) {
+    // Small navy embroidery rides the upper sleeve, distinct from the
+    // larger felt monogram on the chest; retain the plain pale sleeve hem.
+    c.save(); c.clip(path(shell)); c.translate(0,3.9); c.scale(mirrored?-1:1,1);
+    line(c,'#2939568f',.53,'M-4.55 -.8 Q-3.55 -2.6 -3 -1.8 Q-2.6 -.7 -4.55 -.55 Q-2.9 -1.3 -2.35 -2.65 M-2.5 -.85 Q-1.8 -.75 -1.1 -2.2 Q-.45 -2.25 -.9 -1.2 Q-.2 -.25 .5 -2 M.25 -.4 Q1.4 -1.85 1.95 -1.57 Q2.3 -1.13 1.7 -.45 Q2.5 .18 3.22 -.8 Q4.0 -1.65 4.08 .12 M-2.6 .7 Q.5 1.55 2.95 1.12');
+    c.restore();
+  } else if (near && kit===striped) {
+    // Fine navy sleeve embroidery; the main letter belongs on the chest.
+    c.save();c.clip(path(shell));c.translate(0,3.3);c.scale(mirrored?-1:1,1);
+    line(c,kit.trim,.72,'M-4 1.4 L-3 -2.2 L-1.8 1 L-.75 -2 M.8 1 L2.2 .75 L2.25 -2.1 M3.3 1 L4.6 -2 M-3.85 2.9 Q0 3.75 4.05 2.75');
+    c.restore();
+  }
+  if(uniformSleeves) {
+    line(c,'#65708765',.68,'M-8.45 16.1 Q0 18.9 8.3 16.4');
+    line(c,'#fbfaf1b3',.53,'M-8.5 15.1 Q0 18 8.5 15.5');
+  } else {
+    line(c,kit.trim,1.26,'M-9 14.5 Q0 18 8.8 14.6');
+    line(c,kit.accent,.6,'M-9 16.5 Q0 19.6 8.5 16.7');
+  }
+  c.restore();
 }
 
 function bat(c:C,p:BatPose,s:number) {
@@ -237,7 +562,8 @@ function battingHand(c:C,center:Point,s:number,angle:number,kit:Kit,first:boolea
 }
 
 function mitt(c:C,p:PitchPose,s:number) {
-  c.save();c.translate(...p.glove);c.rotate(p.gloveTilt);c.scale(s,s);
+  c.save();c.translate(...p.glove);c.rotate(p.gloveTilt);
+  c.scale(s*(p.gloveFace===undefined?1:.62+.38*p.gloveFace),s);
   fill(c,ramp(c,-9,7,8,-12,['#482525','#80442a','#bc7342','#e8a65b']),
     'M-5 11 Q-12 8 -13 -4 Q-13 -11 -10 -11 L-6 -7 L-5 -14 Q-4 -17 -1 -15 Q2 -17 4 -14 Q8 -15 8 -11 Q12 -11 12 -7 L11 1 Q8 10 3 11Z');
   fill(c,'#521f1c94','M-11 -7 L-5 -2 L-2 3 L5 3 L7 -5 L4 7 L-4 7Z');
@@ -258,7 +584,7 @@ function throwingHand(c:C,p:PitchPose,s:number,held:boolean) {
   if(held) {
     const g=c.createRadialGradient(-1.5,-1.9,.1,0,0,4);
     g.addColorStop(0,'#fffcef');g.addColorStop(.66,'#eee7ce');g.addColorStop(1,'#aab2b6');
-    oval(c,g,0,0,3.8,3.8);
+    oval(c,g,0,0,PITCHER_HAND_BALL_RADIUS,PITCHER_HAND_BALL_RADIUS);
     line(c,'#b0322e',.46,'M-2 -3 Q0 0 -2 3 M-2.4 -1 L-1 -.4 M-2 .3 L-.9 .6 M-2 1.4 L-1.2 1.9');
     line(c,'#9e5b42',1.9,'M-2 5 L-4 1.5 L-3.4 -.6 M3 3 L3.5 -.8 L2 -2.4 M1 3 L1.4 -.8 L.7 -3');
     line(c,'#f3b37d',1.28,'M-3.8 1.5 L-3.4 -.6 M3 3 L3.5 -.8 L2 -2.4 M1 3 L1.4 -.8 L.7 -3');
@@ -275,51 +601,216 @@ function contactShadow(c:C,point:Point,w:number,h:number,opacity:number) {
   g.addColorStop(0,'rgba(20,16,32,'+opacity+')');g.addColorStop(1,'#231a3300');
   c.fillStyle=g; c.fillRect(-1,-1,2,2); c.restore();
 }
-function lowerBody(c:C,p:Body,s:number,kit:Kit,dir:number,ground?:number) {
+function lowerBody(c:C,p:Body,s:number,kit:Kit,dir:number,lighting:Light,ground?:number,side=0) {
   if(ground!==undefined) {
-    contactShadow(c,[p.hip[0],ground],60*s,7*s,.45);
-    for(const [x,y] of p.feet) {
-      const lift=Math.max(0,(ground-y)/s-5);
-      if(lift<22) contactShadow(c,[x+s*dir*4,ground],20*s,3.6*s,.56-lift*.025);
+    // Broad penumbra lies away from the key; the tighter cleat contacts below
+    // remain tied to the landing feet and are not projected on the actor.
+    c.save();
+    c.translate(p.hip[0]-lighting.keyX*29*s,ground+4*s);
+    c.rotate(-lighting.keyX*.10);
+    contactShadow(c,[0,0],64*s,8*s,.32);
+    c.restore();
+    for(const [i,[x,y]] of p.feet.entries()) {
+      const floor = 'grip' in p && i===1 ? ground-6*s : ground;
+      const lift=Math.max(0,(floor-y)/s-5);
+      if(lift<22) contactShadow(c,[x+s*dir*4,floor],20*s,3.6*s,.56-lift*.025);
     }
   }
-  c.save(); c.translate(...p.hip); c.scale(s,s);
-  fill(c,ramp(c,-18,11,14,3,white),'M-18 -3 Q-21 10 -13 17 Q-1 21 13 16 Q19 9 18 -2Z');
+  c.save(); c.translate(...p.hip); c.scale(s*(1-.42*side),s);
+  cloth(c,kit,ramp(c,-18,11,14,3,kit.pants),'M-18 -3 Q-21 10 -13 17 Q-1 21 13 16 Q19 9 18 -2Z','seat');
   c.restore();
-  leg(c,p,0,s,dir,kit);leg(c,p,1,s,dir,kit);
+  const near = 'grip' in p && dir===1 ? 0 : 1;
+  leg(c,p,near?0:1,s,dir,kit,side); leg(c,p,near,s,dir,kit,side);
 }
-export function paintBatter(c:C,p:BatPose,opponent=false,arc=false,wrapped=false) {
-  const s=opponent?1.14:1, kit=opponent?away:home, dir=opponent?-1:1;
+export function paintBatter(c:C,p:BatPose,opponent=false,arc=false,wrapped=false,uniform:UniformId='classic',mirrored=false) {
+  const s=opponent?1.14:1, kit=opponent?away:kits[uniform], dir=opponent?-1:1;
   c.save(); c.lineJoin=c.lineCap='round';
-  lowerBody(c,p,s,kit,dir,opponent?278:0);
+  const lighting = opponent?BALLPARK_LIGHT.pitching:BALLPARK_LIGHT.batting;
+  lowerBody(c,p,s,kit,dir,lighting,opponent?278:0);
   if(wrapped) bat(c,p,s);
-  torso(c,p,s,kit);
-  portrait(c,p,s,kit,true,dir);
   const handle=(d:number)=>add(p.grip,Math.cos(p.bat)*s*d,Math.sin(p.bat)*s*d);
   const hi=handle(4),lo=handle(-3.4);
-  arm(c,p.shoulders[0],p.elbows[0],hi,s,kit,false,true);
-  arm(c,p.shoulders[1],p.elbows[1],lo,s,kit,true,true);
+  // The near forearm passes over the chest during load. As the hands
+  // extend, the far sleeve falls behind the jersey instead of popping out.
+  const lead=()=>arm(c,p.shoulders[1],p.elbows[1],lo,s,kit,opponent,true,mirrored);
+  const trail=()=>arm(c,p.shoulders[0],p.elbows[0],hi,s,kit,!opponent,true,mirrored);
+  const far=opponent?trail:lead;
+  far();
+  torso(c,p,s,kit,lighting,mirrored);
+  portrait(c,p,s,kit,true,dir,mirrored);
+  (opponent?lead:trail)();
   if(arc) {
-    c.beginPath(); c.arc(...p.grip,dist(p.grip,p.tip)*.85,p.bat-.43,p.bat);
+    c.beginPath(); c.arc(...p.grip,dist(p.grip,p.tip)*.85,p.bat,p.bat+.43);
     c.strokeStyle='#ffead441'; c.lineWidth=s*3; c.stroke();
   }
   if(!wrapped) bat(c,p,s);
   battingHand(c,hi,s,p.bat,kit,true); battingHand(c,lo,s,p.bat,kit,false);
   c.restore();
 }
-export function paintPitcher(c:C,p:PitchPose,held:boolean,close=false) {
-  const s=close?2.29:1,kit=close?home:away;
+/** These two views look down the same pitching lane from opposite ends.
+ * The rear camera must see the fitted cap's back seams and nape, not a
+ * batter's profile. The bill only peeks out on the plate side of the head. */
+function pitchPortrait(c:C,p:PitchPose,s:number,kit:Kit,close:boolean,mirrored=false) {
+  const k=bone(c,add(p.neck,0,6*s),add(p.head,-s,4*s),s,20);
+  fill(c,light(c,9,k,skin),'M-7 2 Q-5 9 -7 22 L6 22 Q5 7 7 2 Q0 0 -7 2 Z');
+  fill(c,'#52263578','M-7 22 L6 22 L6 11 Q0 6 -7 12Z');
+  c.restore();
+  c.save(); c.translate(...p.neck);
+  c.rotate(Math.atan2(p.neck[0]-p.hip[0],p.hip[1]-p.neck[1])); c.scale(s,s);
+  neckline(c,kit);
+  c.restore();
+  c.save(); c.translate(...p.head); c.rotate(p.headTilt); c.scale(s,s);
+  const yaw = Math.max(-.84, Math.min(.84,p.headYaw ?? 0));
+  const side = Math.sin(yaw), width = .77 + .23 * Math.cos(yaw);
+  const surface = (angle:number,radius:number) => Math.sin(yaw+angle)*radius;
+  if(close) {
+    // Keep the back of the cap facing this camera as brim, ear and strap
+    // slide across a single curved silhouette; no profile sprite swap.
+    const brim = surface(.48,13);
+    const seam = surface(0,9);
+    const band = surface(0,8);
+    const bill = kit===scarlet?'#172339':kit.trim;
+    for(const dir of [-1,1] as const) {
+      const x=dir*(9.5+dir*side*.85);
+      const hp=.68+.32*dir*side;
+      oval(c,ramp(c,x-1,4,x+1,-2,skin),x,1.85,hp*1.55,3.1);
+      c.save(); c.globalAlpha*=.42+.3*dir*side;
+      oval(c,'#6c3c34',x+dir*.28,1.67,.49,1.68); c.restore();
+    }
+    c.save(); c.scale(width,1);
+    fill(c,ramp(c,-9,4,11,-1,skin),'M-10 -2 Q-11 4 -8 7 L-6 9 Q1 12 7.5 10 Q11 8 11 -1Z');
+    fill(c,ramp(c,-8,10,8,-3,['#221e26','#423337','#161923']),
+      'M-11 -6 L11 -6 L10 1 L8 5 L6 5 L4.4 8.8 L2.6 8 L1.2 9 L-.5 8.6 L-2 9.5 L-3 8.8 L-5 9 L-8 8 L-9 6 L-10 5 L-11 0Z');
+    const crown='M-11.8 .1 C-13 -8 -8 -13.2 -.5 -13.5 Q10 -14 11.6 -4 L11.9 -1.6 Q4 1 -3 1.2 L-10 .9Z';
+    c.beginPath(); c.ellipse(brim,-4.4,7+Math.abs(side)*3,1.8,.06+side*.08,0,2*Math.PI);
+    c.fillStyle=bill; c.fill();
+    fill(c,ramp(c,4+side*6,-14,-1,1,kit.cap),crown);
+    c.save();c.clip(path(crown));
+    c.beginPath();
+    c.moveTo(-10,-7); c.quadraticCurveTo(seam-6,-12,seam,-13.6);
+    c.quadraticCurveTo(seam+4,-10,seam+4,-.3);
+    c.moveTo(seam,-13.6); c.quadraticCurveTo(seam-2,-8,seam-2.2,1.1);
+    c.lineWidth=.52; c.strokeStyle='#a9c7db68'; c.stroke();
+    oval(c,kit.trim,seam,-13.3,1.4,.72);
+    oval(c,'#141d2b',surface(-.65,9),-6.45,.55,.58);
+    oval(c,'#141d2b',surface(.65,9),-6.45,.55,.58);
+    c.save(); c.translate(band,0); c.scale(1-.22*Math.abs(side),1);
+    if(tailored(kit)) {
+      // These field caps are fitted. The back is a stitched panel, not
+      // the opening and silver slide of an adjustable street cap.
+      fill(c,kit.cap[2],'M-4 .71 Q0 -1.6 4 .41 Q0 2.3 -4 .71Z');
+      line(c,'#c8c4b864',.34,'M-3.1 .75 Q0 .9 3.1 .61');
+    } else {
+      fill(c,'#24202a','M-4 .5 C-4 -3.8 4 -3.8 4 .5Z');
+      line(c,kit.cap[1],1.3,'M-4 .48 H4');
+      line(c,'#c5c6bd',.55,'M.1 -.4 H1.5 V1 H.1Z');
+    }
+    c.restore(); c.restore(); c.restore();
+  } else {
+    // Project individual features across the cylinder as the pitcher
+    // coils and opens; the face is never swapped for a flat frontal sprite.
+    for(const dir of [-1,1] as const) {
+      const earX=dir*9.3+side*.64;
+      oval(c,skin[2],earX,1,1.35-dir*side*.55,3.1);
+    }
+    fill(c,ramp(c,-9+side*7,4,10,0,skin),'M-10 -5 L-9 5 L-5 10 Q0 14 5 10 L9 5 L10 -5Z');
+    fill(c,'#41293973','M-10 -5 H10 L8 2 L1 .8 L-8 3Z');
+    for(const dir of [-1,1] as const) {
+      const x=surface(dir*.41,10), projectedWidth=.6+.4*Math.cos(yaw+dir*.41);
+      const dy=dir*side*.42;
+      c.save(); c.translate(x,dy);
+      c.scale(projectedWidth,1);
+      oval(c,'#ebd9be',0,.35,1.77,.68);
+      oval(c,'#241e29',-side*.34,.45,.65,.72);
+      line(c,'#392827',.69,'M-2 -.85 L1.85 -1.04');
+      c.restore();
+    }
+    c.save(); c.translate(surface(0,9.8),0);
+    c.scale(.9+.1*width,1);
+    line(c,'#834a36',.62,'M0 1 L-1 4 L.87 4.32 M-2.25 7 L1.84 7.16');
+    c.restore();
+    fill(c,ramp(c,1+side*7,-13,-4,0,kit.cap),'M-11.7 -1 Q-12 -14 0 -14 Q12 -14 11.7 -1Z');
+    c.save();c.translate(surface(0,8),0);c.scale(width,1);
+    if(kit===photoStripe) photoBadge(c,0,-8.4,.43,.49,'#fffefa',mirrored);
+    else fill(c,'#f4efe0','M-2 -9.8 H2.3 V-8 H.72 V-5.8 H-.73 V-8 H-2Z');
+    oval(c,kit.trim,side*6,-1.05,11.9,2.05,side*.11);
+    c.beginPath();c.ellipse(side*6,-1.55,10.9,1.66,side*.11,Math.PI,2*Math.PI);
+    c.strokeStyle=kit.accent;c.lineWidth=.48;c.stroke();
+    c.restore();
+  }
+  c.restore();
+}
+
+export function paintPitcher(c:C,p:PitchPose,held:boolean,close=false,uniform:UniformId='classic',mirrored=false) {
+  const photoFront=!close && uniform==='classic-pinstripe';
+  const s=close?PITCHER_ART_SCALE:1,kit=photoFront?photoStripe:close?kits[uniform]:away;
   c.save(); c.lineJoin=c.lineCap='round';
-  lowerBody(c,p,s,kit,1,close?undefined:0);
+  const lighting = close?BALLPARK_LIGHT.pitching:BALLPARK_LIGHT.batting;
+  const depth=p.armDepth??1;
+  const gloveDepth=close?0:(p.gloveDepth??1);
+  const twist=Math.sin(p.chestYaw ?? 0);
+  const closed=close?0:Math.sin(p.hipYaw ?? 0);
+  const shirtWidth=close?1-.11*Math.abs(twist):.44+.56*Math.abs(Math.cos(p.chestYaw??0));
+  const shirtPose={...p,torso:p.torso*shirtWidth};
+  const throwArm=()=>{
+    arm(c,p.shoulders[0],p.elbows[0],p.hand,s,kit,true,false,mirrored);
+    throwingHand(c,p,s,held);
+  };
   const gloveArm=()=>{
-    arm(c,p.shoulders[1],p.elbows[1],p.glove,s,kit,!close,false);
+    arm(c,p.shoulders[1],p.elbows[1],p.glove,s,kit,!close,false,mirrored);
     mitt(c,p,s);
   };
-  if(close) gloveArm();
-  torso(c,p,s,kit);
-  portrait(c,p,s,kit,false,1);
-  arm(c,p.shoulders[0],p.elbows[0],p.hand,s,kit,true,false);
-  throwingHand(c,p,s,held);
-  if(!close) gloveArm();
+  if(gloveDepth<1) gloveArm();
+  if(depth<1) throwArm();
+  if(close) {
+    contactShadow(c,[64,493],128,11,.35);
+    for(const i of [0,1]) {
+      const ground=i?449:492;
+      const height=ground-p.feet[i][1];
+      if(height<50) contactShadow(c,[p.feet[i][0]+7,ground],42,9,.55*(1-Math.max(0,height)/50));
+    }
+  }
+  lowerBody(c,p,s,kit,1,lighting,close?undefined:0,closed);
+  torso(c,shirtPose,s,kit,lighting,mirrored,photoFront);
+  pitchPortrait(c,p,s,kit,close,mirrored);
+  if(depth>0) {
+    // Roll the near sleeve around the outside of the shoulder instead of
+    // drawing the whole forearm over the back when it crosses the body.
+    c.save();
+    if(depth<1) {
+      c.beginPath();
+      const band = 30*s, sweep = (1-depth)*band*1.6;
+      const sideY=p.neck[1]-s*68, endY=p.hip[1]+s*65;
+      if(close) {
+        c.moveTo(p.neck[0]-band+sweep,sideY);
+        c.lineTo(p.neck[0]+s*94,sideY);
+        c.lineTo(p.hip[0]+s*94,endY);
+        c.lineTo(p.hip[0]-band+sweep,endY);
+      } else {
+        // Viewed from home, the right arm is on the left of the screen.
+        c.moveTo(p.neck[0]-s*115,sideY);
+        c.lineTo(p.neck[0]+band-sweep,sideY);
+        c.lineTo(p.hip[0]+band-sweep,endY);
+        c.lineTo(p.hip[0]-s*115,endY);
+      }
+      c.closePath();
+      c.clip();
+    }
+    throwArm();
+    c.restore();
+  }
+  if(!close && gloveDepth>0) {
+    c.save();
+    if(gloveDepth<1) {
+      const b=(.5-gloveDepth)*s*66, top=p.neck[1]-s*68, bottom=p.hip[1]+s*75;
+      c.beginPath();
+      c.moveTo(p.neck[0]+b,top);
+      c.lineTo(p.neck[0]+s*125,top);
+      c.lineTo(p.hip[0]+s*125,bottom);
+      c.lineTo(p.hip[0]+b,bottom);
+      c.closePath();c.clip();
+    }
+    gloveArm();c.restore();
+  }
   c.restore();
 }

@@ -1,17 +1,22 @@
-import { awayBatterPose, homePitcherPose } from '../../shared/player-motion';
+import { PITCHER_CAMERA_FIT } from './pitch-model';
+import { handSign, type Hand } from '../../shared/handedness';
+import type { UniformId } from '../../shared/uniform-preference';
+import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
+import { awayBatterPose } from '../../shared/player-motion';
+import { referenceRearPitcherPose } from './reference-pitch-motion';
 import { paintBatter, paintPitcher } from '../../shared/player-art';
 import { clamp } from '../../shared/baseball-physics';
 
 type Surface = CanvasRenderingContext2D;
 type Paint = string | CanvasGradient;
 const TAU = Math.PI * 2;
-const white = '#fffdf0', navy = '#122740';
+const light = BALLPARK_LIGHT.pitching;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const ease = (t: number) => (1 - Math.cos(Math.PI * clamp(t, 0, 1))) / 2;
 
 /** 放送カメラの絵作り。描画座標は 480×360 を基準に拡縮。 */
 export class PitchScene {
-  constructor(private c: Surface) {}
+  constructor(private c: Surface, private uniform: UniformId = 'classic') {}
 
   private oval(x: number, y: number, rx: number, ry: number, color: Paint, angle = 0): void {
     const c = this.c;
@@ -47,105 +52,92 @@ export class PitchScene {
     return g;
   }
 
-  /** 外野席・バックネット・土の粒を再描画しない。乱数は試合展開と独立。 */
-  stadium(): void {
+  /** Reverse camera, not a mirrored view of the outfield. The wall, clay,
+   * chalk powder and lighting are composited once on the DPR-sized cache. */
+  stadium(backstop?: HTMLImageElement): void {
     const c = this.c;
     let seed = 107;
     const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    c.fillStyle = this.gradient(0, 100, '#102852', '#674e84', '#ffad81');
-    c.fillRect(0, 0, 480, 360);
-    for (let i = 0; i < 60; i++) {
-      const x = rand() * 480, y = 12 + rand() * 49;
-      this.oval(x, y, 5 + rand() * 55, 0.4 + rand() * 2, 'rgba(255,182,148,.09)', -.035);
-    }
-    for (let i = 0; i < 55; i++) {
-      const x = rand() * 480, y = 49 + rand() * 24;
-      c.fillStyle = '#293553';
-      c.fillRect(x, y, 10 + rand() * 25, 44);
-      for (let k = 0; k < 4; k++) {
-        c.fillStyle = rand() > .6 ? '#f1b676' : '#485573';
-        c.fillRect(x + 3 + k * 3, y + 5, 1.5, 2);
-      }
-    }
-    for (const x of [132, 353]) {
-      this.stroke('#445468', 5, x, 32, x, 80);
-      c.fillStyle = '#22374a';
-      c.fillRect(x - 19, 20, 38, 16);
-      for (let i = 0; i < 24; i++) {
-        this.oval(x - 15.5 + (i % 8) * 4.5, 23.5 + Math.floor(i / 8) * 4.5, 1.9, 1.9, white);
-      }
-      const halo = c.createRadialGradient(x, 28, 6, x, 28, 50);
-      halo.addColorStop(0, 'rgba(255,255,220,.64)');
-      halo.addColorStop(1, 'rgba(179,221,255,0)');
-      this.oval(x, 28, 50, 50, halo);
-    }
-    c.fillStyle = navy;
-    c.fillRect(0, 72, 480, 124);
-    c.fillStyle = '#91a6b7';
-    c.fillRect(0, 71, 480, 1.5);
-    for (let row = 0; row < 8; row++) {
-      const y = 75 + row * 9;
-      c.fillStyle = '#35475c';
-      c.fillRect(0, y, 480, 3);
-      for (let x = 0; x < 480; x += 6) {
-        if (Math.abs(x - 103) < 6 || Math.abs(x - 369) < 6 || rand() < .13) continue;
-        const px = x + rand() * 4, py = y + rand() * 3;
-        this.oval(px, py + 4, 3.8, 4, ['#98bdd2', '#4f6c8e', '#475775', '#d48762', '#dbc57c', '#bfc5c8'][Math.floor(rand() * 6)]);
-        this.oval(px, py, 2.4, 2.8, rand() < .6 ? '#192740' : '#e3ae99');
-      }
-    }
-    c.fillStyle = 'rgba(14,32,47,.48)';
-    c.fillRect(0, 73, 480, 75);
-    for (let x = 0; x <= 480; x += 12) {
-      this.stroke('rgba(17,28,43,.22)', .75, x, 17, x, 153);
-    }
-    for (let y = 19; y < 145; y += 9) this.stroke('rgba(17,28,43,.16)', .55, 0, y, 480, y);
-    c.fillStyle = this.gradient(145, 193, '#1d5560', '#103947', '#0e2a36');
-    c.fillRect(0, 145, 480, 47);
-    for (let x = 0; x < 480; x += 40) this.stroke('#204955', .85, x, 145, x, 192);
-    this.stroke('#ebc278', 3, 0, 145, 480, 145);
-    c.font = 'italic 900 13px Arial';
-    c.textAlign = 'center';
-    c.fillStyle = 'rgba(230,249,244,.68)';
-    c.fillText('HACHINOHE NISHI', 128, 173);
-    c.fillText('BASEBALL', 421, 173);
-    c.fillStyle = this.gradient(192, 360, '#226657', '#509357', '#24725a');
-    c.fillRect(0, 192, 480, 168);
-    for (const y of [194, 209, 226, 251, 286, 329]) {
-      c.fillStyle = 'rgba(186,199,116,.12)';
-      c.fillRect(0, y, 480, (y - 178) / 5);
-    }
     c.save();
-    c.beginPath();
-    c.ellipse(240, 286, 389, 61, 0, 0, TAU);
-    c.clip();
-    c.fillStyle = this.gradient(225, 347, '#92543b', '#bf8056', '#d19c67');
-    c.fillRect(0, 223, 480, 130);
-    for (let i = 0; i < 2900; i++) {
-      const x = rand() * 480, y = 225 + rand() * 123;
-      c.fillStyle = rand() > .5 ? 'rgba(255,230,157,.22)' : 'rgba(47,29,16,.14)';
-      c.fillRect(x, y, 1 + rand() * 2, .4 + rand());
+    if (backstop) {
+      // Build from skyline + lower clay separately: no photographed plate
+      // appears between the player and the actual projected plate.
+      const nw=backstop.naturalWidth, nh=backstop.naturalHeight;
+      c.drawImage(backstop,0,0,nw,nh*.53,0,0,480,188);
+      c.drawImage(backstop,0,nh*.58,nw,nh*.42,0,188,480,173);
+      const air = this.gradient(47, 188, light.sky + '09', '#162c4027', '#15263110');
+      c.fillStyle = air; c.fillRect(0, 47, 480, 141);
+      const ground = this.gradient(188, 360, ...light.clay);
+      c.globalAlpha = .15; c.fillStyle = ground; c.fillRect(0, 188, 480, 172);
+      c.globalAlpha = 1;
+    } else {
+      // Synchronous fallback. Missing artwork must not block the first pitch.
+      c.fillStyle = this.gradient(0, 144, light.sky, light.rim, light.shade);
+      c.fillRect(0, 0, 480, 145);
+      for (let x = 0; x <= 480; x += 7) this.stroke('#182c3938', .6, x, 42, x, 145);
+      for (let y = 42; y < 145; y += 7) this.stroke('#182c3938', .6, 0, y, 480, y);
+      for (let x = 0; x <= 480; x += 120) this.stroke('#3b4847', 2.5, x, 42, x, 145);
+      c.fillStyle = this.gradient(143, 215, '#405348', '#253c39', '#20312f');
+      c.fillRect(0, 143, 480, 72);
+      c.fillStyle = this.gradient(215, 221, ...light.turf); c.fillRect(0, 215, 480, 6);
+      c.fillStyle = this.gradient(221, 360, ...light.clay); c.fillRect(0, 221, 480, 139);
+      for (let i=0; i<3000; ++i) {
+        c.fillStyle = rand() > .5 ? '#fff8ce24' : '#261e1833';
+        c.fillRect(rand()*480, 221 + rand()*139, .6+rand()*2, .3+rand());
+      }
     }
-    c.restore();
+
+    c.font = 'italic 900 11px Arial'; c.textAlign = 'center';
+    c.fillStyle = light.rim + '87';
+    if (!backstop) c.fillText('HACHINOHE NISHI', 122, 174);
+
+    // Uneven clay under the cleats and soft grains of chalk along the lines.
     for (const side of [-1, 1]) {
-      c.save();
-      c.translate(240, 276);
-      c.scale(side, 1);
-      this.stroke('rgba(255,248,226,.79)', 1.7, 42, -10, 180, -10, 193, 12, 45, 12, 42, -10);
-      this.stroke('rgba(255,248,226,.74)', 2.4, 190, 14, 250, 19);
-      this.oval(88, 3, 48, 6, 'rgba(78,48,31,.16)');
+      c.save(); c.translate(240, 276); c.scale(side, 1);
+      for (const track of [59, 125]) {
+        const patch = c.createRadialGradient(track, 1, 0, track, 1, 29);
+        patch.addColorStop(0, '#4625156c'); patch.addColorStop(1, '#57372900');
+        this.oval(track, 1, 29, 8, patch);
+        for (let i=0; i<76; ++i) {
+          const x = track + (rand()+rand()-1)*28, y = 1 + (rand()-.5)*10;
+          this.oval(x, y, .4+rand()*3, .18+rand()*.45, rand()>.5?'#37291e5b':'#ffd89b52', -.09+rand()*.2);
+        }
+      }
+      const chalk = (x1:number, y1:number, x2:number, y2:number) => {
+        this.stroke('#fff6dec2', 1.5, x1,y1,x2,y2);
+        const count=Math.ceil(Math.hypot(x2-x1,y2-y1)*2);
+        for(let i=0; i<count; i++) {
+          const t=rand();
+          c.fillStyle=rand()>.25?'#fff6db75':'#63372167';
+          c.fillRect(mix(x1,x2,t)+rand()*2.5-1.25, mix(y1,y2,t)+rand()*2.5-1.25,.3+rand(),.2+rand()*.6);
+        }
+      };
+      chalk(42,-10,180,-10); chalk(180,-10,193,12); chalk(193,12,45,12);
+      chalk(45,12,42,-10); chalk(193,12,245,18);
       c.restore();
     }
     // 本塁は投手側が平ら。先端は捕手側。
     this.poly('#77513c', 213, 280, 267, 280, 266, 275, 240, 271, 214, 275);
-    this.poly('#fff7db', 214, 278, 266, 278, 266, 274, 240, 270, 214, 274);
-    this.oval(243, 266, 76, 7, 'rgba(33,16,15,.32)');
-    this.oval(326, 278, 59, 6, 'rgba(33,16,15,.29)');
-    const shade = c.createRadialGradient(240, 190, 90, 240, 190, 298);
-    shade.addColorStop(0, 'rgba(2,15,35,0)');
-    shade.addColorStop(1, 'rgba(2,15,35,.36)');
-    c.fillStyle = shade;
-    c.fillRect(0, 0, 480, 360);
+    this.poly(this.gradient(270,279,light.cloth[2],light.cloth[0],light.rim),
+      214,278,266,278,266,274,240,270,214,274);
+    for (let i=0; i<55; ++i) {
+      c.fillStyle=light.bounce+'6a'; c.fillRect(215+rand()*49,274+rand()*3,.3+rand()*1.6,.6);
+    }
+    const shade = c.createRadialGradient(245, 195, 80, 245, 195, 300);
+    shade.addColorStop(0, '#0a182800'); shade.addColorStop(1, '#0a18284a');
+    c.fillStyle = shade; c.fillRect(0,0,480,360);
+    c.restore();
+  }
+
+  private batteryShadow(lean: number): void {
+    const c=this.c;
+    c.save();
+    c.translate(234 - light.keyX*23 + lean*.28, 269);
+    c.rotate(-light.keyX*.095); c.scale(75,10);
+    const penumbra = c.createRadialGradient(0,0,.12,0,0,1);
+    penumbra.addColorStop(0,'#241c1a9c'); penumbra.addColorStop(1,'#221d1b00');
+    c.fillStyle=penumbra; c.fillRect(-1,-1,2,2);
+    c.restore();
   }
 
   private shape(paint: Paint, path: (p: Surface) => void): void {
@@ -162,7 +154,7 @@ export class PitchScene {
     const ux = dy / length, uy = -dx / length;
     const g = this.c.createLinearGradient(b[0] - ux * b[2], b[1] - uy * b[2],
       b[0] + ux * b[2], b[1] + uy * b[2]);
-    const [lit, mid, shade] = ux > 0 ? palette : [palette[2], palette[1], palette[0]];
+    const [lit, mid, shade] = ux*light.keyX < 0 ? palette : [palette[2], palette[1], palette[0]];
     g.addColorStop(0, lit); g.addColorStop(.44, mid); g.addColorStop(1, shade);
     this.shape(g, c => {
       c.moveTo(a[0]-ux*a[2],a[1]-uy*a[2]);
@@ -175,7 +167,11 @@ export class PitchScene {
   private cleat(x: number,y: number, direction: number, angle = 0, scale = 1): void {
     const c = this.c;
     c.save(); c.translate(x,y); c.scale(direction*scale, scale); c.rotate(angle);
-    this.oval(3,0,15,2.2,'rgba(52,31,25,.38)');
+    c.save();
+    c.translate(3, 1.5); c.scale(22,4.5);
+    const contact=c.createRadialGradient(0,0,0,0,0,1);
+    contact.addColorStop(0, '#271a12c4'); contact.addColorStop(1, '#291c1300');
+    c.fillStyle=contact; c.fillRect(-1,-1,2,2); c.restore();
     this.shape(this.gradient(-10,3,'#4e5b6b','#1a2735','#0a1421'),p=>{
       p.moveTo(-7,-10); p.lineTo(2,-11); p.quadraticCurveTo(6,-5,14,-4);
       p.quadraticCurveTo(17,-3,16,0); p.quadraticCurveTo(5,3,-9,0); p.lineTo(-9,-7);
@@ -216,7 +212,7 @@ export class PitchScene {
       this.stroke('#30383c',2.6,-10,i-1,0,i+1,10,i-1);
       this.stroke('#c5d1cb',.8,-10,i-1.6,0,i+.3,10,i-1.6);
     }
-    this.stroke('#a4b6c6',1,-10,-12,-6,-15,3,-16);
+    this.stroke(light.rim,1,10,-12,6,-15,-3,-16);
     c.restore();
   }
 
@@ -226,7 +222,7 @@ export class PitchScene {
     const lean=clamp((x-240)*.22,-13,13), squat = idle + recoil * .45;
     const call = called ? ease((close-.38)/.38) : 0;
     c.save(); c.lineCap=c.lineJoin='round';
-    this.oval(233,269,52,6,'rgba(45,27,21,.32)');
+    this.batteryShadow(lean);
     this.ribbon([219,184,16],[195,198,16],[186,254,7],['#586375','#343e4f','#202937']);
     this.ribbon([240,182,17],[267,200,15],[275,254,7],['#556269','#323c4e','#1b2634']);
     this.cleat(186,258,-1,0,.74); this.cleat(275,257,1,0,.74);
@@ -242,6 +238,7 @@ export class PitchScene {
     const ux=mix(183,174,call),uy=mix(175,109,call);
     const ex=179-12*call, ey=150-10*call;
     this.ribbon([198,127,9],[188-9*call,134,9],[ex,ey,6.1],['#667782','#414f61','#263443']);
+    this.oval(ex,ey,6.2,6.5,'#414f61');
     this.oval(ex,ey,6.1,6.3,'#364757');
     this.ribbon([ex,ey,5.8],[ex-2,(ey+uy)/2,6.5],[ux,uy,4],['#d4a77f','#a76d4e','#754a3f']);
     this.stroke('#172a40',1.7,ex-4,ey-6,ex+5,ey-1,ex+8,ey);
@@ -256,9 +253,20 @@ export class PitchScene {
     this.poly('#1c3244',196,126,205,125,206,132,201,135,196,132);
     this.stroke('#bfa565',.85,198,128,204,128,201,132,198,128);
     this.mask(216+idle*.25,99-call*11,false,(x-240)*.009);
+    // The catcher sits into his knees; continuous hip-to-knee folds keep
+    // the jersey, leg guards and shoes connected throughout mitt recoil.
+    const hips=240+lean;
+    this.oval(hips,212+squat,32,14,this.gradient(198,226,light.cloth[3],'#343843'));
     const legs: [number,number,number][]=[[-1,194,197],[1,287,282]];
     for (const [s,k,f] of legs) {
-      this.ribbon([240+s*17+lean,212+squat,14],[k-s*6,186,15],[k,200,11],['#e4d9c4','#9eabb7','#5d6570']);
+      const h=hips+s*13, gy=212+squat;
+      this.shape(this.gradient(182,gy+13,light.cloth[1],light.cloth[2],light.cloth[4],'#46404a'),p=>{
+        p.moveTo(h,gy-13); p.quadraticCurveTo(k-s*5,171,k+s*8,189);
+        p.quadraticCurveTo(k+s*16,199,k+s*4,208);
+        p.quadraticCurveTo(k-s*9,216,h+s*10,gy+11); p.lineTo(h-s*8,gy+8);
+      });
+      this.stroke('#39425658',1.35,k-s*11,195,k-s*16,197,h+s*7,gy-5);
+      this.stroke(light.rim+'9a',1.1,k-s*12,192,k-s*17,196,h+s*5,gy-7);
       this.shape(this.gradient(191,256,'#607b91','#314a63','#101c2e'),p=>{
         p.moveTo(k-10,197); p.quadraticCurveTo(k-3,183,k+11,197);
         p.lineTo(f+6,255); p.quadraticCurveTo(f+2,261,f-8,254);
@@ -277,8 +285,9 @@ export class PitchScene {
     }
     c.save(); c.translate(240+lean,squat);
     this.ribbon([-21,151,12],[-37,177,12],[-42,203,7],['#b9c2c5','#66788b','#243346']);
+    this.oval(-42,203,7.4,7.5,'#344355');
     this.ribbon([-42,203,7],[-23,208,8],[-14,212,4],['#657983','#32485f','#1e2f41']);
-    this.shape(this.gradient(144,226,'#e4ddc9','#9bacbe','#424f5e'),p=>{
+    this.shape(this.gradient(144,226,light.cloth[1],light.cloth[3],light.cloth[4]),p=>{
       p.moveTo(-11,141);p.lineTo(11,141);p.quadraticCurveTo(31,143,37,157);p.lineTo(31,187);
       p.lineTo(25,213);p.quadraticCurveTo(3,221,-24,217);p.lineTo(-31,180);p.lineTo(-37,154);
       p.quadraticCurveTo(-28,147,-11,141);
@@ -296,7 +305,7 @@ export class PitchScene {
     this.stroke('#0d2137',1.35,-24,152,-24,197,-17,209);
     this.stroke('#0d2137',1.35,24,152,24,197,17,209);
     this.stroke('#a4b8c7',.8,-24,149,-14,151,-4,158);
-    this.stroke('#a4b8c7',.8,24,149,14,151,4,158);
+    this.stroke(light.rim,.9,24,149,14,151,4,158);
     this.stroke('#ddb874',1.3,-4,161,0,163,4,161);
     this.mask(lean*.19,135+recoil*.13,true,(x-240)*.025); c.restore();
     const gx=x+recoil*.3, gy=y+recoil;
@@ -324,17 +333,30 @@ export class PitchScene {
       const mx=Math.cos(t)*14,my=Math.sin(t)*17;
       this.stroke('#e2b884',.95,mx,my,mx*.83,my*.86);
     }
-    this.stroke('#b68961',.8,-4,-13,-2,-10,1,-14,5,-12,8,-15);
+    this.stroke(light.bounce,.8,-4,-13,-2,-10,1,-14,5,-12,8,-15);
     c.restore();
   }
 
   /** バットの芯が接触時刻で投球地点を通る。 */
-  batter(t:number,tx:number,ty:number,swing:boolean,missed:boolean,idle:number):void {
-    const p=awayBatterPose(t,tx,ty,swing,missed,idle);
-    paintBatter(this.c,p,true,false,swing && t>115 && t<535);
+  batter(t:number,tx:number,ty:number,swing:boolean,missed:boolean,idle:number,hand:Hand,centerX:number):void {
+    const c = this.c, left = hand === 'left';
+    // Transform the hitter and inverse-transform the contact point, not the field or the zone.
+    const p = awayBatterPose(t,left ? 2 * centerX - tx : tx,ty,swing,missed,idle);
+    c.save();
+    if (left) { c.translate(2 * centerX,0); c.scale(handSign(hand),1); }
+    paintBatter(c,p,true,false,swing && t>115 && t<535,'classic',left);
+    c.restore();
   }
 
-  pitcher(ms:number,releaseX:number,releaseY:number,idle:number):void {
-    paintPitcher(this.c,homePitcherPose(ms,releaseX,releaseY,idle),ms<0,true);
+  pitcher(ms:number,releaseX:number,releaseY:number,idle:number,hand:Hand,centerX:number):void {
+    // Reflect the rig but pin its hand to the projected ball on release under either hand.
+    const c=this.c, fit=PITCHER_CAMERA_FIT, left=hand === 'left';
+    const rigX = left ? 2 * centerX - releaseX : releaseX;
+    c.save();
+    if (left) { c.translate(2 * centerX,0); c.scale(handSign(hand),1); }
+    c.translate(rigX*(1-fit),releaseY*(1-fit));
+    c.scale(fit,fit);
+    paintPitcher(c,referenceRearPitcherPose(ms,rigX,releaseY,idle),ms<0,true,this.uniform,left);
+    c.restore();
   }
 }

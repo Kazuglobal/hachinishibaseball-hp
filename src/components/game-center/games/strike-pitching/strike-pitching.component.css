@@ -92,3 +92,12 @@ canvas {display:block;cursor:crosshair;touch-action:manipulation}
   .values {padding-top:.25rem}
   .go {margin-top:.5rem}
 }
+
+main[hidden] { display: none !important; }
+
+.result-hands {
+  margin-top:.45rem; min-height:44px; padding:.3rem .75rem;
+  border:1px solid #b0c4d75c; border-radius:.5rem; color:#e9eff5; background:#173347;
+  font-weight:750; font-size:.8rem;
+}
+.result-hands:disabled {opacity:.55;cursor:not-allowed}

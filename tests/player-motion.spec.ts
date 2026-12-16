@@ -50,3 +50,44 @@ test('投球後・見送り・空振り後に次の構えまで戻り、見逃�
   expect(batterAt(850,true)).toEqual(batterAt(-750,true));
   expect(batterAt(850,false)).toEqual(batterAt(-750,false));
 });
+
+test('高めの内角でもバットが消えず、両手がグリップから離れない', () => {
+  const distance = (a:Point,b:Point) => Math.hypot(a[0]-b[0],a[1]-b[1]);
+  let shortest = Infinity, longest = 0, maxReach = 0, maxTipStep = 0;
+  for (const x of [38.76,65,85,108,131.24]) {
+    for (const y of [31.4,57,81,113,130.6]) {
+      const pose = (t:number) => batterPose(1,swingPhase(t,BATTING.swingLagMs),x,y);
+      let prev = pose(-BATTING.swingLagMs);
+      for (let ms = 1-BATTING.swingLagMs; ms <= 795; ms++) {
+        const p = pose(ms);
+        const length = distance(p.tip,p.grip);
+        shortest = Math.min(shortest,length);
+        longest = Math.max(longest,length);
+        maxTipStep = Math.max(maxTipStep,distance(p.tip,prev.tip));
+        for (const side of [0,1]) {
+          const d = side ? -3.4 : 4;
+          const hand:Point = [p.grip[0]+d*Math.cos(p.bat), p.grip[1]+d*Math.sin(p.bat)];
+          maxReach = Math.max(maxReach,distance(p.elbows[side],hand),
+            distance(p.shoulders[side],p.elbows[side]));
+        }
+        prev = p;
+      }
+    }
+  }
+  expect(shortest).toBeGreaterThan(20);
+  expect(longest).toBeLessThanOrEqual(80.00001);
+  expect(maxReach).toBeLessThanOrEqual(32.00001);
+  expect(maxTipStep).toBeLessThan(6);
+});
+
+test('インパクトの前後に急ブレーキがかからず、構えに戻る', () => {
+  for (const lag of [BATTING.swingLagMs, SWING_MS]) {
+    const left = 1 - swingPhase(-1,lag);
+    const right = swingPhase(1,lag) - 1;
+    expect(Math.abs(left-right)).toBeLessThan(.0001);
+  }
+  const hit = (s:number) => batterPose(1,s,85,81);
+  expect(hit(1).grip[0]).toBeGreaterThan(hit(1).neck[0]+24);
+  expect(Math.abs(hit(1).head[0]-hit(0).head[0])).toBeLessThan(10);
+  expect(hit(3)).toEqual(batterPose(0,0,85,81));
+});
