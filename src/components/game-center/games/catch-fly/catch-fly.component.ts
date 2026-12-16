@@ -13,7 +13,7 @@ import {
 } from '../../shared/baseball-physics';
 
 import { CATCH, limitOutfield, planFly, runVelocity, samplePath } from './catch-dynamics';
-import { paintPark, paintPlayer } from './catch-art';
+import { FIELDER_ATLAS, paintFielderSprite, paintPark, paintPlayer } from './catch-art';
 
 type GameState = 'ready' | 'flight' | 'result' | 'gameover';
 type CatchKind = 'normal' | 'running' | 'jumping' | 'diving' | 'fence' | null;
@@ -57,6 +57,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   private nextTrail = 0;
   private reduced = false;
   private hitSound?: HTMLAudioElement;
+  private fielderAtlas?: HTMLImageElement;
 
   private seoService = inject(SEOService);
   private gameScoreService = inject(GameScoreService);
@@ -195,6 +196,13 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!canvas) return;
 
     this.ctx = canvas.getContext('2d')!;
+    const atlas = new Image();
+    this.fielderAtlas = atlas;
+    atlas.decoding = 'async';
+    atlas.onload = () => {
+      if (this.gameState() === 'ready') this.drawReadyScreen();
+    };
+    atlas.src = FIELDER_ATLAS;
     this.resizeCanvas();
     this.resizeHandler = () => this.resizeCanvas();
     window.addEventListener('resize', this.resizeHandler);
@@ -210,6 +218,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.animationId) cancelAnimationFrame(this.animationId);
     if (this.isBrowser && this.resizeHandler) window.removeEventListener('resize', this.resizeHandler);
     this.resizeObserver?.disconnect();
+    if (this.fielderAtlas) this.fielderAtlas.onload = null;
     this.stopBgm();
     [this.hitSound, this.catchSound, this.missSound].forEach(sound => sound?.pause());
   }
@@ -832,11 +841,21 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     const p = this.project(this.fx, 0, this.fz);
     if (!p) return;
     const ready = this.gameState() === 'ready';
-    const size = ready ? this.canvasHeight * .3 :
-      clamp(p.scale * 1.95, Math.max(43, .124 * this.canvasHeight), this.canvasHeight * .217);
-    const speed = Math.hypot(this.fvx, this.fvz) / CATCH.speed;
+    const size = ready ? this.canvasHeight * .42 :
+      clamp(p.scale * 2.25, Math.max(49, .151 * this.canvasHeight), this.canvasHeight * .247);
     const reach = this.resolved && !this.plays().at(-1)?.caught ? 0 :
       clamp((this.flightT - this.meetTime + .38) * 3.7, 0, 1);
+    if (this.fielderAtlas?.complete && this.fielderAtlas.naturalWidth > 0) {
+      paintFielderSprite(this.ctx, this.fielderAtlas, {
+        x: p.x, y: p.y, height: size, vx: this.fvx, vz: this.fvz,
+        distance: this.runDistance, jumpHeight: this.jumpOffset(),
+        jumpPhase: this.jumpT / this.JUMP_DURATION, divePhase: this.diveT / this.DIVE_DURATION,
+        diveLeft: this.diveDirX < 0, reach, ready,
+        secured: this.resolved && this.plays().at(-1)?.caught ? this.resultClock * (this.reduced ? 1 : this.timeScale) : null,
+      });
+      return;
+    }
+    const speed = Math.hypot(this.fvx, this.fvz) / CATCH.speed;
     const heading = this.diveT >= 0 ? (this.diveDirX < 0 ? -1 : 1) : this.fvx / CATCH.speed;
     paintPlayer(this.ctx, p.x, p.y, size, speed, this.runDistance, heading,
       this.jumpOffset(), this.diveT / this.DIVE_DURATION, reach, clamp(this.ballX - this.fx, -1, 1));

@@ -209,3 +209,57 @@ export function paintPlayer(c: Pen, x: number, y: number, height: number, speed:
   stroke(c, '#ffc96c', 1.6, -9, -91, 9, -91);
   c.restore();
 }
+
+export const FIELDER_ATLAS = 'assets/images/game/catch-fielder.webp';
+
+interface FielderPose {
+  x: number;
+  y: number;
+  height: number;
+  vx: number;
+  vz: number;
+  distance: number;
+  jumpHeight: number;
+  jumpPhase: number;
+  divePhase: number;
+  diveLeft: boolean;
+  reach: number;
+  ready: boolean;
+  /** Seconds since capture; null while the ball is live or on a miss. */
+  secured: number | null;
+}
+
+/** Render an original Blender-baked player with a stable ground anchor.
+ * Atlas order matches scripts/render-catch-fielder.py for reproducibility.
+ */
+export function paintFielderSprite(c: Pen, atlas: HTMLImageElement, pose: FielderPose) {
+  const {
+    x, y, height, vx, vz, distance, jumpHeight, jumpPhase, divePhase, diveLeft, reach, ready, secured
+  } = pose;
+  const running = Math.hypot(vx, vz) >= 1.2;
+  let frame: number;
+  if (ready) frame = 0;
+  else if (divePhase >= 0) {
+    const p = secured === null ? divePhase : Math.min(.64, Math.max(.42, divePhase) + secured * .35);
+    frame = (diveLeft ? 54 : 46) + Math.round(7 * p);
+  } else if (jumpPhase >= 0 && (secured === null || secured < .18)) {
+    const p = secured === null ? jumpPhase : clamp(jumpPhase + secured * 2, 0, 1);
+    frame = 38 + Math.round(7 * p);
+  } else if (secured !== null) frame = 62 + Math.round(5 * clamp(secured / .48, 0, 1));
+  else if (running) {
+    const orientation = Math.abs(vx) > .75 * Math.abs(vz) ? (vx > 0 ? 1 : 2) : (vz < 0 ? 0 : 3);
+    frame = 6 + orientation * 8 + Math.floor(distance * 8 / 2.76) % 8;
+  } else frame = 1 + Math.round(reach * 4);
+  const yOffset = secured !== null && jumpPhase >= 0
+    ? jumpHeight * Math.max(0, 1 - secured / .38)
+    : jumpHeight;
+  const width = height * 1.86;
+  const shadow = divePhase < 0 ? .25 : .5;
+  oval(c, '#05262032', x - height * .08, y + 1, height * (shadow + yOffset * .14), height * .069);
+  oval(c, '#08271e4f', x, y, height * shadow * .76, height * .035 * (1 - yOffset * .7));
+  const dx = x - width * .5;
+  const dy = y - width * .7635 - yOffset * height / 1.82;
+  if (ready) c.drawImage(atlas, 1280, 0, 576, 576, dx, dy, width, width);
+  else c.drawImage(atlas, (frame % 8) * 160, Math.floor(frame / 8) * 160, 160, 160,
+    dx, dy, width, width);
+}

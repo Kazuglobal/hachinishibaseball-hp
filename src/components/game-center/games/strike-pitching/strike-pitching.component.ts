@@ -751,8 +751,14 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     const idle = this.reducedMotion ? 0 : Math.sin(this.now * .0035);
     ctx.save();
     ctx.scale(unit, unit);
-    this.scene.battery((aim.x + (pos.x - aim.x) * follow) / unit,
-      (aim.y + (pos.y - aim.y) * follow) / unit, this.mittShake, idle);
+    const sinceCrossing = ms - this.pitchFlightMs;
+    const close = this.throwResolved && !this.contact
+      ? clamp(sinceCrossing / 145, 0, 1) : 0;
+    const called = !this.batterWillSwing && this.throwResolved && isStrike(this.actual);
+    const gloveX = this.contact ? aim.x : aim.x + (pos.x - aim.x) * follow;
+    const gloveY = this.contact ? aim.y : aim.y + (pos.y - aim.y) * follow;
+    this.scene.battery(gloveX / unit, gloveY / unit, this.contact ? 0 : this.mittShake,
+      idle, close, called);
     this.scene.batter(ms - this.pitchFlightMs, pos.x / unit, pos.y / unit,
       this.batterWillSwing, this.throwResolved && !this.contact, idle);
     this.scene.pitcher(ms, release.x / unit, release.y / unit, idle);
@@ -849,6 +855,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
       pos.y = batted.y;
       pos.r = batted.scale * .0366;
     } else if (this.throwResolved) {
+      if (elapsed > 92) return; // ミットが閉じたら球を手前に浮かせない。
       pos.y += this.mittShake * this.canvasHeight / 360;
     }
 
@@ -862,7 +869,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
       ctx.arc(tPos.x, tPos.y, tPos.r * 0.8, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = !this.contact && this.throwResolved ? 1 - elapsed / 100 : 1;
 
     const grad = ctx.createRadialGradient(pos.x - pos.r * 0.3, pos.y - pos.r * 0.3, pos.r * 0.1, pos.x, pos.y, pos.r);
     grad.addColorStop(0, '#ffffff');
@@ -880,6 +887,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
       ctx.arc(pos.x, pos.y, pos.r * 0.7, spin, spin + Math.PI * 0.65);
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
   }
 
   /** 球場のスコアボード風の表示 */
