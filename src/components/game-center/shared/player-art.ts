@@ -38,7 +38,7 @@ const scarlet:Kit = {
   knit:['#480f26','#77152f','#9a2e47','#831a36'], cap:['#bc6069','#a03c50','#78283e','#552136'],
   pants:['#7b7e87','#a8a9af','#c7c9cc','#e5e5e3'], shade:['#636973','#91969f','#b5b8be','#d8d9d9'],
 };
-// Separate photo-based option. Keep the school's own stripe uniform intact.
+// Off-white and navy match the photo-derived kit.
 const photoStripe:Kit = {
   trim:'#2c3b59', accent:'#f6f7f8',
   knit:['#151b2c','#23283d','#343e57','#272f46'],
@@ -46,7 +46,7 @@ const photoStripe:Kit = {
   pants:['#8d96b0','#bac5d8','#eef1f7','#fffefd'],
   shade:['#6d7993','#a4adc5','#d7dfea','#eff1f8'],
 };
-const kits:Record<UniformId,Kit> = { 'classic-pinstripe':photoStripe, classic: home, pinstripe: striped, 'gray-red': scarlet };
+const kits:Record<UniformId,Kit> = { 'classic-pinstripe':photoStripe, classic: home, 'gray-red': scarlet };
 const tailored=(kit:Kit)=>kit===striped || kit===scarlet || kit===photoStripe;
 const skin = ['#6e3d37','#ae6347','#df9366','#ffd49c'];
 const cache = new Map<string, Path2D>();

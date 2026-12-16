@@ -7,10 +7,10 @@ test('ユニフォームはスマホでも選べ、再読込・種目移動後�
   await page.goto('/game');
   const uniforms = page.getByRole('group',{name:'ユニフォーム'});
   await expect(uniforms.getByRole('radio',{name:'クラシック'})).toBeChecked();
-  await uniforms.getByText('白ストライプ',{exact:true}).tap();
-  await expect(uniforms.getByRole('radio',{name:'白ストライプ'})).toBeChecked();
+  await uniforms.getByText('白×紺',{exact:true}).tap();
+  await expect(uniforms.getByRole('radio',{name:'白×紺'})).toBeChecked();
   await page.reload();
-  await expect(uniforms.getByRole('radio',{name:'白ストライプ'})).toBeChecked();
+  await expect(uniforms.getByRole('radio',{name:'白×紺'})).toBeChecked();
   await page.locator('a[href="/game/homerun"]').click();
   await expect(page.locator('canvas')).toBeVisible();
   await page.getByRole('button',{name:/START GAME/i}).click();
@@ -38,8 +38,8 @@ test('保存不可でも選択とプレイは止まらない', async ({page}) =>
     };
   });
   await page.goto('/game');
-  const choice = page.getByRole('radio',{name:'白ストライプ'});
-  await page.getByText('白ストライプ',{exact:true}).tap();
+  const choice = page.getByRole('radio',{name:'白×紺'});
+  await page.getByText('白×紺',{exact:true}).tap();
   await expect(choice).toBeChecked();
   await page.locator('a[href="/game/pitching"]').click();
   await expect(page.locator('canvas')).toBeVisible();
