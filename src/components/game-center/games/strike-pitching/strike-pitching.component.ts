@@ -731,11 +731,11 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     if(this.rankingRunId!==runId) return;
     this.rankingSaving.set(false);
     this.highScore.set(this.gameScoreService.getHighScore('pitching'));
-    if (result.scope === 'device') {
+    if (result.scope === 'shared') {
       this.savedRank.set(result.rank);
       this.scoreSaved.set(true);
     } else {
-      this.nicknameError.set('上位5件に入りませんでした。または、この端末の保存が無効です。');
+      this.nicknameError.set(result.error ?? 'サーバーに保存できませんでした。');
     }
   }
 

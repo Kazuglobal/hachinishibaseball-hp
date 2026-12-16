@@ -12,7 +12,7 @@ import { GameScoreService, GameType, GameScore } from '../../../../services/game
         <p role="status" class="py-7 text-center text-sm">共有ランキングを読み込み中…</p>
       } @else {
       <p role="status" class="mb-3 text-center text-xs text-white/75">
-        {{state() === 'shared' ? '共有ランキング TOP 10（同点は登録順）' : 'この端末の記録を表示しています。'}}
+        {{state() === 'shared' ? '共有ランキング TOP 10（同点は登録順）' : '共有ランキングを取得できません。代わりに、この端末の記録を表示しています。'}}
       </p>
       @if (scores().length === 0) {
         <div class="text-center py-10">

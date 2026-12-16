@@ -18,7 +18,7 @@ export type GameType = 'homerun' | 'pitching' | 'catch';
 
 const STORAGE_KEY = 'hachinishi_game_scores';
 const MAX_RANKINGS = 5;
-export type ScoreReceipt = {scope:'shared'|'device'|'unsaved';rank:number};
+export type ScoreReceipt = {scope:'shared'|'unsaved';rank:number;error?:string};
 type Board = {status:'loading'|'shared'|'device';records:GameScore[]};
 
 @Injectable({
@@ -31,6 +31,13 @@ export class GameScoreService {
     catch: []
   });
   
+  private readonly boards = signal<Record<GameType, Board>>({
+    homerun: {status:'loading',records:[]},
+    pitching: {status:'loading',records:[]},
+    catch: {status:'loading',records:[]},
+  });
+  private readonly boardEpoch = {homerun:0,pitching:0,catch:0};
+
   private isBrowser: boolean;
 
   constructor(@Inject(PLATFORM_ID) platformId: object) {
@@ -108,23 +115,60 @@ export class GameScoreService {
     return rank <= MAX_RANKINGS ? rank : 0;
   }
 
-  board(_game: GameType): Board {
-    return {status:'device',records:[]};
+  board(game: GameType): Board {
+    return this.boards()[game];
   }
 
-  refreshBoard(_game: GameType): Promise<void> {
-    return Promise.resolve();
+  private updateBoard(game: GameType, board: Board): void {
+    this.boards.update(boards => ({...boards,[game]:board}));
   }
 
-  async publishScore(game: GameType, nickname: string, score: number, runId?: string): Promise<ScoreReceipt> {
-    const localRank=this.addScore(game,nickname,score,runId);
+  async refreshBoard(game: GameType): Promise<void> {
+    if (!this.isBrowser) return;
+    const epoch = ++this.boardEpoch[game];
+    this.updateBoard(game,{status:'loading',records:[]});
     try {
-      if(localRank>0 && this.sanitizeScoreList(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')?.[game])
-          .some(s=>s.runId===runId && s.nickname===nickname && s.score===score)) {
-        return {scope:'device',rank:localRank};
+      const response = await fetch('/api/game-rankings?game=' + game, {
+        headers:{Accept:'application/json'}, cache:'no-store', signal:AbortSignal.timeout(6000),
+      });
+      if (!response.ok) throw new Error('Ranking unavailable');
+      const body: unknown = await response.json();
+      const entries = (body as {entries?:unknown} | null)?.entries;
+      if (!Array.isArray(entries)) throw new Error('Invalid board');
+      if (epoch === this.boardEpoch[game]) this.updateBoard(game,{
+        status:'shared',records:this.sanitizeScoreList(entries).slice(0,10),
+      });
+    } catch {
+      if (epoch === this.boardEpoch[game]) this.updateBoard(game,{status:'device',records:[]});
+    }
+  }
+
+  async publishScore(game: GameType, nickname: string, score: number, runId: string): Promise<ScoreReceipt> {
+    if (!this.isBrowser) return {scope:'unsaved',rank:0};
+    try {
+      const response = await fetch('/api/game-rankings', {
+        method:'POST',
+        headers:{'Content-Type':'application/json',Accept:'application/json'},
+        cache:'no-store',
+        body:JSON.stringify({game,nickname,score,runId}),
+        signal:AbortSignal.timeout(8000),
+      });
+      if (response.status === 409) return {scope:'unsaved',rank:0,error:'同じプレーは別のニックネームで登録済みです。'};
+      if (response.status === 400) return {scope:'unsaved',rank:0,error:'ニックネームは文字・数字・一部の記号で入力してください。'};
+      if (!response.ok) throw new Error('Save failed');
+      const body: unknown = await response.json();
+      const receipt = body as {rank:number;entries:unknown} | null;
+      if (!receipt || !Number.isInteger(receipt.rank) || receipt.rank < 0 || receipt.rank > 10 || !Array.isArray(receipt.entries)) {
+        throw new Error('Invalid score receipt');
       }
-    } catch { /* unavailable browser storage */ }
-    return {scope:'unsaved',rank:0};
+      // The server is authoritative; a local copy keeps the existing personal-best UI working.
+      this.addScore(game,nickname,score,runId);
+      ++this.boardEpoch[game];
+      this.updateBoard(game,{status:'shared',records:this.sanitizeScoreList(receipt.entries).slice(0,10)});
+      return {scope:'shared',rank:receipt.rank};
+    } catch {
+      return {scope:'unsaved',rank:0,error:'サーバーでの保存を確認できませんでした。通信を確認して再度お試しください。'};
+    }
   }
 
   getHighScore(gameType: GameType): number {

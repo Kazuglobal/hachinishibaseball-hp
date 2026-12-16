@@ -63,7 +63,7 @@
           <input #field id="result-nickname" name="nickname" type="text" placeholder="名無し" maxlength="20" [value]="nickname" (input)="nicknameChange.emit(field.value)" [disabled]="saving" aria-describedby="result-privacy">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 20 4-1 12-12-3-3L5 16Z"/><path d="m14 7 3 3"/></svg>
         </div>
-        <p id="result-privacy" class="privacy"><span aria-hidden="true">ⓘ</span> この端末にだけ保存します。本名は入力不要。</p>
+        <p id="result-privacy" class="privacy"><span aria-hidden="true">ⓘ</span> 登録するとニックネームとスコアが公開されます。本名や連絡先は入力しないでください。</p>
         @if(error) { <p class="error" role="alert">{{error}}</p> }
         <button type="submit" class="rank-btn" [disabled]="saving">
           <svg viewBox="0 0 35 28" fill="currentColor" aria-hidden="true"><path d="m3 6 8 8L17.5 2 24 14l8-8-4 19H7Z"/><path d="M7 26h21v2H7Z"/></svg>
@@ -71,7 +71,7 @@
         </button>
       </form>
     } @else {
-      <div class="rank-confirmation" role="status">この端末に保存しました<span>端末内ランキング {{rank | number}}位</span></div>
+      <div class="rank-confirmation" role="status">クラウドに保存しました<span>@if (rank > 0) { 共有ランキング {{rank | number}}位 } @else { 共有ランキング TOP 10 圏外 }</span></div>
     }
     <div class="secondary-actions">
       <button class="again" type="button" (click)="restart.emit()">
