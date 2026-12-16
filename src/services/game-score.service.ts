@@ -5,6 +5,7 @@ export interface GameScore {
   nickname: string;
   score: number;
   date: string;
+  runId?: string;
 }
 
 export interface GameScores {
@@ -17,6 +18,8 @@ export type GameType = 'homerun' | 'pitching' | 'catch';
 
 const STORAGE_KEY = 'hachinishi_game_scores';
 const MAX_RANKINGS = 5;
+export type ScoreReceipt = {scope:'shared'|'device'|'unsaved';rank:number};
+type Board = {status:'loading'|'shared'|'device';records:GameScore[]};
 
 @Injectable({
   providedIn: 'root'
@@ -79,9 +82,11 @@ export class GameScoreService {
     return this.scores()[gameType];
   }
 
-  addScore(gameType: GameType, nickname: string, score: number): number {
+  addScore(gameType: GameType, nickname: string, score: number, runId?: string): number {
     const currentScores = [...this.scores()[gameType]];
-    const newScore: GameScore = {
+    const prior = runId ? currentScores.findIndex(s => s.runId === runId) : -1;
+    if(prior>=0) return prior+1;
+    const newScore: GameScore = {runId,
       nickname: nickname || '名無し',
       score,
       date: new Date().toLocaleDateString('ja-JP')
@@ -101,6 +106,25 @@ export class GameScoreService {
     this.saveScores();
     
     return rank <= MAX_RANKINGS ? rank : 0;
+  }
+
+  board(_game: GameType): Board {
+    return {status:'device',records:[]};
+  }
+
+  refreshBoard(_game: GameType): Promise<void> {
+    return Promise.resolve();
+  }
+
+  async publishScore(game: GameType, nickname: string, score: number, runId?: string): Promise<ScoreReceipt> {
+    const localRank=this.addScore(game,nickname,score,runId);
+    try {
+      if(localRank>0 && this.sanitizeScoreList(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')?.[game])
+          .some(s=>s.runId===runId && s.nickname===nickname && s.score===score)) {
+        return {scope:'device',rank:localRank};
+      }
+    } catch { /* unavailable browser storage */ }
+    return {scope:'unsaved',rank:0};
   }
 
   getHighScore(gameType: GameType): number {

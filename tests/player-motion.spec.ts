@@ -1,0 +1,93 @@
+import { expect, test } from '@playwright/test';
+import {
+  awayBatterPose, BARREL, batterPose, homePitcherPose, pitcherPose, swingPhase,
+  type BatPose, type Point,
+} from '../src/components/game-center/shared/player-motion';
+import { BATTING } from '../src/components/game-center/games/homerun-challenge/batting';
+import { SWING_MS, WINDUP_MS } from '../src/components/game-center/games/strike-pitching/pitch-model';
+
+function sweetSpot(p: BatPose, target: Point) {
+  for (const d of [0,1]) expect(p.grip[d] + BARREL * (p.tip[d]-p.grip[d])).toBeCloseTo(target[d], 6);
+}
+
+test('両方のカメラでバットの芯、投球の手離れと判定時刻が一致する', () => {
+  for (const idle of [-1,0,1]) {
+    expect(pitcherPose(1,idle).hand).toEqual([-35,-185]);
+    expect(homePitcherPose(0,136.13,98.19,idle).hand).toEqual([136.13,98.19]);
+    for (const [x,y] of [[39,31],[85,81],[131,31],[131,131]]) {
+      sweetSpot(batterPose(.42,swingPhase(0,BATTING.swingLagMs),x,y,idle),[x,-y]);
+      const a = 240+(x-85), b = 179-(y-81);
+      const contact = awayBatterPose(0,a,b,true,false,idle);
+      sweetSpot(contact,[a,b]);
+      // The result becomes known on this frame. It must not teleport the hands.
+      expect(awayBatterPose(0,a,b,true,true,idle)).toEqual(contact);
+    }
+  }
+});
+
+test('前足を着地してから体重を移し、後ろ足はつま先を軸に回る', () => {
+  const hit = (s:number) => batterPose(1,s,85,81);
+  expect(hit(0).hip[0]).toBeLessThan(hit(.5).hip[0]);
+  expect(hit(.5).turn).toBeLessThan(hit(1).turn);
+  for (const s of [.5,.74,1,1.5,2]) {
+    const p = hit(s);
+    expect(p.feet[1]).toEqual(hit(1).feet[1]);
+    expect(p.feet[0][0]+15*Math.cos(p.toes[0])).toBeCloseTo(-17,6);
+    expect(p.feet[0][1]+15*Math.sin(p.toes[0])).toBeCloseTo(-3,6);
+  }
+  expect(pitcherPose(.4).feet[0]).toEqual(pitcherPose(0).feet[0]);
+  expect(pitcherPose(1.4).feet[1]).toEqual(pitcherPose(.9).feet[1]);
+  expect(homePitcherPose(-.1*WINDUP_MS,136,98,0).feet[1]).toEqual(homePitcherPose(235,136,98,0).feet[1]);
+});
+
+test('投球後・見送り・空振り後に次の構えまで戻り、見逃しでは振らない', () => {
+  const throwAt = (ms:number) => homePitcherPose(ms,136,98,.7);
+  expect(throwAt(940)).toEqual(throwAt(-WINDUP_MS));
+  expect(pitcherPose(2)).toEqual(pitcherPose(0));
+  const batterAt = (t:number, swing:boolean) => awayBatterPose(t,240,180,swing,true,.7);
+  expect(batterAt(0,false)).toEqual(batterAt(-SWING_MS,false));
+  expect(batterAt(0,false).tip[1]).toBeLessThan(batterAt(0,true).tip[1]);
+  expect(batterAt(850,true)).toEqual(batterAt(-750,true));
+  expect(batterAt(850,false)).toEqual(batterAt(-750,false));
+});
+
+test('高めの内角でもバットが消えず、両手がグリップから離れない', () => {
+  const distance = (a:Point,b:Point) => Math.hypot(a[0]-b[0],a[1]-b[1]);
+  let shortest = Infinity, longest = 0, maxReach = 0, maxTipStep = 0;
+  for (const x of [38.76,65,85,108,131.24]) {
+    for (const y of [31.4,57,81,113,130.6]) {
+      const pose = (t:number) => batterPose(1,swingPhase(t,BATTING.swingLagMs),x,y);
+      let prev = pose(-BATTING.swingLagMs);
+      for (let ms = 1-BATTING.swingLagMs; ms <= 795; ms++) {
+        const p = pose(ms);
+        const length = distance(p.tip,p.grip);
+        shortest = Math.min(shortest,length);
+        longest = Math.max(longest,length);
+        maxTipStep = Math.max(maxTipStep,distance(p.tip,prev.tip));
+        for (const side of [0,1]) {
+          const d = side ? -3.4 : 4;
+          const hand:Point = [p.grip[0]+d*Math.cos(p.bat), p.grip[1]+d*Math.sin(p.bat)];
+          maxReach = Math.max(maxReach,distance(p.elbows[side],hand),
+            distance(p.shoulders[side],p.elbows[side]));
+        }
+        prev = p;
+      }
+    }
+  }
+  expect(shortest).toBeGreaterThan(20);
+  expect(longest).toBeLessThanOrEqual(80.00001);
+  expect(maxReach).toBeLessThanOrEqual(32.00001);
+  expect(maxTipStep).toBeLessThan(6);
+});
+
+test('インパクトの前後に急ブレーキがかからず、構えに戻る', () => {
+  for (const lag of [BATTING.swingLagMs, SWING_MS]) {
+    const left = 1 - swingPhase(-1,lag);
+    const right = swingPhase(1,lag) - 1;
+    expect(Math.abs(left-right)).toBeLessThan(.0001);
+  }
+  const hit = (s:number) => batterPose(1,s,85,81);
+  expect(hit(1).grip[0]).toBeGreaterThan(hit(1).neck[0]+24);
+  expect(Math.abs(hit(1).head[0]-hit(0).head[0])).toBeLessThan(10);
+  expect(hit(3)).toEqual(batterPose(0,0,85,81));
+});

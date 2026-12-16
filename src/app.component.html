@@ -1,11 +1,14 @@
 <div class="relative overflow-x-hidden">
-  <app-header [navItems]="navItems"></app-header>
-  <app-side-ui></app-side-ui>
-  <app-menu [navItems]="navItems"></app-menu>
-
-  <app-breadcrumb></app-breadcrumb>
+  @if (!immersiveGame()) {
+    <app-header [navItems]="navItems"></app-header>
+    <app-side-ui></app-side-ui>
+    <app-menu [navItems]="navItems"></app-menu>
+    <app-breadcrumb></app-breadcrumb>
+  }
 
   <router-outlet></router-outlet>
 
-  <app-footer></app-footer>
+  @if (!immersiveGame()) {
+    <app-footer></app-footer>
+  }
 </div>

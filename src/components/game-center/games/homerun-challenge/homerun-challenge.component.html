@@ -1,305 +1,79 @@
-<!-- ヘッダー -->
-<div
-  class="bg-gradient-to-r from-[#1a1a2e] via-[#16213e] to-[#1a1a2e] text-white py-3 px-4 shadow-lg sticky top-0 z-10 border-b border-yellow-500/30">
-  <div class="container mx-auto max-w-4xl flex items-center justify-between">
-    <a routerLink="/game"
-      class="flex items-center gap-2 text-white/80 hover:text-yellow-400 px-3 py-2 rounded-lg transition-all duration-300 group">
-      <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 group-hover:-translate-x-1 transition-transform"
-        fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-      </svg>
-      <span class="font-medium">戻る</span>
-    </a>
-    <h1
-      class="font-oswald text-xl md:text-2xl tracking-wider font-bold text-yellow-400 drop-shadow-[0_0_10px_rgba(255,215,0,0.5)]">
-      HOMERUN CHALLENGE
-    </h1>
-    <div class="text-right hidden sm:block">
-      <div class="text-xs text-yellow-400/70">HI-SCORE</div>
-      <div class="font-oswald font-bold text-lg text-white">{{highScore() | number}}</div>
+<main [hidden]="gameState() === 'gameover'">
+  <div class="shell">
+    <div class="topbar">
+      <a routerLink="/game" aria-label="ゲーム選択に戻る">‹ 戻る</a>
+      <h1>HOMERUN CHALLENGE</h1>
+      <button type="button" (click)="toggleSound()" [attr.aria-pressed]="!muted()">音 {{ muted() ? 'OFF' : 'ON' }}</button>
     </div>
-  </div>
-</div>
-
-<!-- メインゲームエリア -->
-<main class="bg-[#0a0a0a] min-h-[calc(100vh-56px)] flex flex-col">
-  <div class="flex-1 flex flex-col container mx-auto max-w-4xl w-full p-4">
-
-    <!-- スコアパネル -->
-    <div class="flex justify-between items-stretch mb-3 gap-2 sm:gap-4">
-      <!-- 打席 -->
-      <div
-        class="bg-gradient-to-b from-[#1a1a2e] to-[#0f0f1e] rounded-xl px-4 py-3 flex-1 flex flex-col justify-center items-center border border-white/10 shadow-lg">
-        <span class="text-xs text-gray-500 mb-1 uppercase tracking-wider">打席</span>
-        <div class="flex items-baseline">
-          <span class="font-oswald text-3xl font-bold text-white">{{atBat()}}</span>
-          <span class="text-gray-600 text-sm ml-1">/{{totalAtBats}}</span>
-        </div>
-      </div>
-
-      <!-- カウント（B-S-O） -->
-      <div
-        class="bg-gradient-to-b from-[#12261a] to-[#0b160f] rounded-xl px-3 py-3 flex-1 flex flex-col justify-center border border-green-500/20 shadow-lg">
-        <div class="flex items-center gap-2 mb-1">
-          <span class="text-[10px] text-green-400/70 w-3 font-bold">B</span>
-          <div class="flex gap-1">
-            @for (i of [0,1,2]; track i) {
-            <span class="w-2.5 h-2.5 rounded-full transition-colors"
-              [class]="i < balls() ? 'bg-green-400 shadow-[0_0_6px_#4ade80]' : 'bg-white/15'"></span>
-            }
-          </div>
-        </div>
-        <div class="flex items-center gap-2 mb-1">
-          <span class="text-[10px] text-yellow-400/70 w-3 font-bold">S</span>
-          <div class="flex gap-1">
-            @for (i of [0,1]; track i) {
-            <span class="w-2.5 h-2.5 rounded-full transition-colors"
-              [class]="i < strikes() ? 'bg-yellow-400 shadow-[0_0_6px_#facc15]' : 'bg-white/15'"></span>
-            }
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="text-[10px] text-red-400/70 w-3 font-bold">O</span>
-          <div class="flex gap-1">
-            @for (i of [0,1]; track i) {
-            <span class="w-2.5 h-2.5 rounded-full transition-colors"
-              [class]="i < outs() ? 'bg-red-500 shadow-[0_0_6px_#ef4444]' : 'bg-white/15'"></span>
-            }
-          </div>
-        </div>
-      </div>
-
-      <!-- スコア -->
-      <div
-        class="bg-gradient-to-b from-[#2a1a00] to-[#1a1000] rounded-xl px-4 py-3 flex-[1.4] flex flex-col justify-center items-center border border-yellow-500/30 shadow-lg shadow-yellow-500/10 relative overflow-hidden">
-        <div class="absolute inset-0 bg-gradient-to-t from-yellow-500/5 to-transparent"></div>
-        <span class="text-xs text-yellow-500/70 mb-1 uppercase tracking-wider relative z-10">SCORE</span>
-        <span
-          class="font-oswald text-3xl sm:text-4xl font-bold text-yellow-400 tracking-wider relative z-10 drop-shadow-[0_0_10px_rgba(255,215,0,0.3)]">
-          {{score() | number}}
-        </span>
-      </div>
+    <div class="board">
+      <span>打席 <b>{{atBat() || 1}}</b>/{{totalAtBats}}</span>
+      <span>B <b>{{balls()}}</b>　S <b>{{strikes()}}</b></span>
+      <span>HR <b>{{homerunCount()}}</b></span>
+      <span>SCORE <b>{{score() | number}}</b></span>
     </div>
-
-    <!-- ゲームキャンバス -->
-    <div
-      class="relative bg-black rounded-2xl overflow-hidden shadow-2xl border-2 border-yellow-500/20 aspect-[4/3] sm:aspect-[16/10] w-full flex-shrink-0">
-      <canvas #gameCanvas class="w-full h-full cursor-crosshair touch-none" (click)="onCanvasPointer($event)"
-        (touchstart)="onCanvasPointer($event)">
-      </canvas>
-
-      <!-- 結果オーバーレイ -->
-      @if (showResultMessage()) {
-      <div
-        class="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-black/60 via-black/30 to-black/60 backdrop-blur-[2px] animate-fade-in z-10 pointer-events-none overflow-hidden">
-        @if (lastPlay()?.outcome === 'homerun') {
-        <div
-          class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[200%] h-[200%] bg-gradient-radial from-yellow-500/20 via-orange-500/10 to-transparent animate-pulse">
+    <div class="pitch-view" [hidden]="gameState() === 'gameover'">
+      <canvas #gameCanvas tabindex="0" aria-label="打席。狙うコースをタップ。矢印キーで移動、スペースでスイング。"
+        (pointerdown)="onCanvasPointer($event)"></canvas>
+      @if (paused()) {
+        <div class="veil">
+          <button class="launch" type="button" (click)="togglePause()">再開する</button>
         </div>
-        }
-
-        <div class="text-center relative z-10 px-4">
-          @if (swingTiming()) {
-          <p class="text-lg md:text-2xl font-bold mb-2 animate-bounce-in tracking-wider"
-            [class.text-green-400]="swingTiming() === 'perfect'" [class.text-blue-400]="swingTiming() === 'good'"
-            [class.text-orange-400]="swingTiming() === 'early' || swingTiming() === 'late'">
-            {{getTimingMessage()}}
-          </p>
-          }
-
-          <p class="text-3xl sm:text-5xl md:text-6xl font-black drop-shadow-[0_0_40px_currentColor] animate-scale-in"
-            [class.text-yellow-400]="lastPlay()?.outcome === 'homerun'"
-            [class.text-green-400]="lastPlay()?.outcome === 'single' || lastPlay()?.outcome === 'double' || lastPlay()?.outcome === 'triple'"
-            [class.text-orange-400]="lastOutcomeLabel().includes('ファウル')"
-            [class.text-red-400]="lastOutcomeLabel().includes('ストライク') || lastOutcomeLabel().includes('三振')"
-            [class.text-sky-400]="lastOutcomeLabel().includes('ボール') || lastOutcomeLabel().includes('フォアボール')"
-            [class.text-gray-300]="lastOutcomeLabel() === 'アウト'"
-            [class.animate-homerun-glow]="lastPlay()?.outcome === 'homerun'">
-            {{lastOutcomeLabel()}}
-          </p>
-          @if (lastOutcomeSub()) {
-          <p class="mt-1 text-white/70 text-sm sm:text-base font-medium">{{lastOutcomeSub()}}</p>
-          }
-
-          <!-- 打球トラッキングデータ -->
+      } @else if (showResultMessage()) {
+        <div class="call" role="status">
+          <strong>{{lastOutcomeLabel()}}</strong>
+          <span>{{lastOutcomeSub()}} {{tip()}}</span>
           @if (lastPlay(); as play) {
-          @if (play.exitVelocityKmh > 0) {
-          <div class="mt-5 inline-flex flex-wrap justify-center gap-3 animate-distance-count">
-            <div class="bg-black/60 border border-white/15 rounded-lg px-4 py-2">
-              <p class="text-[10px] text-white/50 uppercase tracking-wider">打球初速</p>
-              <p class="font-oswald text-2xl font-bold text-white">{{play.exitVelocityKmh}}<span
-                  class="text-xs ml-1 text-white/60">km/h</span></p>
-            </div>
-            <div class="bg-black/60 border border-white/15 rounded-lg px-4 py-2">
-              <p class="text-[10px] text-white/50 uppercase tracking-wider">打球角度</p>
-              <p class="font-oswald text-2xl font-bold text-white">{{play.launchAngleDeg}}<span
-                  class="text-xs ml-1 text-white/60">°</span></p>
-            </div>
-            <div class="bg-black/60 border border-yellow-500/40 rounded-lg px-4 py-2">
-              <p class="text-[10px] text-yellow-500/70 uppercase tracking-wider">飛距離</p>
-              <p class="font-oswald text-2xl font-bold text-yellow-400">{{play.distance}}<span
-                  class="text-xs ml-1 text-yellow-400/60">m</span></p>
-            </div>
-            <div class="bg-black/60 border border-white/15 rounded-lg px-4 py-2">
-              <p class="text-[10px] text-white/50 uppercase tracking-wider">打球</p>
-              <p class="font-oswald text-2xl font-bold text-white">{{battedTypeLabel()}}</p>
-            </div>
-          </div>
-          @if (play.barrel) {
-          <p class="mt-3 text-yellow-400 font-bold text-sm tracking-widest animate-pulse">★ BARREL — 完璧な打球</p>
-          }
-          }
+            <span>{{play.barrel ? 'BARREL · ' : ''}}{{play.exitVelocityKmh}} km/h　{{play.launchAngleDeg}}°　{{play.distance}} m</span>
           }
         </div>
-      </div>
       }
     </div>
 
-    <!-- 投球情報バー -->
-    @if (gameState() === 'windup' || gameState() === 'pitching' || gameState() === 'flying') {
-    <div class="mt-3 flex items-center justify-between gap-3 bg-[#12121f] border border-white/10 rounded-xl px-4 py-2">
-      <div class="flex items-center gap-2">
-        <span class="text-[10px] text-white/40 uppercase tracking-wider">PITCH</span>
-        @if (revealPitch() && currentPitchType(); as p) {
-        <span class="font-bold text-sm" [style.color]="p.color">{{p.name}}</span>
-        <span class="font-oswald text-lg font-bold text-white">{{currentPitchSpeed()}}<span
-            class="text-[10px] ml-0.5 text-white/50">km/h</span></span>
-        } @else {
-        <span class="text-white/30 text-sm">？？？</span>
-        }
-      </div>
-      <div class="text-[10px] text-white/40 text-right leading-tight hidden sm:block">
-        キャンバスをタップ＝その高さでスイング<br>
-        矢印キーでミート位置を動かし、スペースでスイング
-      </div>
-    </div>
-    }
-
-    <!-- ゲームオーバー -->
-    @if (gameState() === 'gameover') {
-    <div class="fixed inset-0 bg-black/80 backdrop-blur-md animate-fade-in z-[9999] overflow-y-auto">
-      <div class="min-h-full flex items-start justify-center py-8 px-4 pt-16">
-        <div
-          class="bg-gradient-to-b from-[#1a1a2e] to-[#0f0f1e] rounded-2xl p-8 max-w-md w-full text-center border border-yellow-500/30 shadow-2xl relative z-[10000]">
-          <h2
-            class="text-3xl font-bold font-oswald text-yellow-400 mb-6 drop-shadow-[0_0_10px_rgba(255,215,0,0.5)] relative z-10">
-            GAME OVER
-          </h2>
-
-          <div
-            class="bg-gradient-to-br from-yellow-500/20 to-orange-500/20 rounded-xl p-6 mb-6 border border-yellow-500/30">
-            <p class="text-white/70 text-sm mb-1">FINAL SCORE</p>
-            <p class="text-5xl font-oswald font-bold text-yellow-400 drop-shadow-[0_0_15px_rgba(255,215,0,0.5)]">
-              {{score() | number}}
-            </p>
-          </div>
-
-          <!-- 成績（実際のスコアブックと同じ項目） -->
-          <div class="grid grid-cols-3 gap-2 mb-4">
-            <div class="bg-white/5 rounded-xl p-3 border border-white/10">
-              <p class="text-[10px] text-gray-500 font-bold mb-1">打率</p>
-              <p class="text-2xl font-oswald font-bold text-white">{{battingAverage()}}</p>
-            </div>
-            <div class="bg-white/5 rounded-xl p-3 border border-white/10">
-              <p class="text-[10px] text-gray-500 font-bold mb-1">本塁打</p>
-              <p class="text-2xl font-oswald font-bold text-yellow-400">{{homerunCount()}}</p>
-            </div>
-            <div class="bg-white/5 rounded-xl p-3 border border-white/10">
-              <p class="text-[10px] text-gray-500 font-bold mb-1">安打</p>
-              <p class="text-2xl font-oswald font-bold text-green-400">{{hitCount()}}</p>
-            </div>
-          </div>
-          <div class="grid grid-cols-2 gap-2 mb-6">
-            <div class="bg-white/5 rounded-xl p-3 border border-white/10">
-              <p class="text-[10px] text-gray-500 font-bold mb-1">最長飛距離</p>
-              <p class="text-xl font-oswald font-bold text-white">{{maxDistance()}}<span
-                  class="text-xs text-white/50 ml-1">m</span></p>
-            </div>
-            <div class="bg-white/5 rounded-xl p-3 border border-white/10">
-              <p class="text-[10px] text-gray-500 font-bold mb-1">最速打球</p>
-              <p class="text-xl font-oswald font-bold text-white">{{maxExitVelocity()}}<span
-                  class="text-xs text-white/50 ml-1">km/h</span></p>
-            </div>
-          </div>
-
-          @if (!scoreSaved()) {
-          <div class="mb-6">
-            <label class="block text-sm text-gray-400 mb-2">ニックネーム</label>
-            <input type="text" [(ngModel)]="nickname" placeholder="名無し" maxlength="20"
-              class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-yellow-500 focus:border-transparent outline-none">
-            @if (nicknameError()) {
-            <p class="mt-2 text-sm text-red-400 text-left">{{nicknameError()}}</p>
-            }
-            <button (click)="saveScore()"
-              class="w-full mt-3 bg-gradient-to-r from-yellow-500 to-orange-500 text-black py-3 rounded-lg font-bold hover:from-yellow-400 hover:to-orange-400 transition-all shadow-lg shadow-yellow-500/30">
-              スコアを保存
-            </button>
-          </div>
-          } @else if (savedRank() > 0) {
-          <div class="bg-yellow-500/20 border border-yellow-500/50 rounded-lg p-4 mb-6">
-            <p class="text-yellow-400 font-bold">🏆 ランキング {{savedRank()}}位！</p>
-          </div>
+    @if (gameState() === 'ready') {
+      <app-handedness mode="homerun" [pitcher]="handedness().pitcher" [batter]="handedness().batter"
+        (pitcherChange)="setHand('pitcher',$event)" (batterChange)="setHand('batter',$event)" />
+      <p class="note">白い輪が黄色の輪に重なる瞬間にスイング。</p>
+      <button class="launch" type="button" (click)="startGame()">START GAME</button>
+      <p class="note">5打席で何本打てる？　自己ベスト {{highScore() | number}} 点</p>
+    } @else if (gameState() !== 'gameover') {
+      <div class="ticker">
+        <span aria-live="polite">
+          @if (revealPitch() && currentPitchType(); as p) {
+            {{p.name}}　{{currentPitchSpeed()}} km/h
           } @else {
-          <div class="bg-white/10 border border-white/20 rounded-lg p-4 mb-6">
-            <p class="text-gray-300 font-bold">スコアを保存しました（ランキング圏外でした）</p>
-          </div>
+            {{pitchLog().length ? '枠の外に来たら見送ろう' : '初球はど真ん中の直球'}}
           }
-
-          <div class="flex gap-4">
-            <button (click)="startGame()"
-              class="flex-1 bg-gradient-to-r from-blue-600 to-blue-800 text-white py-3 rounded-lg font-bold hover:from-blue-500 hover:to-blue-700 transition-all shadow-lg">
-              もう一度
-            </button>
-            <a routerLink="/game"
-              class="flex-1 bg-white/10 text-white py-3 rounded-lg font-bold hover:bg-white/20 transition-all text-center border border-white/20">
-              ゲーム選択
-            </a>
-          </div>
-        </div>
+        </span>
+        <button type="button" [disabled]="paused()" (click)="togglePause()">Ⅱ 一時停止</button>
       </div>
-    </div>
+      <button class="launch swing" type="button"
+        [disabled]="paused() || showResultMessage() || gameState() === 'flying'"
+        (pointerdown)="$event.isPrimary && $event.button === 0 && swing()"
+        (click)="$event.detail === 0 && swing()">
+        {{gameState() === 'flying' ? '打球を追跡中' : 'SWING!'}}
+      </button>
+      <p class="note">
+        @if (paused()) { 一時停止中 }
+        @else if (gameState() === 'flying') { {{battedTypeLabel()}}　{{lastPlay()?.barrel ? 'バレル！' : tip()}} }
+        @else if (showResultMessage()) { {{gameState() === 'result' ? (atBat() === totalAtBats ? '全打席終了' : '次の打席へ') : '次の投球へ'}} }
+        @else { 白い輪が黄色の輪と重なる瞬間を狙おう。 }
+      </p>
     }
 
-    <!-- 操作エリア -->
-    <div class="mt-4 flex flex-col justify-center">
-      @if (gameState() === 'ready') {
-      <div class="text-center">
-        <button (click)="startGame()"
-          class="bg-gradient-to-b from-yellow-400 to-yellow-600 text-black text-2xl font-black py-5 px-16 rounded-full shadow-[0_8px_0_#b45309,0_15px_30px_rgba(255,215,0,0.3)] hover:shadow-[0_4px_0_#b45309,0_10px_20px_rgba(255,215,0,0.3)] hover:translate-y-[4px] active:shadow-none active:translate-y-[8px] transition-all duration-100 animate-pulse">
-          ⚾ START GAME
-        </button>
-        <div class="mt-6 max-w-lg mx-auto text-left bg-[#12121f] border border-white/10 rounded-xl p-4">
-          <h3 class="text-yellow-400 font-bold text-sm mb-2">ルール（実際の野球と同じ）</h3>
-          <ul class="text-white/60 text-xs space-y-1.5 leading-relaxed">
-            <li>・<span class="text-white/80">5打席</span>。3ストライクで三振、4ボールでフォアボール。</li>
-            <li>・投手は<span class="text-white/80">ストレート／スライダー／カーブ／フォーク／チェンジアップ／シュート</span>を投げ分けます。変化球は手元で曲がります。</li>
-            <li>・<span class="text-white/80">打ちたい高さ・コースをタップ</span>すると、その位置にバットの芯を合わせてスイングします。</li>
-            <li>・ボール球を見送ればボール判定。追い込まれると投手はボール球で誘ってきます。</li>
-            <li>・打球は<span class="text-white/80">初速と打球角度</span>から実際の物理で飛距離が決まります。角度26〜30度・初速155km/h超が最も本塁打になりやすい「バレル」です。</li>
-          </ul>
-        </div>
+    @if(gameState() === 'ready' || paused()) {
+      <div class="instructions">
+        <b>遊び方</b>
+        <p>SWING! はコースを自動で補正。打席を直接タップすると、その位置を狙って振れます。</p>
+        <p>枠の外はボール。見送って4球で出塁、3ストライクで三振です。</p>
+        <p>パソコンでは矢印キーで狙い、スペースキーで振ります。</p>
       </div>
-      }
+    }
 
-      @if (gameState() === 'windup' || gameState() === 'pitching') {
-      <div class="text-center">
-        <button (click)="swing()"
-          class="w-full max-w-md bg-gradient-to-b from-red-500 to-red-700 text-white text-3xl font-black py-6 rounded-2xl shadow-[0_8px_0_#7f1d1d] active:shadow-none active:translate-y-[8px] transition-all duration-100 touch-manipulation">
-          SWING!
-        </button>
-        <p class="text-white/40 text-sm mt-3 font-medium">
-          キャンバスをタップするとその高さでスイング／見送るとボール・ストライク判定
-        </p>
-      </div>
-      }
-    </div>
-
-    <!-- 打席結果 & 配球チャート -->
     @if (atBatResults().length > 0 || pitchLog().length > 0) {
     <div class="mt-4 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4">
       @if (atBatResults().length > 0) {
       <div class="bg-gradient-to-b from-[#1a1a2e] to-[#0f0f1e] rounded-xl p-4 border border-white/10">
-        <h3 class="text-white/50 text-xs font-bold mb-3 uppercase tracking-wider flex items-center gap-2">
+        <h3 class="text-white/80 text-xs font-bold mb-3 uppercase tracking-wider flex items-center gap-2">
           <span class="w-1 h-3 bg-yellow-500 rounded-full"></span>
           打席結果
         </h3>
@@ -319,7 +93,7 @@
       <!-- 配球チャート（実際のスコアラーが付ける投球位置の記録） -->
       @if (pitchLog().length > 0) {
       <div class="bg-gradient-to-b from-[#1a1a2e] to-[#0f0f1e] rounded-xl p-4 border border-white/10">
-        <h3 class="text-white/50 text-xs font-bold mb-3 uppercase tracking-wider flex items-center gap-2">
+        <h3 class="text-white/80 text-xs font-bold mb-3 uppercase tracking-wider flex items-center gap-2">
           <span class="w-1 h-3 bg-sky-500 rounded-full"></span>
           配球チャート
         </h3>
@@ -333,7 +107,7 @@
             [style.background-color]="rec.pitch.color" [title]="rec.pitch.name + ' ' + rec.speedKmh + 'km/h'"></span>
           }
         </div>
-        <p class="text-white/30 text-[10px] text-center mt-2">打者目線・色は球種</p>
+        <p class="text-white/80 text-[10px] text-center mt-2">捕手目線・色は球種</p>
       </div>
       }
     </div>
@@ -341,78 +115,16 @@
   </div>
 </main>
 
-<style>
-  @keyframes scale-in {
-    0% {
-      transform: scale(0.5);
-      opacity: 0;
-    }
-
-    50% {
-      transform: scale(1.1);
-    }
-
-    100% {
-      transform: scale(1);
-      opacity: 1;
-    }
-  }
-
-  @keyframes bounce-in {
-    0% {
-      transform: translateY(-20px);
-      opacity: 0;
-    }
-
-    50% {
-      transform: translateY(5px);
-    }
-
-    100% {
-      transform: translateY(0);
-      opacity: 1;
-    }
-  }
-
-  .animate-scale-in {
-    animation: scale-in 0.4s ease-out forwards;
-  }
-
-  .animate-bounce-in {
-    animation: bounce-in 0.3s ease-out forwards;
-  }
-
-  @keyframes homerun-glow {
-
-    0%,
-    100% {
-      text-shadow: 0 0 20px rgba(255, 215, 0, 0.8), 0 0 40px rgba(255, 150, 0, 0.6), 0 0 60px rgba(255, 100, 0, 0.4);
-    }
-
-    50% {
-      text-shadow: 0 0 30px rgba(255, 215, 0, 1), 0 0 60px rgba(255, 150, 0, 0.8), 0 0 90px rgba(255, 100, 0, 0.6);
-    }
-  }
-
-  .animate-homerun-glow {
-    animation: homerun-glow 0.5s ease-in-out infinite;
-  }
-
-  @keyframes distance-count {
-    0% {
-      opacity: 0;
-      transform: translateY(20px);
-    }
-
-    100% {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  .animate-distance-count {
-    animation: distance-count 0.5s ease-out forwards;
-    animation-delay: 0.25s;
-    opacity: 0;
-  }
-</style>
+@if (gameState() === 'gameover') {
+  <app-game-result game="ホームランチャレンジ" [score]="score()" [stats]="[
+      {label:'打率',value:battingAverage(),icon:'target'},
+      {label:'安打',value:hitCount(),icon:'bat'},
+      {label:'本塁打',value:homerunCount(),icon:'flame'}]"
+    stripLabel="最長飛距離" [stripValue]="maxDistance()" stripUnit="m"
+    [(nickname)]="nickname" [saving]="rankingSaving()" [saved]="scoreSaved()"
+    [rank]="savedRank()" [error]="nicknameError()" (registerScore)="saveScore()"
+    (restart)="startGame()" [replay]="true" (repeat)="startGame(true)">
+    <p summary>最速打球 {{maxExitVelocity()}} km/h</p>
+    <p summary><button type="button" class="setup-again" [disabled]="rankingSaving()" (click)="returnToSetup()">左右設定を変える</button></p>
+  </app-game-result>
+}

@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject, OnInit, PLATFORM_ID, Inject } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, OnInit, PLATFORM_ID, Inject, signal } from '@angular/core';
 import { HeaderComponent } from './components/header/header.component';
 import { SideUiComponent } from './components/side-ui/side-ui.component';
 import { FooterComponent } from './components/footer/footer.component';
@@ -27,6 +27,7 @@ export class AppComponent implements OnInit {
   scrollService = inject(ScrollService);
   private seoService = inject(SEOService);
   router = inject(Router);
+  readonly immersiveGame = signal(false);
   private isBrowser: boolean;
 
   navItems = [
@@ -51,6 +52,7 @@ export class AppComponent implements OnInit {
       this.router.events
         .pipe(filter(event => event instanceof NavigationEnd))
         .subscribe(() => {
+          this.immersiveGame.set(this.router.routerState.snapshot.root.firstChild?.data['immersiveGame'] === true);
           // 遷移先ページが独自の構造化データを設定しない場合に、前ページの
           // JSON-LDが残留しないようクリアしておく（必要なら各ページが再度設定する）
           this.seoService.removeStructuredData();

@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { GameScoreService, GameType } from '../../services/game-score.service';
 import { SEOService } from '../../services/seo.service';
+import { UNIFORMS, readUniformPreference, saveUniformPreference, type UniformId } from './shared/uniform-preference';
+import { CLASSIC_PINSTRIPE_MARK } from './shared/photo-uniform-mark';
 import { RankingBoardComponent } from './shared/ranking-board/ranking-board.component';
 
 interface GameInfo {
@@ -11,10 +13,11 @@ interface GameInfo {
   title: string;
   subtitle: string;
   description: string;
-  icon: string;
   thumbnail: string;
   route: string;
   color: string;
+  role: string;
+  instructions: string;
 }
 
 @Component({
@@ -22,6 +25,7 @@ interface GameInfo {
   standalone: true,
   imports: [CommonModule, RouterLink, RankingBoardComponent],
   templateUrl: './game-center.component.html',
+  styleUrl: './game-center.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class GameCenterComponent implements OnInit {
@@ -29,6 +33,14 @@ export class GameCenterComponent implements OnInit {
   gameScoreService = inject(GameScoreService);
 
   selectedRankingGame = signal<GameType>('homerun');
+  readonly uniforms = UNIFORMS;
+  readonly photoUniformMark = CLASSIC_PINSTRIPE_MARK;
+  readonly selectedUniform = signal<UniformId>(readUniformPreference());
+
+  selectUniform(id: UniformId): void {
+    saveUniformPreference(id);
+    this.selectedUniform.set(id);
+  }
 
   games: GameInfo[] = [
     {
@@ -36,33 +48,36 @@ export class GameCenterComponent implements OnInit {
       type: 'homerun',
       title: 'ホームランチャレンジ',
       subtitle: 'HOMERUN CHALLENGE',
-      description: '球種とコースを見極めてタイミングを合わせろ！打球初速・角度から飛距離が決まる本格バッティング。5打席勝負。',
-      icon: '⚾',
-      thumbnail: 'assets/images/homerun.png',
+      description: '球速と曲がりを見極め、芯でとらえる。5打席で柵越えを狙おう。',
+      thumbnail: 'assets/images/homerun-card.webp',
       route: '/game/homerun',
-      color: 'from-red-600 to-red-800'
+      color: 'batting',
+      role: '打撃',
+      instructions: '球を見てスイング'
     },
     {
       id: 'pitching',
       type: 'pitching',
       title: 'ストライクピッチング',
       subtitle: 'STRIKE PITCHING',
-      description: '球種・コース・球威・制球を選んで投げ分けろ！打者3人を抑えて無失点で切り抜けられるか。',
-      icon: '🎯',
-      thumbnail: 'assets/images/piching.png',
+      description: '球種とコースを組み合わせ、打者を打ち取る。',
+      thumbnail: 'assets/images/piching-card.webp',
       route: '/game/pitching',
-      color: 'from-blue-800 to-blue-950'
+      color: 'pitching',
+      role: '投球',
+      instructions: 'コースを選んで投球'
     },
     {
       id: 'catch',
       type: 'catch',
       title: '守備キャッチ',
       subtitle: 'CATCH FLY',
-      description: '打球の落下点を読んで走れ！前後左右に動く本格的な外野守備。ダイビングキャッチで高得点。',
-      icon: '🧤',
-      thumbnail: 'assets/images/catch.png',
+      description: '打球を追い、グラブに収める。外野手の一歩目が勝負。',
+      thumbnail: 'assets/images/catch-card.webp',
       route: '/game/catch',
-      color: 'from-green-600 to-green-800'
+      color: 'fielding',
+      role: '守備',
+      instructions: '落下点まで走って捕球'
     }
   ];
 

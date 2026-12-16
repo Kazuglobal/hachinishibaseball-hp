@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject, input } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, input, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GameScoreService, GameType, GameScore } from '../../../../services/game-score.service';
 
@@ -8,6 +8,12 @@ import { GameScoreService, GameType, GameScore } from '../../../../services/game
   imports: [CommonModule],
   template: `
     <div class="p-6">
+      @if (state() === 'loading') {
+        <p role="status" class="py-7 text-center text-sm">共有ランキングを読み込み中…</p>
+      } @else {
+      <p role="status" class="mb-3 text-center text-xs text-white/75">
+        {{state() === 'shared' ? '共有ランキング TOP 10（同点は登録順）' : 'この端末の記録を表示しています。'}}
+      </p>
       @if (scores().length === 0) {
         <div class="text-center py-10">
           <div class="text-4xl mb-3 opacity-30">🎮</div>
@@ -80,6 +86,7 @@ import { GameScoreService, GameType, GameScore } from '../../../../services/game
           }
         </div>
       }
+      }
     </div>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -89,7 +96,14 @@ export class RankingBoardComponent {
   
   gameType = input.required<GameType>();
 
+  constructor() {
+    effect(() => { void this.gameScoreService.refreshBoard(this.gameType()); });
+  }
+
+  state() { return this.gameScoreService.board(this.gameType()).status; }
+
   scores(): GameScore[] {
-    return this.gameScoreService.getScores(this.gameType());
+    const board=this.gameScoreService.board(this.gameType());
+    return board.status==='shared' ? board.records : this.gameScoreService.getScores(this.gameType());
   }
 }

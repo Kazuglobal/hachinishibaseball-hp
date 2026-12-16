@@ -1,373 +1,146 @@
-<!-- ヘッダー -->
-<div
-  class="bg-gradient-to-r from-[#0f1e2e] via-[#16213e] to-[#0f1e2e] text-white py-3 px-4 shadow-lg sticky top-0 z-10 border-b border-sky-500/30">
-  <div class="container mx-auto max-w-4xl flex items-center justify-between">
-    <a routerLink="/game"
-      class="flex items-center gap-2 text-white/80 hover:text-sky-400 px-3 py-2 rounded-lg transition-all duration-300 group">
-      <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 group-hover:-translate-x-1 transition-transform"
-        fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-      </svg>
-      <span class="font-medium">戻る</span>
-    </a>
-    <h1
-      class="font-oswald text-xl md:text-2xl tracking-wider font-bold text-sky-400 drop-shadow-[0_0_10px_rgba(56,189,248,0.5)]">
-      STRIKE PITCHING
-    </h1>
-    <div class="text-right hidden sm:block">
-      <div class="text-xs text-sky-400/70">HI-SCORE</div>
-      <div class="font-oswald font-bold text-lg text-white">{{highScore() | number}}</div>
-    </div>
-  </div>
-</div>
-
-<main class="bg-[#0a0a0a] min-h-[calc(100vh-56px)] flex flex-col">
-  <div class="flex-1 flex flex-col container mx-auto max-w-4xl w-full p-4">
-
-    <!-- 上部ステータス -->
-    <div class="grid grid-cols-3 gap-2 sm:gap-3 mb-3">
-      <div
-        class="bg-gradient-to-b from-[#12233a] to-[#0b1523] rounded-xl px-3 py-2.5 border border-white/10 flex flex-col items-center justify-center">
-        <span class="text-[10px] text-gray-500 uppercase tracking-wider mb-0.5">打者</span>
-        <span class="font-bold text-sm text-white text-center leading-tight">{{currentBatter().name}}</span>
-      </div>
-
-      <div
-        class="bg-gradient-to-b from-[#1a2400] to-[#101600] rounded-xl px-3 py-2.5 border border-sky-500/30 flex flex-col items-center justify-center">
-        <span class="text-[10px] text-sky-400/70 uppercase tracking-wider mb-0.5">SCORE</span>
-        <span class="font-oswald text-2xl sm:text-3xl font-bold text-sky-300">{{score() | number}}</span>
-      </div>
-
-      <div
-        class="bg-gradient-to-b from-[#12233a] to-[#0b1523] rounded-xl px-3 py-2.5 border border-white/10 flex flex-col items-center justify-center">
-        <span class="text-[10px] text-gray-500 uppercase tracking-wider mb-0.5">球数 / 失点</span>
-        <span class="font-oswald text-xl font-bold text-white">{{pitchCount()}}<span
-            class="text-white/40 mx-1">/</span><span class="text-red-400">{{runs()}}</span></span>
-      </div>
-    </div>
-
-    <!-- スタミナバー（実際の投手と同じく球数で消耗する） -->
-    <div class="mb-3">
-      <div class="flex items-center justify-between text-[10px] text-white/50 mb-1">
-        <span class="uppercase tracking-wider">スタミナ</span>
-        <span>{{stamina()}}%</span>
-      </div>
-      <div class="h-2 rounded-full bg-white/10 overflow-hidden">
-        <div class="h-full rounded-full transition-all duration-300"
-          [class]="stamina() > 60 ? 'bg-green-500' : stamina() > 30 ? 'bg-yellow-500' : 'bg-red-500'"
-          [style.width.%]="stamina()"></div>
-      </div>
-    </div>
-
-    <!-- ゲームキャンバス -->
-    <div
-      class="relative bg-black rounded-2xl overflow-hidden shadow-2xl border-2 border-sky-500/20 aspect-[4/3] w-full flex-shrink-0">
-      <canvas #gameCanvas class="w-full h-full cursor-crosshair touch-none" (click)="onCanvasPointer($event)"
-        (touchstart)="onCanvasPointer($event)"></canvas>
-
-      <!-- 判定表示 -->
-      @if (showJudge()) {
-      <div
-        class="absolute inset-0 flex items-center justify-center bg-black/35 backdrop-blur-[1px] z-10 pointer-events-none">
-        <div class="text-center px-4">
-          <p class="text-4xl sm:text-6xl font-black drop-shadow-[0_0_30px_currentColor] animate-scale-in"
-            [style.color]="judgeColor()">
-            {{judgeText()}}
-          </p>
-          @if (judgeSub()) {
-          <p class="mt-2 text-white/75 text-sm sm:text-base">{{judgeSub()}}</p>
+<main [hidden]="gameState() === 'gameover'" class="mound" [attr.data-state]="gameState()">
+  <div class="shell">
+    <header class="top">
+      <a routerLink="/game" aria-label="ゲーム選択に戻る">‹ 戻る</a>
+      <h1>STRIKE PITCHING</h1>
+      <button type="button" (click)="toggleSound()" [attr.aria-pressed]="soundOn()">音 {{soundOn() ? 'ON' : 'OFF'}}</button>
+    </header>
+    <div class="match">
+      <section aria-label="投球画面">
+        <div class="stats">
+          <div><small>打席</small><strong>{{currentBatter().name}}</strong></div>
+          <div><small>SCORE</small><strong>{{score() | number}}</strong></div>
+          <div><small>球数</small><strong>{{pitchCount()}}</strong></div>
+          <div><small>スタミナ</small><strong>{{stamina()}}%</strong>
+            <span class="tank"><i [style.width.%]="stamina()" [class.low]="stamina()<35"></i></span>
+          </div>
+        </div>
+        <div class="screen">
+          <canvas #gameCanvas (pointerdown)="onCanvasPointer($event)"
+            aria-label="投手から見たストライクゾーン。下のボタンでもコースを選択できます。"></canvas>
+          <span class="sr-only" aria-live="polite">ボール {{balls()}}、ストライク {{strikes()}}、アウト {{outs()}}、失点 {{runs()}}。
+            {{bases()[0] ? '一塁' : ''}}{{bases()[1] ? '二塁' : ''}}{{bases()[2] ? '三塁' : ''}}</span>
+          @if (gameState()==='aiming') {
+            <div class="on-air">白い枠の内・外をタップ</div>
+          }
+          @if (gameState()==='result') {
+            <div class="on-air" [style.color]="judgeColor()">{{judgeText()}}</div>
           }
         </div>
-      </div>
-      }
-
-      <!-- 状態ガイド -->
-      @if (gameState() === 'selectType') {
-      <div
-        class="absolute top-3 left-1/2 -translate-x-1/2 bg-black/70 text-sky-300 text-xs px-3 py-1.5 rounded-full border border-sky-400/30 pointer-events-none">
-        ① 球種を選ぶ
-      </div>
-      }
-      @if (gameState() === 'aiming') {
-      <div
-        class="absolute top-3 left-1/2 -translate-x-1/2 bg-black/70 text-red-300 text-xs px-3 py-1.5 rounded-full border border-red-400/30 pointer-events-none">
-        ② 投げたいコースをタップ
-      </div>
-      }
-      @if (gameState() === 'power') {
-      <div
-        class="absolute top-3 left-1/2 -translate-x-1/2 bg-black/70 text-orange-300 text-xs px-3 py-1.5 rounded-full border border-orange-400/30 pointer-events-none">
-        ③ 球威を決める（強いほど速いが制球が難しい）
-      </div>
-      }
-      @if (gameState() === 'control') {
-      <div
-        class="absolute top-3 left-1/2 -translate-x-1/2 bg-black/70 text-green-300 text-xs px-3 py-1.5 rounded-full border border-green-400/30 pointer-events-none">
-        ④ 中央で止めて制球を合わせる
-      </div>
-      }
-    </div>
-
-    <!-- 操作パネル -->
-    <div class="mt-3">
-      @if (gameState() === 'ready') {
-      <div class="text-center">
-        <button (click)="startGame()"
-          class="bg-gradient-to-b from-sky-400 to-sky-600 text-black text-2xl font-black py-5 px-16 rounded-full shadow-[0_8px_0_#075985,0_15px_30px_rgba(56,189,248,0.3)] hover:translate-y-[4px] hover:shadow-[0_4px_0_#075985] active:shadow-none active:translate-y-[8px] transition-all duration-100 animate-pulse">
-          ⚾ START GAME
-        </button>
-        <div class="mt-6 max-w-lg mx-auto text-left bg-[#0f1a26] border border-white/10 rounded-xl p-4">
-          <h3 class="text-sky-400 font-bold text-sm mb-2">ルール（実際の投球と同じ流れ）</h3>
-          <ul class="text-white/60 text-xs space-y-1.5 leading-relaxed">
-            <li>・<span class="text-white/80">3アウトを取るまでが1イニング</span>。無失点で抑えるほど高得点。</li>
-            <li>・<span class="text-white/80">球種 → コース → 球威 → 制球</span>の順に決めて投げます。</li>
-            <li>・球威を上げると球速が出ますが、制球メーターが速くなり荒れやすくなります。</li>
-            <li>・打者は選球眼に応じてボール球を見送ります。追い込んでから外の変化球で空振りを取るのが基本。</li>
-            <li>・球数が増えるとスタミナが落ち、球速と制球が悪化します。</li>
-          </ul>
-        </div>
-      </div>
-      }
-
-      <!-- ① 球種選択 -->
-      @if (gameState() === 'selectType') {
-      <div class="bg-[#0f1a26] border border-white/10 rounded-xl p-3">
-        <p class="text-white/50 text-[11px] uppercase tracking-wider mb-2">球種を選択</p>
-        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
-          @for (p of pitchTypes; track p.id) {
-          <button (click)="selectPitchType(p)"
-            class="rounded-lg py-2 px-1 border transition-all hover:scale-[1.03] active:scale-95 bg-white/5 hover:bg-white/10"
-            [style.border-color]="p.color + '66'">
-            <span class="block font-bold text-xs" [style.color]="p.color">{{p.name}}</span>
-            <span class="block text-[9px] text-white/40 mt-0.5">{{speedRangeLabel(p)}}</span>
-            <span class="block text-[9px] text-white/55">{{breakLabel(p)}}</span>
-          </button>
-          }
-        </div>
-      </div>
-      }
-
-      <!-- ② コース指定（9分割の補助ボタン） -->
-      @if (gameState() === 'aiming') {
-      <div class="bg-[#0f1a26] border border-white/10 rounded-xl p-3">
-        <p class="text-white/50 text-[11px] uppercase tracking-wider mb-2">
-          コースを指定 — <span class="font-bold" [style.color]="selectedPitchType().color">{{selectedPitchType().name}}</span>
-        </p>
-        <div class="flex items-center gap-4 justify-center">
-          <div class="grid grid-cols-3 gap-1 w-[132px]">
-            @for (z of zones; track z) {
-            <button (click)="aimZone(z)"
-              class="aspect-square rounded bg-white/5 border border-white/15 hover:bg-sky-500/30 hover:border-sky-400 active:scale-95 transition-all"></button>
+      </section>
+      <section class="deck" aria-label="投球操作">
+        @if (gameState() === 'ready') {
+          <div class="intro">
+            <div class="row"><small>1 INNING</small><span>自己ベスト {{highScore() | number}}</span></div>
+            <h2>無失点で、<br class="wide">締めくくれ。</h2>
+            <p>球種とコースを選び、球威と制球を２回のタップで決めよう。３アウトで交代。</p>
+            <app-handedness #handsControl mode="pitching" [pitcher]="hands().pitcher" [batter]="hands().batter"
+              (pitcherChange)="setHand('pitcher', $event)" (batterChange)="setHand('batter', $event)" />
+            <button class="go" (click)="startGame()">START GAME <span aria-hidden="true">→</span></button>
+          </div>
+        }
+        @if (gameState() === 'selectType') {
+          <div class="row"><h2>球種を選ぶ</h2><small>01 / 04</small></div>
+          <div class="choices">
+            @for (p of pitchTypes; track p.id) {
+              <button (click)="selectPitchType(p)" [style.--tone]="p.color">
+                <strong>{{p.name}}</strong>
+                <span>{{speedRangeLabel(p)}}</span>
+                <span>{{breakLabel(p)}}</span>
+              </button>
             }
           </div>
-          <p class="text-white/40 text-xs max-w-[220px] leading-relaxed">
-            キャンバスを直接タップすればゾーンの外（ボール球）も狙えます。<br>
-            追い込んだら外して振らせるのが本格派。
-          </p>
-        </div>
-      </div>
-      }
-
-      <!-- ③④ メーター -->
-      @if (gameState() === 'power' || gameState() === 'control') {
-      <div class="bg-[#0f1a26] border border-white/10 rounded-xl p-4">
-        <div class="flex items-center justify-between mb-2">
-          <span class="text-[11px] uppercase tracking-wider"
-            [class]="gameState() === 'power' ? 'text-orange-400' : 'text-green-400'">
-            {{ gameState() === 'power' ? '球威メーター' : '制球メーター' }}
-          </span>
-          <span class="font-oswald text-lg font-bold text-white">{{meter() | number:'1.0-0'}}</span>
-        </div>
-
-        <div class="relative h-7 rounded-lg bg-black/50 overflow-hidden border border-white/10">
-          @if (gameState() === 'power') {
-          <!-- 球威: 高いほど速いが制球難 -->
-          <div class="absolute inset-0 bg-gradient-to-r from-sky-600/40 via-yellow-500/40 to-red-600/50"></div>
-          } @else {
-          <!-- 制球: 中央が完璧 -->
-          <div class="absolute inset-y-0 left-[44%] w-[12%] bg-green-500/40 border-x border-green-400/60"></div>
-          <div class="absolute inset-y-0 left-[34%] w-[10%] bg-yellow-500/20"></div>
-          <div class="absolute inset-y-0 left-[56%] w-[10%] bg-yellow-500/20"></div>
-          }
-          <div class="absolute top-0 bottom-0 w-1 bg-white shadow-[0_0_10px_#fff]" [style.left.%]="meter()"></div>
-        </div>
-
-        <button (click)="stopMeterAndAdvance()"
-          class="w-full mt-3 bg-gradient-to-b from-red-500 to-red-700 text-white text-2xl font-black py-4 rounded-xl shadow-[0_6px_0_#7f1d1d] active:shadow-none active:translate-y-[6px] transition-all duration-100 touch-manipulation">
-          STOP
-        </button>
-        <p class="text-white/35 text-[11px] text-center mt-2">タップ or スペースキー で停止</p>
-      </div>
-      }
-
-      @if (gameState() === 'throwing' || gameState() === 'result') {
-      <div class="bg-[#0f1a26] border border-white/10 rounded-xl p-3 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <span class="text-[10px] text-white/40 uppercase tracking-wider">PITCH</span>
-          <span class="font-bold text-sm" [style.color]="selectedPitchType().color">{{selectedPitchType().name}}</span>
-        </div>
-        <div class="flex items-center gap-4">
-          <div class="text-right">
-            <span class="text-[10px] text-white/40 block leading-none">球速</span>
-            <span class="font-oswald text-xl font-bold text-white">{{currentSpeed()}}<span
-                class="text-[10px] text-white/50 ml-0.5">km/h</span></span>
-          </div>
-          <div class="text-right">
-            <span class="text-[10px] text-white/40 block leading-none">制球</span>
-            <span class="font-oswald text-xl font-bold"
-              [class]="controlAccuracy() >= 80 ? 'text-green-400' : controlAccuracy() >= 50 ? 'text-yellow-400' : 'text-red-400'">
-              {{controlAccuracy()}}<span class="text-[10px] ml-0.5">%</span>
-            </span>
-          </div>
-        </div>
-      </div>
-      }
-    </div>
-
-    <!-- ゲームオーバー -->
-    @if (gameState() === 'gameover') {
-    <div class="fixed inset-0 bg-black/80 backdrop-blur-md animate-fade-in z-[9999] overflow-y-auto">
-      <div class="min-h-full flex items-start justify-center py-8 px-4 pt-16">
-        <div
-          class="bg-gradient-to-b from-[#12233a] to-[#0b1523] rounded-2xl p-8 max-w-md w-full text-center border border-sky-500/30 shadow-2xl">
-          <h2 class="text-3xl font-bold font-oswald text-sky-400 mb-6 drop-shadow-[0_0_10px_rgba(56,189,248,0.5)]">
-            CHANGE
-          </h2>
-
-          <div class="bg-gradient-to-br from-sky-500/20 to-blue-500/20 rounded-xl p-6 mb-6 border border-sky-500/30">
-            <p class="text-white/70 text-sm mb-1">FINAL SCORE</p>
-            <p class="text-5xl font-oswald font-bold text-sky-300">{{score() | number}}</p>
-          </div>
-
-          <!-- 投手成績（実際のスコアブックの項目） -->
-          <div class="grid grid-cols-3 gap-2 mb-3">
-            <div class="bg-white/5 rounded-xl p-3 border border-white/10">
-              <p class="text-[10px] text-gray-500 font-bold mb-1">奪三振</p>
-              <p class="text-2xl font-oswald font-bold text-cyan-400">{{strikeouts()}}</p>
+          <p class="tip">{{strikes() === 2 ? '追い込んだ。低めの変化球で空振りを誘おう。' :
+            balls() === 3 ? 'あと１球外すと四球。枠内を丁寧に狙おう。' : '真ん中は強打されやすい。四隅を使い分けよう。'}}</p>
+        }
+        @if (gameState() === 'aiming') {
+          <div class="row"><h2>コースを選ぶ</h2><small>02 / 04</small></div>
+          <div class="targets">
+            <div class="zones">
+              @for (z of zones; track z) {
+                <button (click)="aimZone(z)" [attr.aria-label]="zoneNames[z-1]">{{['↖','↑','↗','←','◎','→','↙','↓','↘'][z-1]}}</button>
+              }
             </div>
-            <div class="bg-white/5 rounded-xl p-3 border border-white/10">
-              <p class="text-[10px] text-gray-500 font-bold mb-1">被安打</p>
-              <p class="text-2xl font-oswald font-bold text-orange-400">{{hitsAllowed()}}</p>
-            </div>
-            <div class="bg-white/5 rounded-xl p-3 border border-white/10">
-              <p class="text-[10px] text-gray-500 font-bold mb-1">失点</p>
-              <p class="text-2xl font-oswald font-bold text-red-400">{{runs()}}</p>
+            <div>
+              <strong>{{selectedPitchType().name}}</strong>
+              <p>９分割から選ぶか、画面をタップ。枠外にも投げられます。</p>
+              <button class="undo" (click)="gameState.set('selectType')">球種を選び直す</button>
             </div>
           </div>
-          <div class="grid grid-cols-3 gap-2 mb-6">
-            <div class="bg-white/5 rounded-xl p-3 border border-white/10">
-              <p class="text-[10px] text-gray-500 font-bold mb-1">与四球</p>
-              <p class="text-xl font-oswald font-bold text-white">{{walksAllowed()}}</p>
-            </div>
-            <div class="bg-white/5 rounded-xl p-3 border border-white/10">
-              <p class="text-[10px] text-gray-500 font-bold mb-1">球数</p>
-              <p class="text-xl font-oswald font-bold text-white">{{pitchCount()}}</p>
-            </div>
-            <div class="bg-white/5 rounded-xl p-3 border border-white/10">
-              <p class="text-[10px] text-gray-500 font-bold mb-1">ストライク率</p>
-              <p class="text-xl font-oswald font-bold text-white">{{strikePercentage()}}<span
-                  class="text-xs text-white/50">%</span></p>
-            </div>
+        }
+        @if (gameState() === 'power' || gameState() === 'control') {
+          @let power = gameState() === 'power';
+          <div class="row"><h2>{{power ? '球威を決める' : '中央で止める'}}</h2><small>{{power ? '03' : '04'}} / 04</small></div>
+          <div class="row values">
+            <span>{{power ? '球威メーター' : '制球メーター'}}</span>
+            <strong>{{meter() | number:'1.0-0'}}</strong>
           </div>
-
-          @if (!scoreSaved()) {
-          <div class="mb-6">
-            <label class="block text-sm text-gray-400 mb-2">ニックネーム</label>
-            <input type="text" [(ngModel)]="nickname" placeholder="名無し" maxlength="20"
-              class="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-sky-500 focus:border-transparent outline-none">
-            @if (nicknameError()) {
-            <p class="mt-2 text-sm text-red-400 text-left">{{nicknameError()}}</p>
+          <div class="gauge" [class.power]="power">
+            <i [style.left.%]="meter()"></i>
+          </div>
+          <div class="row scale">
+            <span>{{power ? '緩く' : hands().pitcher === 'left' ? '右高め' : '左高め'}}</span>
+            <span>{{power ? '' : '狙い通り'}}</span>
+            <span>{{power ? '全力' : hands().pitcher === 'left' ? '左低め' : '右低め'}}</span>
+          </div>
+          <button class="go meter-stop" [class.release]="!power"
+            (pointerdown)="$event.isPrimary && $event.button === 0 && stopMeterAndAdvance()"
+            (click)="$event.detail === 0 && stopMeterAndAdvance()">STOP <span>{{power ? '球威' : '制球'}}</span></button>
+          <p class="tip">{{power ? '強く投げるほど、次の制球が難しくなる。' : '緑がベスト。タップかスペースキーで投球。'}}</p>
+        }
+        @if (gameState() === 'throwing' || gameState() === 'result') {
+          <div class="row"><h2>{{selectedPitchType().name}}</h2><small>PITCH {{pitchCount()}}</small></div>
+          <div class="reading">
+            <strong>{{currentSpeed()}} <small>km/h</small></strong>
+            <span>{{showJudge() ? '狙いとの差 ' + distanceFromAim() + ' cm' : '投球中'}}</span>
+          </div>
+          <div class="verdict" aria-live="polite">
+            @if (showJudge()) {
+              <strong [style.color]="judgeColor()">{{judgeText()}}</strong>
+              <p>{{judgeSub() || 'カウントを確認して、次の一球へ。'}}</p>
             }
-            <button (click)="saveScore()"
-              class="w-full mt-3 bg-gradient-to-r from-sky-500 to-blue-500 text-black py-3 rounded-lg font-bold hover:from-sky-400 hover:to-blue-400 transition-all shadow-lg shadow-sky-500/30">
-              スコアを保存
-            </button>
           </div>
-          } @else if (savedRank() > 0) {
-          <div class="bg-sky-500/20 border border-sky-500/50 rounded-lg p-4 mb-6">
-            <p class="text-sky-300 font-bold">🏆 ランキング {{savedRank()}}位！</p>
-          </div>
-          } @else {
-          <div class="bg-white/10 border border-white/20 rounded-lg p-4 mb-6">
-            <p class="text-gray-300 font-bold">スコアを保存しました（ランキング圏外でした）</p>
-          </div>
-          }
-
-          <div class="flex gap-4">
-            <button (click)="startGame()"
-              class="flex-1 bg-gradient-to-r from-blue-600 to-blue-800 text-white py-3 rounded-lg font-bold hover:from-blue-500 hover:to-blue-700 transition-all shadow-lg">
-              もう一度
-            </button>
-            <a routerLink="/game"
-              class="flex-1 bg-white/10 text-white py-3 rounded-lg font-bold hover:bg-white/20 transition-all text-center border border-white/20">
-              ゲーム選択
-            </a>
-          </div>
-        </div>
-      </div>
+        }
+      </section>
     </div>
-    }
 
-    <!-- 配球チャート -->
     @if (pitchLog().length > 0) {
-    <div class="mt-4 bg-gradient-to-b from-[#12233a] to-[#0b1523] rounded-xl p-4 border border-white/10">
-      <h3 class="text-white/50 text-xs font-bold mb-3 uppercase tracking-wider flex items-center gap-2">
-        <span class="w-1 h-3 bg-sky-500 rounded-full"></span>
-        配球チャート（打者目線）
-      </h3>
-      <div class="flex items-start gap-4 flex-wrap">
-        <div class="relative w-[140px] h-[140px] bg-black/40 rounded border border-white/10">
-          <div class="absolute border border-white/40" style="left:27.3%;top:27.3%;width:45.5%;height:45.5%"></div>
+      <section class="history" aria-label="配球チャート">
+        <div class="chart">
+          <div class="zone"></div>
           @for (rec of pitchLog(); track $index) {
-          <span class="absolute w-2.5 h-2.5 rounded-full -translate-x-1/2 -translate-y-1/2 border border-black/60"
-            [style.left.%]="chartX(rec.actual)" [style.top.%]="chartY(rec.actual)"
-            [style.background-color]="chartColor(rec)"
-            [title]="rec.pitch.name + ' ' + rec.speedKmh + 'km/h → ' + rec.judge"></span>
+            <span [class.recent]="$last" [style.left.%]="chartX(rec.actual)" [style.top.%]="chartY(rec.actual)"
+              [style.background]="chartColor(rec)" [title]="rec.pitch.name + ' ' + rec.judge"></span>
           }
         </div>
-        <div class="flex-1 min-w-[180px]">
-          <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-white/50 mb-3">
-            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#facc15]"></span>ストライク</span>
-            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#38bdf8]"></span>ボール</span>
-            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#fb923c]"></span>ファウル</span>
-            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#4ade80]"></span>アウト</span>
-            <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#f43f5e]"></span>被安打</span>
-          </div>
-          <div class="max-h-[110px] overflow-y-auto pr-1 space-y-1">
-            @for (rec of pitchLog(); track $index; let i = $index) {
-            <div class="flex items-center gap-2 text-[11px] text-white/60">
-              <span class="text-white/30 w-6 text-right">{{i + 1}}</span>
-              <span class="w-20 font-bold" [style.color]="rec.pitch.color">{{rec.pitch.name}}</span>
-              <span class="font-oswald w-16">{{rec.speedKmh}}km/h</span>
-              <span>{{rec.judge}}</span>
-            </div>
+        <div class="log">
+          <h3>配球チャート <small>投手目線・最新順</small></h3>
+          <ol>
+            @for (rec of lastPitches(); track rec; let i = $index) {
+              <li><span>{{pitchLog().length - i}}</span><span>{{rec.pitch.name}}</span>
+                <span>{{rec.speedKmh}} km/h</span><span [style.color]="chartColor(rec)">{{rec.judge}}</span></li>
             }
-          </div>
+          </ol>
         </div>
-      </div>
-    </div>
+      </section>
     }
+    <!-- ゲームオーバー -->
+
+
+
   </div>
 </main>
 
-<style>
-  @keyframes scale-in {
-    0% {
-      transform: scale(0.5);
-      opacity: 0;
-    }
-
-    50% {
-      transform: scale(1.1);
-    }
-
-    100% {
-      transform: scale(1);
-      opacity: 1;
-    }
-  }
-
-  .animate-scale-in {
-    animation: scale-in 0.35s ease-out forwards;
-  }
-</style>
+@if (gameState() === 'gameover') {
+  <app-game-result game="ストライクピッチング" [score]="score()" [stats]="[
+      {label:'奪三振',value:strikeouts(),icon:'target'},
+      {label:'被安打',value:hitsAllowed(),icon:'bat'},
+      {label:'失点',value:runs(),icon:'flame'}]"
+    stripLabel="投球数" [stripValue]="pitchCount()" stripUnit="球"
+    [(nickname)]="nickname" [saving]="rankingSaving()" [saved]="scoreSaved()"
+    [rank]="savedRank()" [error]="nicknameError()" (registerScore)="saveScore()" (restart)="startGame()">
+    <p summary>与四球 {{walksAllowed()}} ／ ストライク率 {{strikePercentage()}}%</p>
+    <button summary class="result-hands" type="button" [disabled]="rankingSaving()"
+      (click)="changeHandsAfterGame()">左右設定を変える</button>
+  </app-game-result>
+}

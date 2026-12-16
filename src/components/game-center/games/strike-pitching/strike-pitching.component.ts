@@ -1,15 +1,18 @@
+import { readUniformPreference } from '../../shared/uniform-preference';
 import { Component, ChangeDetectionStrategy, signal, computed, inject, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, PLATFORM_ID, Inject, HostListener } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { GameScoreService } from '../../../../services/game-score.service';
 import { SEOService } from '../../../../services/seo.service';
+import { GameResultComponent } from '../../shared/game-result.component';
+import { HandednessComponent } from '../../shared/handedness.component';
+import { handSign, readHandedness, saveHandedness, type Hand } from '../../shared/handedness';
 import {
   FIELD,
   PITCH_TYPE_LIST,
   PitchType,
   ZonePoint,
-  breakOffsetAt,
   pitchFlightTime,
 
   isStrike,
@@ -22,6 +25,18 @@ import {
   BATTED_BALL_LABEL,
   clamp,
 } from '../../shared/baseball-physics';
+
+import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
+import { PitchScene } from './pitch-scene';
+import { PHOTO_WINDUP_MS } from './reference-pitch-motion';
+import {
+  battedSprayRadians, controlSweepMs, meterAt, missCm, pitchDisplayRadius, pitchLanePosition,
+  POWER_SWEEP_MS, resolveRelease, SET_MS, SWING_MS,
+} from './pitch-model';
+
+// MP3ごとの音量差を補正。投球・スイングの風切り音がBGMに埋もれないようにする。
+const EFFECT_GAIN = { pitch: 1.55, 'bat-swing': 1.25, catch: .86, perfect: .65, foul: .85, hit: .85 };
+type PitchEffect = keyof typeof EFFECT_GAIN;
 
 type GameState =
   | 'ready'      // 開始前
@@ -50,12 +65,14 @@ interface PitchRecord {
 @Component({
   selector: 'app-strike-pitching',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule],
+  imports: [CommonModule, RouterLink, FormsModule, GameResultComponent, HandednessComponent],
   templateUrl: './strike-pitching.component.html',
+  styleUrl: './strike-pitching.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('gameCanvas') canvasRef!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('handsControl', {read: ElementRef}) private handsControl?: ElementRef<HTMLElement>;
 
   private ctx!: CanvasRenderingContext2D;
   private animationId = 0;
@@ -96,6 +113,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   judgeColor = signal('#ffffff');
   showJudge = signal(false);
 
+  readonly hands = signal(readHandedness('pitching'));
   readonly pitchTypes = PITCH_TYPE_LIST;
   selectedPitchType = signal<PitchType>(PITCH_TYPE_LIST[0]);
 
@@ -106,8 +124,22 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
 
   /** メーター値 0〜100 */
   meter = signal(0);
-  private meterDir = 1;
-  private meterTimer: number | null = null;
+  private meterStart = 0;
+  private sweepMs = POWER_SWEEP_MS;
+  private hiddenSince: number | null = null;
+  private lastFrame = 0;
+  private lastDraw = 0;
+  private scene!: PitchScene;
+  private stadium!: HTMLCanvasElement;
+  private backstop?: HTMLImageElement;
+  private contact: 'foul' | PlayResult | null = null;
+  private releaseSoundPlayed = false;
+  private reducedMotion = false;
+  private now = 0;
+  readonly distanceFromAim = signal(0);
+  readonly lastPitches = computed(() => this.pitchLog().slice().reverse());
+  readonly soundOn = signal(true);
+  readonly zoneNames = ['左高め','高め','右高め','左','真ん中','右','左低め','低め','右低め'];
   /** 決定した球威（0〜100） */
   powerValue = signal(0);
   /** 制球メーターの停止位置（50が中央＝完璧） */
@@ -119,6 +151,8 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   nickname = '';
   savedRank = signal(0);
   scoreSaved = signal(false);
+  rankingSaving = signal(false);
+  private rankingRunId?: string;
   highScore = signal(0);
   nicknameError = signal<string | null>(null);
 
@@ -130,10 +164,10 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   /** この球で打者が振ると決めたか（リリース時に決定し、描画と判定で共有する） */
   private batterWillSwing = false;
   private batterSwung = false;
-  private batterSwingStartMs = 0;
+
 
   private particles: Particle[] = [];
-  private frameCount = 0;
+
   private screenShakeX = 0;
   private screenShakeY = 0;
   private screenShakeIntensity = 0;
@@ -141,9 +175,10 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   private mittShake = 0;
 
   // サウンド
-  private throwSound?: HTMLAudioElement;
-  private perfectSound?: HTMLAudioElement;
-  private missSound?: HTMLAudioElement;
+  private audioContext?: AudioContext;
+  private readonly effects = new Map<PitchEffect, AudioBuffer>();
+  private readonly activeEffects = new Set<AudioBufferSourceNode>();
+  private readonly mediaFallback = new Map<PitchEffect, HTMLAudioElement>();
   private bgm?: HTMLAudioElement;
 
   // ====================================================================
@@ -151,8 +186,6 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   // ====================================================================
   private canvasWidth = 0;
   private canvasHeight = 0;
-  private isMobile = false;
-  private readonly MOBILE_BREAKPOINT = 768;
 
   /** カメラは投手板の10m後方、高さ2.1m */
   private readonly CAM_BACK = 10;
@@ -160,7 +193,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   /** カメラから本塁までの距離 */
   private get plateDepth(): number { return FIELD.MOUND_TO_PLATE + this.CAM_BACK; }
   /** リリースポイントのカメラからの距離 */
-  private get releaseDepth(): number { return this.CAM_BACK + 1.4; }
+  private get releaseDepth(): number { return this.CAM_BACK + 1.5; }
 
   private focal = 0;
   private horizonY = 0;
@@ -180,7 +213,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
       url: 'https://hachinohenishibaseball.com/game/pitching'
     });
     this.highScore.set(this.gameScoreService.getHighScore('pitching'));
-    if (this.isBrowser) this.initSounds();
+    if (this.isBrowser) this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
   ngAfterViewInit(): void {
@@ -189,10 +222,15 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     if (!canvas) return;
 
     this.ctx = canvas.getContext('2d')!;
-    setTimeout(() => {
-      this.resizeCanvas();
-      this.drawReadyScreen();
-    }, 0);
+    this.scene = new PitchScene(this.ctx, readUniformPreference());
+    this.resizeCanvas();
+
+    const backstop = this.backstop = new Image();
+    backstop.decoding = 'async';
+    backstop.onload = () => {
+      if (this.canvasWidth > 0) this.cacheStadium(canvas);
+    };
+    backstop.src = 'assets/images/game/pitch-backstop.webp';
 
     this.resizeHandler = () => this.resizeCanvas();
     window.addEventListener('resize', this.resizeHandler);
@@ -206,11 +244,14 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
 
   ngOnDestroy(): void {
     if (this.animationId) cancelAnimationFrame(this.animationId);
-    this.stopMeter();
     this.clearTimeouts();
     if (this.isBrowser && this.resizeHandler) window.removeEventListener('resize', this.resizeHandler);
     this.resizeObserver?.disconnect();
-    this.stopBgm();
+    if (this.backstop) this.backstop.onload = null;
+    this.pauseAudio();
+    void this.audioContext?.close().catch(() => {});
+    this.audioContext = undefined;
+    this.effects.clear();
   }
 
   private clearTimeouts(): void {
@@ -229,48 +270,50 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   // ====================================================================
   // 入力
   // ====================================================================
+  @HostListener('document:visibilitychange')
+  onVisibilityChange(): void {
+    const now = performance.now();
+    if (document.hidden) {
+      this.hiddenSince = now;
+      this.pauseAudio();
+    } else if (this.hiddenSince !== null) {
+      const pause = now - this.hiddenSince;
+      this.hiddenSince = null;
+      this.meterStart += pause;
+      this.pitchStartMs += pause;
+      this.lastFrame = now;
+      this.resumeAudio();
+    }
+  }
+
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
-    if (event.code !== 'Space') return;
-    const state = this.gameState();
-    if (state === 'power' || state === 'control') {
-      event.preventDefault();
-      this.stopMeterAndAdvance();
-    }
+    if (event.code !== 'Space' || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (this.gameState() !== 'power' && this.gameState() !== 'control') return;
+    if (event.target instanceof Element && event.target.closest('a, input, button:not(.meter-stop)')) return;
+    event.preventDefault();
+    if (!event.repeat) this.stopMeterAndAdvance();
   }
 
   selectPitchType(pitch: PitchType): void {
     if (this.gameState() !== 'selectType') return;
+    this.resumeAudio();
     this.selectedPitchType.set(pitch);
     this.gameState.set('aiming');
   }
 
-  /** キャンバスのタップでコースを指定 */
-  onCanvasPointer(event: MouseEvent | TouchEvent): void {
+  onCanvasPointer(event: PointerEvent): void {
+    if (!event.isPrimary || event.button !== 0) return;
     const state = this.gameState();
     if (state === 'power' || state === 'control') {
-      if (!(event instanceof MouseEvent)) event.preventDefault();
+      event.preventDefault();
       this.stopMeterAndAdvance();
       return;
     }
     if (state !== 'aiming') return;
-
-    const canvas = this.canvasRef?.nativeElement;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-
-    let clientX: number, clientY: number;
-    if (event instanceof MouseEvent) {
-      clientX = event.clientX; clientY = event.clientY;
-    } else {
-      const t = event.touches[0] || event.changedTouches[0];
-      if (!t) return;
-      event.preventDefault();
-      clientX = t.clientX; clientY = t.clientY;
-    }
-
-    const p = this.screenToZone(clientX - rect.left, clientY - rect.top);
-    // 狙えるのはゾーンの少し外まで（実際の投手も極端に外れたところは狙わない）
+    const rect = this.canvasRef.nativeElement.getBoundingClientRect();
+    const p = this.screenToZone((event.clientX - rect.left) * this.canvasWidth / rect.width,
+      (event.clientY - rect.top) * this.canvasHeight / rect.height);
     this.aim.set({ x: clamp(p.x, -1.7, 1.7), y: clamp(p.y, -1.7, 1.7) });
     this.startPowerMeter();
   }
@@ -288,51 +331,24 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   // メーター（球威 → 制球 の2段階。実際の投球も「力の入れ具合」と「リリースの精度」）
   // ====================================================================
   private startPowerMeter(): void {
+    this.meterStart = performance.now();
+    this.sweepMs = POWER_SWEEP_MS;
+    this.meter.set(0);
     this.gameState.set('power');
-    this.meter.set(0);
-    this.meterDir = 1;
-    this.runMeter(3.4);
-  }
-
-  private startControlMeter(): void {
-    this.gameState.set('control');
-    this.meter.set(0);
-    this.meterDir = 1;
-    // 球威が高いほど制球メーターが速くなる＝力むほど制球が難しい
-    const speedFactor = 3.0 + (this.powerValue() / 100) * 2.6;
-    // スタミナ切れでさらに速く（＝止めにくい）
-    const staminaFactor = 1 + (1 - this.stamina() / 100) * 0.5;
-    this.runMeter(speedFactor * staminaFactor);
-  }
-
-  private runMeter(speed: number): void {
-    this.stopMeter();
-    if (!this.isBrowser) return;
-    this.meterTimer = window.setInterval(() => {
-      this.meter.update(v => {
-        const next = v + this.meterDir * speed;
-        if (next >= 100) { this.meterDir = -1; return 100; }
-        if (next <= 0) { this.meterDir = 1; return 0; }
-        return next;
-      });
-    }, 16);
-  }
-
-  private stopMeter(): void {
-    if (this.meterTimer !== null) {
-      clearInterval(this.meterTimer);
-      this.meterTimer = null;
-    }
   }
 
   stopMeterAndAdvance(): void {
-    const state = this.gameState();
-    if (state === 'power') {
-      this.stopMeter();
+    const now = performance.now();
+    if (now < this.meterStart || document.hidden) return;
+    this.resumeAudio();
+    // 画面に出ている位置を採用し、押した後の次フレームを判定に使わない。
+    if (this.gameState() === 'power') {
       this.powerValue.set(Math.round(this.meter()));
-      this.later(() => this.startControlMeter(), 180);
-    } else if (state === 'control') {
-      this.stopMeter();
+      this.gameState.set('control');
+      this.meter.set(0);
+      this.meterStart = now + SET_MS;
+      this.sweepMs = controlSweepMs(this.powerValue(), this.stamina());
+    } else if (this.gameState() === 'control') {
       this.controlValue.set(Math.round(this.meter()));
       this.throwBall();
     }
@@ -341,8 +357,33 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   // ====================================================================
   // 投球
   // ====================================================================
+  setHand(role: 'pitcher' | 'batter', hand: Hand): void {
+    if (this.gameState() !== 'ready') return;
+    this.hands.update(hands => ({...hands, [role]: hand}));
+    saveHandedness('pitching', this.hands());
+    this.drawGame();
+  }
+
+  changeHandsAfterGame(): void {
+    if (this.gameState() !== 'gameover' || this.rankingSaving()) return;
+    this.resetMatch();
+    this.preparePitch();
+    this.gameState.set('ready');
+    this.drawGame();
+    if (this.isBrowser) this.animationId = requestAnimationFrame(() => {
+      this.handsControl?.nativeElement.querySelector<HTMLInputElement>('input:checked')?.focus();
+    });
+  }
+
   startGame(): void {
     if (this.gameState() !== 'ready' && this.gameState() !== 'gameover') return;
+    this.resetMatch();
+    this.nextPitch();
+    this.resumeAudio();
+    this.startLoop();
+  }
+
+  private resetMatch(): void {
     this.clearTimeouts();
     this.score.set(0);
     this.balls.set(0);
@@ -361,50 +402,37 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     this.pitchLog.set([]);
     this.savedRank.set(0);
     this.scoreSaved.set(false);
+    this.rankingSaving.set(false);
+    this.rankingRunId=undefined;
     this.nicknameError.set(null);
     this.particles = [];
-    this.playBgm();
-    this.nextPitch();
+    this.currentSpeed.set(0);
   }
 
   private nextPitch(): void {
     this.ensureCanvasSize();
+    this.preparePitch();
+    this.gameState.set('selectType');
+  }
+
+  private preparePitch(): void {
     this.showJudge.set(false);
     this.throwResolved = false;
     this.batterSwung = false;
     this.batterWillSwing = false;
     this.pitchProgress = 0;
     this.aim.set({ x: 0, y: 0 });
-    this.gameState.set('selectType');
-    this.startLoop();
+    this.contact = null;
   }
 
   private throwBall(): void {
     const pitch = this.selectedPitchType();
-    const staminaRatio = this.stamina() / 100;
-
-    // 球速: 球威メーターで球種のレンジ内を決める。スタミナ低下で球速も落ちる
-    const [lo, hi] = pitch.speedKmh;
-    const base = lo + (hi - lo) * (this.powerValue() / 100);
-    const speed = Math.round(base - (1 - staminaRatio) * 8 + (Math.random() - 0.5) * 2);
+    const release = resolveRelease(pitch, this.aim(), this.powerValue(), this.controlValue(), this.stamina(),
+      this.hands().pitcher);
+    const speed = release.speed;
     this.currentSpeed.set(speed);
-
-    // 制球: メーターの中央(50)からのズレが着弾のブレになる
-    const dev = Math.abs(this.controlValue() - 50) / 50; // 0〜1
-    // 力むほど・スタミナが無いほどブレが大きくなる
-    const powerPenalty = 1 + Math.max(0, this.powerValue() - 70) / 100;
-    const staminaPenalty = 1 + (1 - staminaRatio) * 0.8;
-    const missMagnitude = dev * 1.5 * powerPenalty * staminaPenalty;
-
-    // ブレる向きは制球メーターの停止方向にやや引っ張られる（早すぎ＝外、遅すぎ＝内）
-    const bias = (this.controlValue() - 50) / 50;
-    const angle = Math.random() * Math.PI * 2;
-    const aim = this.aim();
-    this.actual = {
-      x: clamp(aim.x + Math.cos(angle) * missMagnitude + bias * 0.35, -2.6, 2.6),
-      y: clamp(aim.y + Math.sin(angle) * missMagnitude, -2.6, 2.6),
-    };
-
+    this.actual = release.actual;
+    this.distanceFromAim.set(missCm(this.aim(), this.actual));
     // 打者が振るかどうかはこの時点で決定し、スイング動作と判定で同じ結果を使う
     this.batterWillSwing = batterWillSwing(
       this.currentBatter(), this.actual, pitch, this.strikes(), this.balls(),
@@ -412,41 +440,51 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     this.batterSwung = false;
 
     this.pitchFlightMs = pitchFlightTime(speed) * 1000;
-    this.pitchStartMs = performance.now();
+    this.pitchStartMs = performance.now() + PHOTO_WINDUP_MS;
+    this.releaseSoundPlayed = false;
     this.pitchProgress = 0;
     this.pitchCount.update(v => v + 1);
     this.stamina.update(s => Math.max(0, s - (this.powerValue() > 75 ? 3 : 2)));
 
-    this.playSound(this.throwSound);
     this.gameState.set('throwing');
   }
 
   private startLoop(): void {
     if (this.animationId) cancelAnimationFrame(this.animationId);
-    const loop = () => {
-      this.frameCount++;
+    this.lastFrame = performance.now();
+    const loop = (now: number) => {
       const state = this.gameState();
       if (state === 'ready' || state === 'gameover') return;
-
-      this.updateEffects();
-      if (state === 'throwing') this.updateThrow();
-      this.updateParticles();
-      this.drawGame();
       this.animationId = requestAnimationFrame(loop);
+      if (document.hidden) return;
+      this.now = now;
+      const dt = clamp((now - this.lastFrame) / (1000 / 60), 0, 4);
+      this.lastFrame = now;
+      if (state === 'power' || state === 'control') {
+        this.meter.set(meterAt(now - this.meterStart, this.sweepMs));
+      }
+      this.updateEffects(dt);
+      if (state === 'throwing') this.updateThrow();
+      this.updateParticles(dt);
+      // 変化の少ない構えは30fps以下。メーターと投球は描画同期。
+      if ((state === 'selectType' || state === 'aiming') && now - this.lastDraw < 32) return;
+      this.lastDraw = now;
+      this.drawGame();
     };
-    loop();
+    this.animationId = requestAnimationFrame(loop);
   }
 
   private updateThrow(): void {
-    const now = performance.now();
-    this.pitchProgress = (now - this.pitchStartMs) / this.pitchFlightMs;
-
-    // 打者は到達の約130ms前にスイングを開始する（実際の打者の反応と同じ）
-    if (this.batterWillSwing && !this.batterSwung && this.pitchProgress >= 0.72) {
-      this.batterSwung = true;
-      this.batterSwingStartMs = now;
+    this.pitchProgress = (this.now - this.pitchStartMs) / this.pitchFlightMs;
+    if (this.pitchProgress >= 0 && !this.releaseSoundPlayed) {
+      this.releaseSoundPlayed = true;
+      this.playSound('pitch');
     }
-
+    if (this.batterWillSwing && !this.batterSwung &&
+        this.now >= this.pitchStartMs + this.pitchFlightMs - SWING_MS) {
+      this.batterSwung = true;
+      this.playSound('bat-swing');
+    }
     if (!this.throwResolved && this.pitchProgress >= 1) {
       this.throwResolved = true;
       this.onPitchArrived();
@@ -460,8 +498,8 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     const speed = this.currentSpeed();
     const inZone = isStrike(this.actual);
 
-    this.mittShake = 10;
-    this.screenShakeIntensity = 5;
+    this.mittShake = this.reducedMotion ? 0 : 6;
+    this.screenShakeIntensity = this.reducedMotion ? 0 : 2.5;
 
     const willSwing = this.batterWillSwing;
 
@@ -470,6 +508,8 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     const pinpoint = aimError < 0.25;
 
     if (!willSwing) {
+      this.playSound('catch');
+      if (inZone && pinpoint) this.playSound('perfect', .075);
       // 見送り
       if (inZone) {
         this.strikeThrown.update(v => v + 1);
@@ -491,6 +531,8 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     const result = batterSwingResult(batter, this.actual, pitch, speed);
 
     if (result.kind === 'whiff') {
+      this.playSound('catch');
+      if (pinpoint) this.playSound('perfect', .075);
       this.addScore(pinpoint ? 220 : 170);
       this.recordPitch('空振り');
       this.judge('空振り', 'スイング＆ミス', '#f87171');
@@ -500,21 +542,21 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     }
 
     if (result.kind === 'foul') {
+      this.contact = 'foul';
+      this.playSound('foul');
       this.addScore(40);
       this.recordPitch('ファウル');
       this.judge('ファウル', this.strikes() >= 2 ? 'カウントは変わりません' : '', '#fb923c');
       // 2ストライクからのファウルはカウントしない
-      if (this.strikes() < 2) {
-        this.strikes.update(s => s + 1);
-        this.later(() => this.nextPitch(), 1200);
-      } else {
-        this.later(() => this.nextPitch(), 1200);
-      }
+      if (this.strikes() < 2) this.strikes.update(s => s + 1);
+      this.later(() => this.nextPitch(), 1200);
       return;
     }
 
     // インプレー
     const play = result.result!;
+    this.contact = play;
+    this.playSound('hit');
     this.recordPitch(OUTCOME_LABEL[play.outcome]);
     this.onBallInPlay(play);
   }
@@ -534,8 +576,8 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
 
     // 被安打
     this.hitsAllowed.update(v => v + 1);
-    this.impactFlashAlpha = 0.4;
-    this.screenShakeIntensity = 16;
+    this.impactFlashAlpha = this.reducedMotion ? 0 : .12;
+    this.screenShakeIntensity = this.reducedMotion ? 0 : 6;
 
     const advance = play.outcome === 'homerun' ? 4
       : play.outcome === 'triple' ? 3
@@ -666,36 +708,43 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   private endGame(): void {
     this.gameState.set('gameover');
     if (this.animationId) cancelAnimationFrame(this.animationId);
-    this.stopMeter();
-    this.stopBgm();
+    this.pauseAudio();
   }
 
-  saveScore(): void {
-    if (this.scoreSaved()) return;
+  async saveScore(): Promise<void> {
+    if (this.gameState() !== 'gameover' || this.scoreSaved() || this.rankingSaving()) return;
     const trimmed = (this.nickname ?? '').trim();
-    const sanitized = trimmed.replace(/[ -]/g, '');
+    const sanitized = trimmed.normalize('NFC');
     if (!sanitized) {
       this.nicknameError.set('ニックネームを入力してください。');
       return;
     }
-    if (sanitized.length > 20) {
+    if ([...sanitized].length > 20 || /[\p{Cc}\p{Cf}<>]/u.test(sanitized)) {
       this.nicknameError.set('ニックネームは1〜20文字で入力してください。');
       return;
     }
     this.nickname = sanitized;
     this.nicknameError.set(null);
-    const rank = this.gameScoreService.addScore('pitching', sanitized, this.score());
-    this.savedRank.set(rank);
-    this.scoreSaved.set(true);
+    const runId=this.rankingRunId ??= crypto.randomUUID();
+    this.rankingSaving.set(true);
+    const result=await this.gameScoreService.publishScore('pitching',sanitized,this.score(),runId);
+    if(this.rankingRunId!==runId) return;
+    this.rankingSaving.set(false);
     this.highScore.set(this.gameScoreService.getHighScore('pitching'));
+    if (result.scope === 'device') {
+      this.savedRank.set(result.rank);
+      this.scoreSaved.set(true);
+    } else {
+      this.nicknameError.set('上位5件に入りませんでした。または、この端末の保存が無効です。');
+    }
   }
 
   // ====================================================================
   // 3D投影
   // ====================================================================
   private setupCamera(): void {
-    this.focal = (this.canvasWidth * (this.isMobile ? 0.15 : 0.115)) * this.plateDepth / FIELD.ZONE_WIDTH;
-    this.horizonY = this.canvasHeight * 0.26;
+    this.focal = this.canvasHeight / 3 * this.plateDepth;
+    this.horizonY = this.canvasHeight / 15;
   }
 
   /** ワールド座標（x=左右, y=高さ, depth=カメラからの距離）を画面へ */
@@ -730,22 +779,12 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   /** 投球の進行度から画面位置を求める */
   private ballScreenPos(progress: number): { x: number; y: number; r: number } {
     const p = clamp(progress, 0, 1.2);
-    const pitch = this.selectedPitchType();
-    const target = this.zoneToWorld(this.actual);
-    const brk = breakOffsetAt(pitch, Math.min(1, p));
-
     const depth = this.releaseDepth + (this.plateDepth - this.releaseDepth) * p;
-    // リリースポイントは投手板の1.4m前・高さ1.85m・三塁側0.35m（右投手）
-    const startX = -0.35, startY = 1.85;
-    const baseX = startX + (target.x - startX) * p;
-    const baseY = startY + (target.y - startY) * p;
-
-    // 重力による弧
-    const T = this.pitchFlightMs / 1000;
-    const gravityArc = (9.81 / 2) * T * T * p * (1 - p);
-
-    const proj = this.project(baseX + brk.x, baseY + brk.y + gravityArc, depth);
-    return { x: proj.x, y: proj.y, r: Math.max(2, 0.0366 * proj.scale) };
+    const pos = pitchLanePosition(this.selectedPitchType(), this.zoneToWorld(this.actual),
+      p, this.pitchFlightMs / 1000, this.hands().pitcher);
+    const proj = this.project(pos.x, pos.y, depth);
+    const plateRadius = Math.max(2,this.focal/this.plateDepth*.0366);
+    return { x: proj.x, y: proj.y, r: pitchDisplayRadius(p,this.canvasHeight,plateRadius) };
   }
 
   // ====================================================================
@@ -757,17 +796,37 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     ctx.save();
     ctx.translate(this.screenShakeX, this.screenShakeY);
 
-    this.drawField();
-    this.drawCatcher();
-    this.drawBatter();
-    this.drawUmpire();
-    this.drawStrikeZone();
-
+    ctx.drawImage(this.stadium, 0, 0, this.canvasWidth, this.canvasHeight);
     const state = this.gameState();
-    if (state === 'aiming' || state === 'power' || state === 'control') {
+    const active = state === 'throwing' || state === 'result' || state === 'gameover';
+    const ms = active ? this.now - this.pitchStartMs : -1000;
+    const unit = this.canvasHeight / 360;
+    const release = this.ballScreenPos(0);
+    const pos = this.ballScreenPos(1);
+    const a = this.zoneToWorld(this.aim());
+    const aim = this.project(a.x, a.y, this.plateDepth);
+    const follow = active ? clamp((this.pitchProgress - .52) / .48, 0, 1) : 0;
+    const idle = this.reducedMotion ? 0 : Math.sin(this.now * .0035);
+    ctx.save();
+    ctx.scale(unit, unit);
+    const sinceCrossing = ms - this.pitchFlightMs;
+    const close = this.throwResolved && !this.contact
+      ? clamp(sinceCrossing / 145, 0, 1) : 0;
+    const called = !this.batterWillSwing && this.throwResolved && isStrike(this.actual);
+    const gloveX = this.contact ? aim.x : aim.x + (pos.x - aim.x) * follow;
+    const gloveY = this.contact ? aim.y : aim.y + (pos.y - aim.y) * follow;
+    this.scene.battery(gloveX / unit, gloveY / unit, this.contact ? 0 : this.mittShake,
+      idle, close, called);
+    const {pitcher, batter} = this.hands(), centerX = this.canvasWidth / (2 * unit);
+    this.scene.batter(ms - this.pitchFlightMs, pos.x / unit, pos.y / unit,
+      this.batterWillSwing, this.throwResolved && !this.contact, idle, batter, centerX);
+    this.scene.pitcher(ms, release.x / unit, release.y / unit, idle, pitcher, centerX);
+    ctx.restore();
+    this.drawStrikeZone();
+    if (state === 'power' || state === 'control' || state === 'result') {
       this.drawAimReticle();
     }
-    if (state === 'throwing' || (state === 'result' && this.pitchProgress > 0)) {
+    if ((state === 'throwing' && this.pitchProgress >= 0) || state === 'result') {
       this.drawBall();
     }
 
@@ -779,277 +838,6 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
       ctx.fillRect(0, 0, this.canvasWidth, this.canvasHeight);
     }
     ctx.restore();
-  }
-
-  private drawField(): void {
-    const ctx = this.ctx;
-    const w = this.canvasWidth;
-    const h = this.canvasHeight;
-    const horizon = this.horizonY;
-
-    // 空
-    const sky = ctx.createLinearGradient(0, 0, 0, horizon);
-    sky.addColorStop(0, '#0a1026');
-    sky.addColorStop(1, '#1d2c4d');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, horizon + 1);
-
-    // バックネット裏スタンド
-    const stand = ctx.createLinearGradient(0, horizon * 0.45, 0, horizon);
-    stand.addColorStop(0, '#39394b');
-    stand.addColorStop(1, '#16161f');
-    ctx.fillStyle = stand;
-    ctx.fillRect(0, horizon * 0.45, w, horizon * 0.55);
-
-    for (let i = 0; i < 120; i++) {
-      const col = i % 40;
-      const row = Math.floor(i / 40);
-      const x = (w / 40) * col + (row % 2) * (w / 80);
-      const y = horizon * 0.5 + row * horizon * 0.15;
-      const flicker = Math.sin(this.frameCount * 0.1 + i * 0.5);
-      if (flicker > 0.2) {
-        ctx.fillStyle = ['#ffcc66', '#ffffff', '#9fd0ff'][i % 3];
-        ctx.globalAlpha = 0.2 + flicker * 0.25;
-        ctx.beginPath();
-        ctx.arc(x, y, 1.1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.globalAlpha = 1;
-
-    // バックネット
-    ctx.strokeStyle = 'rgba(200,220,255,0.08)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x < w; x += 14) {
-      ctx.beginPath(); ctx.moveTo(x, horizon * 0.45); ctx.lineTo(x, horizon); ctx.stroke();
-    }
-
-    // 内野の芝と土
-    const grass = ctx.createLinearGradient(0, horizon, 0, h);
-    grass.addColorStop(0, '#1d5e24');
-    grass.addColorStop(0.5, '#27822f');
-    grass.addColorStop(1, '#2f9c38');
-    ctx.fillStyle = grass;
-    ctx.fillRect(0, horizon, w, h - horizon);
-
-    for (let i = 0; i < 10; i++) {
-      const t0 = i / 10, t1 = (i + 0.5) / 10;
-      const y0 = horizon + (h - horizon) * Math.pow(t0, 1.8);
-      const y1 = horizon + (h - horizon) * Math.pow(t1, 1.8);
-      ctx.fillStyle = 'rgba(255,255,255,0.03)';
-      ctx.fillRect(0, y0, w, Math.max(1, y1 - y0));
-    }
-
-    // 本塁周りの土
-    const plate = this.project(0, 0, this.plateDepth);
-    const dirtFar = this.project(0, 0, this.plateDepth + 4.5);
-    const dirtNear = this.project(0, 0, this.plateDepth - 5.5);
-    ctx.fillStyle = '#8a6a45';
-    ctx.beginPath();
-    ctx.ellipse(plate.x, (dirtFar.y + dirtNear.y) / 2, 6.5 * plate.scale,
-      Math.max(3, (dirtNear.y - dirtFar.y) / 2), 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 本塁ベース（地面に置かれた五角形として正しく投影する）
-    const plateD = this.plateDepth;
-    const pFarL = this.project(-0.216, 0, plateD + 0.215);
-    const pFarR = this.project(0.216, 0, plateD + 0.215);
-    const pMidL = this.project(-0.216, 0, plateD - 0.005);
-    const pMidR = this.project(0.216, 0, plateD - 0.005);
-    const pTip = this.project(0, 0, plateD - 0.215);
-    ctx.fillStyle = '#f5f5f5';
-    ctx.beginPath();
-    ctx.moveTo(pFarL.x, pFarL.y);
-    ctx.lineTo(pFarR.x, pFarR.y);
-    ctx.lineTo(pMidR.x, pMidR.y);
-    ctx.lineTo(pTip.x, pTip.y);
-    ctx.lineTo(pMidL.x, pMidL.y);
-    ctx.closePath();
-    ctx.fill();
-
-    // バッターボックス（1.22m×1.83m の長方形を地面に投影）
-    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
-    ctx.lineWidth = 1.5;
-    [-1, 1].forEach(side => {
-      const cx = side * 0.9;
-      const corners = [
-        this.project(cx - 0.61, 0, plateD + 0.915),
-        this.project(cx + 0.61, 0, plateD + 0.915),
-        this.project(cx + 0.61, 0, plateD - 0.915),
-        this.project(cx - 0.61, 0, plateD - 0.915),
-      ];
-      ctx.beginPath();
-      ctx.moveTo(corners[0].x, corners[0].y);
-      corners.slice(1).forEach(c => ctx.lineTo(c.x, c.y));
-      ctx.closePath();
-      ctx.stroke();
-    });
-
-    // 投手マウンドの手前側（カメラの足元）
-    ctx.fillStyle = '#9c7a52';
-    ctx.beginPath();
-    ctx.ellipse(w / 2, h + h * 0.18, w * 0.95, h * 0.26, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  /** 捕手（後ろ姿・ミットを構える） */
-  private drawCatcher(): void {
-    const ctx = this.ctx;
-    const depth = this.plateDepth + 2.0;
-    const base = this.project(-0.28, 0, depth);
-    const s = base.scale;
-
-    ctx.save();
-    ctx.translate(base.x, base.y);
-
-    // 影
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 0.5 * s, 0.14 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // しゃがんだ体（高さ約0.95m）
-    const bodyH = 0.95 * s;
-    ctx.fillStyle = '#1d3557';
-    ctx.beginPath();
-    ctx.ellipse(0, -bodyH * 0.42, 0.34 * s, 0.3 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // レガース
-    ctx.fillStyle = '#2a4d7a';
-    [-0.26, 0.26].forEach(dx => {
-      ctx.beginPath();
-      ctx.ellipse(dx * s, -bodyH * 0.16, 0.12 * s, 0.18 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    // ヘルメット
-    ctx.fillStyle = '#16304f';
-    ctx.beginPath();
-    ctx.arc(0, -bodyH * 0.82, 0.16 * s, 0, Math.PI * 2);
-    ctx.fill();
-    // マスクの格子
-    ctx.strokeStyle = 'rgba(200,200,210,0.5)';
-    ctx.lineWidth = 1;
-    for (let i = -2; i <= 2; i++) {
-      ctx.beginPath();
-      ctx.moveTo(i * 0.055 * s, -bodyH * 0.92);
-      ctx.lineTo(i * 0.055 * s, -bodyH * 0.72);
-      ctx.stroke();
-    }
-
-    // ミット（狙ったコースに構える＝実際の配球と同じ）
-    const target = this.zoneToWorld(this.aim());
-    const mittPos = this.project(target.x - 0.22, target.y, this.plateDepth + 0.5);
-    ctx.restore();
-
-    const shake = this.mittShake > 0 ? (Math.random() - 0.5) * this.mittShake : 0;
-    const mittR = 0.19 * mittPos.scale;
-    const mittGrad = ctx.createRadialGradient(mittPos.x, mittPos.y, mittR * 0.2, mittPos.x, mittPos.y, mittR);
-    mittGrad.addColorStop(0, '#a9682f');
-    mittGrad.addColorStop(1, '#5d3a1a');
-    ctx.fillStyle = mittGrad;
-    ctx.beginPath();
-    ctx.arc(mittPos.x + shake, mittPos.y + shake, mittR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-
-  /** 打者（右打者＝投手から見て右側） */
-  private drawBatter(): void {
-    const ctx = this.ctx;
-    const base = this.project(0.82, 0, this.plateDepth);
-    const s = base.scale;
-    const bodyH = 1.75 * s;
-
-    ctx.save();
-    ctx.translate(base.x, base.y);
-
-    // スイングアニメーション
-    const swingT = this.batterSwung
-      ? clamp((performance.now() - this.batterSwingStartMs) / 260, 0, 1)
-      : 0;
-    ctx.rotate(this.easeOutQuad(swingT) * 0.1);
-
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 0.4 * s, 0.11 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 脚（膝を割った構え）
-    ctx.strokeStyle = '#eceef2';
-    ctx.lineWidth = Math.max(2, 0.16 * s);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-0.24 * s, 0); ctx.lineTo(-0.1 * s, -bodyH * 0.5);
-    ctx.moveTo(0.24 * s, 0); ctx.lineTo(0.1 * s, -bodyH * 0.5);
-    ctx.stroke();
-    // ストッキング
-    ctx.strokeStyle = '#7a1020';
-    ctx.lineWidth = Math.max(2, 0.13 * s);
-    ctx.beginPath();
-    ctx.moveTo(-0.24 * s, 0); ctx.lineTo(-0.21 * s, -bodyH * 0.16);
-    ctx.moveTo(0.24 * s, 0); ctx.lineTo(0.21 * s, -bodyH * 0.16);
-    ctx.stroke();
-
-    // 胴（肩幅は広く、腰は細く）
-    ctx.fillStyle = '#f2f3f6';
-    ctx.beginPath();
-    ctx.moveTo(-0.23 * s, -bodyH * 0.86);
-    ctx.lineTo(0.23 * s, -bodyH * 0.86);
-    ctx.lineTo(0.17 * s, -bodyH * 0.48);
-    ctx.lineTo(-0.17 * s, -bodyH * 0.48);
-    ctx.closePath();
-    ctx.fill();
-    // 肩
-    ctx.beginPath();
-    ctx.ellipse(0, -bodyH * 0.85, 0.23 * s, 0.07 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 頭・ヘルメット
-    ctx.fillStyle = '#f1d7b5';
-    ctx.beginPath();
-    ctx.arc(0, -bodyH * 0.94, 0.1 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#7a1020';
-    ctx.beginPath();
-    ctx.arc(0, -bodyH * 0.955, 0.115 * s, Math.PI * 0.95, Math.PI * 2.05);
-    ctx.fill();
-
-    // バット
-    const batAngle = this.batterSwung
-      ? -Math.PI * 0.7 + Math.PI * 1.1 * this.easeOutQuad(swingT)
-      : -Math.PI * 0.65;
-    ctx.save();
-    ctx.translate(-0.1 * s, -bodyH * 0.82);
-    ctx.rotate(batAngle);
-    ctx.fillStyle = '#c99a5b';
-    ctx.fillRect(0, -0.025 * s, 0.84 * s, 0.05 * s);
-    ctx.restore();
-
-    ctx.restore();
-  }
-
-  /** 球審 */
-  private drawUmpire(): void {
-    const ctx = this.ctx;
-    const base = this.project(-0.15, 0, this.plateDepth + 2.2);
-    const s = base.scale;
-    const bodyH = 1.2 * s;
-
-    ctx.save();
-    ctx.translate(base.x, base.y);
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = '#1b1b22';
-    ctx.beginPath();
-    ctx.ellipse(0, -bodyH * 0.45, 0.34 * s, 0.34 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#111116';
-    ctx.beginPath();
-    ctx.arc(0, -bodyH * 0.88, 0.16 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    ctx.globalAlpha = 1;
   }
 
   private drawStrikeZone(): void {
@@ -1080,7 +868,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     const ctx = this.ctx;
     const target = this.zoneToWorld(this.aim());
     const p = this.project(target.x, target.y, this.plateDepth);
-    const pulse = 0.6 + Math.sin(this.frameCount * 0.14) * 0.2;
+    const pulse = this.reducedMotion ? .85 : .78 + Math.sin(this.now * .008) * .18;
 
     ctx.save();
     ctx.strokeStyle = `rgba(255,80,80,${pulse})`;
@@ -1101,45 +889,80 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     const ctx = this.ctx;
     const p = clamp(this.pitchProgress, 0, 1);
     const pos = this.ballScreenPos(p);
+    const elapsed = Math.max(0, this.now - this.pitchStartMs - this.pitchFlightMs);
+    if (this.contact) {
+      // 打球の初動を実際の打球速度・角度で追う。ファウルは打者の引っ張り側へ。
+      const foul = this.contact === 'foul';
+      const flight = this.contact === 'foul' ? null : this.contact;
+      const t = elapsed / 1000;
+      if (t > .46) return;
+      const v = (flight?.exitVelocityKmh ?? 96) / 3.6;
+      const angle = (flight?.launchAngleDeg ?? 26) * Math.PI / 180;
+      const spray = battedSprayRadians(flight?.sprayAngleDeg ?? 67, this.hands().batter);
+      const depth = this.plateDepth - v * Math.cos(angle) * Math.cos(spray) * t;
+      const start = this.zoneToWorld(this.actual);
+      const x = start.x + v * Math.cos(angle) * Math.sin(spray) * t;
+      const y = Math.max(.037, start.y + v * Math.sin(angle) * t - 4.905 * t * t);
+      const batted = this.project(x, y, depth);
+      ctx.strokeStyle = foul ? 'rgba(255,192,125,.55)' : 'rgba(255,250,221,.55)';
+      ctx.lineWidth = pos.r * 1.35;
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+      ctx.lineTo(batted.x, batted.y);
+      ctx.stroke();
+      pos.x = batted.x;
+      pos.y = batted.y;
+      pos.r = batted.scale * .0366;
+    } else if (this.throwResolved) {
+      if (elapsed > 92) return; // ミットが閉じたら球を手前に浮かせない。
+      pos.y += this.mittShake * this.canvasHeight / 360;
+    }
 
     // 軌跡
-    for (let i = 1; i <= 8; i++) {
+    for (let i = 1; i <= 8 && elapsed < 120; i++) {
       const tp = Math.max(0, p - i * 0.035);
       const tPos = this.ballScreenPos(tp);
-      ctx.globalAlpha = 0.28 * (1 - i / 9);
+      ctx.globalAlpha = 0.35 * (1 - i / 9) * (1 - elapsed / 120);
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.arc(tPos.x, tPos.y, tPos.r * 0.8, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = !this.contact && this.throwResolved ? 1 - elapsed / 100 : 1;
 
-    const grad = ctx.createRadialGradient(pos.x - pos.r * 0.3, pos.y - pos.r * 0.3, pos.r * 0.1, pos.x, pos.y, pos.r);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(1, '#cfcfc4');
+    const light = BALLPARK_LIGHT.pitching;
+    const grad = ctx.createRadialGradient(pos.x + light.keyX * pos.r * .34, pos.y - pos.r * .37, 0, pos.x, pos.y, pos.r);
+    const stops = [0, .32, .63, .85, 1];
+    light.ball.forEach((color, i) => grad.addColorStop(stops[i], color));
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(pos.x, pos.y, pos.r, 0, Math.PI * 2);
     ctx.fill();
 
     if (pos.r > 5) {
-      ctx.strokeStyle = '#d32f2f';
+      ctx.strokeStyle = '#ad392d';
       ctx.lineWidth = Math.max(1, pos.r * 0.13);
-      const spin = this.frameCount * 0.4;
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, pos.r * 0.7, spin, spin + Math.PI * 0.65);
-      ctx.stroke();
+      const spin = Math.min(this.now, this.pitchStartMs + this.pitchFlightMs) * .027;
+      ctx.save(); ctx.translate(pos.x,pos.y); ctx.rotate(spin);
+      for (const side of [-1,1]) {
+        ctx.beginPath(); ctx.moveTo(side*pos.r*.56,-pos.r*.76);
+        ctx.quadraticCurveTo(side*pos.r*.07,0,side*pos.r*.56,pos.r*.76); ctx.stroke();
+      }
+      ctx.restore();
     }
+    ctx.globalAlpha = 1;
   }
 
   /** 球場のスコアボード風の表示 */
   private drawScoreboard(): void {
     const ctx = this.ctx;
-    const w = this.canvasWidth;
-
+    const scale = clamp(this.canvasWidth / 390, .84, 1.32);
+    const w = this.canvasWidth / scale;
     ctx.save();
+    ctx.scale(scale, scale);
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.roundRect(10, 10, 128, 56, 8);
+    ctx.beginPath();
+    ctx.roundRect(8, 8, 78, 56, 6);
     ctx.fill();
 
     const rows: [string, number, number, string][] = [
@@ -1162,7 +985,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     });
 
     // 走者表示（ダイヤモンド型）
-    const dx = w - 52, dy = 34, r = 7;
+    const dx = w - 42, dy = 34, r = 10;
     const [b1, b2, b3] = this.bases();
     const drawBase = (cx: number, cy: number, on: boolean) => {
       ctx.save();
@@ -1174,13 +997,13 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     };
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.beginPath();
-    ctx.roundRect(w - 82, 10, 72, 52, 8);
+    ctx.roundRect(w - 76, 8, 68, 56, 6);
     ctx.fill();
     drawBase(dx + 12, dy, b1);       // 一塁（右）
     drawBase(dx, dy - 12, b2);        // 二塁（上）
     drawBase(dx - 12, dy, b3);        // 三塁（左）
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = 'bold 9px Arial';
+    ctx.font = 'bold 11px Arial';
     ctx.textAlign = 'center';
     ctx.fillText(`失点 ${this.runs()}`, dx, 56);
 
@@ -1199,56 +1022,30 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     ctx.globalAlpha = 1;
   }
 
-  private drawReadyScreen(): void {
-    if (!this.ctx || this.canvasWidth <= 0) return;
-    this.setupCamera();
-    this.drawField();
-    this.drawCatcher();
-    this.drawBatter();
-    this.drawUmpire();
-    this.drawStrikeZone();
-
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(0, 0, this.canvasWidth, this.canvasHeight);
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = `bold ${Math.max(18, this.canvasWidth * 0.045)}px Oswald, Arial`;
-    ctx.textAlign = 'center';
-    ctx.fillText('STRIKE PITCHING', this.canvasWidth / 2, this.canvasHeight * 0.42);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `${Math.max(10, this.canvasWidth * 0.02)}px Arial`;
-    ctx.fillText('球種 → コース → 球威 → 制球 の順に決めて投げる', this.canvasWidth / 2, this.canvasHeight * 0.54);
-    ctx.fillText('3アウトを取るまでが1イニング', this.canvasWidth / 2, this.canvasHeight * 0.61);
-    ctx.restore();
-  }
-
-  // ====================================================================
-  // 演出
-  // ====================================================================
-  private updateEffects(): void {
+  private updateEffects(dt: number): void {
     if (this.screenShakeIntensity > 0.1) {
       this.screenShakeX = (Math.random() - 0.5) * this.screenShakeIntensity;
       this.screenShakeY = (Math.random() - 0.5) * this.screenShakeIntensity;
-      this.screenShakeIntensity *= 0.86;
+      this.screenShakeIntensity *= Math.pow(.86, dt);
     } else {
       this.screenShakeX = this.screenShakeY = this.screenShakeIntensity = 0;
     }
     if (this.impactFlashAlpha > 0) {
-      this.impactFlashAlpha *= 0.86;
+      this.impactFlashAlpha *= Math.pow(.86, dt);
       if (this.impactFlashAlpha < 0.01) this.impactFlashAlpha = 0;
     }
-    if (this.mittShake > 0) this.mittShake *= 0.82;
+    if (this.mittShake > 0) this.mittShake *= Math.pow(.82, dt);
   }
 
-  private updateParticles(): void {
+  private updateParticles(dt: number): void {
     this.particles = this.particles.filter(p => {
-      p.x += p.vx; p.y += p.vy; p.vy += 0.18; p.life--;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += .18 * dt; p.life -= dt;
       return p.life > 0;
     });
   }
 
   private addParticles(color: string, count: number): void {
+    if (this.reducedMotion) return;
     const target = this.zoneToWorld(this.actual);
     const p = this.project(target.x, target.y, this.plateDepth);
     for (let i = 0; i < count; i++) {
@@ -1281,19 +1078,11 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     const container = canvas.parentElement;
     if (!container) return;
 
-    this.isMobile = window.innerWidth < this.MOBILE_BREAKPOINT;
-
-    const containerWidth = container.clientWidth || container.offsetWidth;
-    const containerHeight = container.clientHeight || container.offsetHeight;
-    const aspectRatio = 4 / 3;
-    let width = containerWidth;
-    let height = width / aspectRatio;
-    if (containerHeight > 0 && height > containerHeight) {
-      height = containerHeight;
-      width = height * aspectRatio;
-    }
-
-    const dpr = window.devicePixelRatio || 1;
+    const width = container.clientWidth;
+    if (width <= 0) return;
+    const height = width * .75;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (width === this.canvasWidth && canvas.width === Math.trunc(width * dpr)) return;
     canvas.width = width * dpr;
     canvas.height = height * dpr;
     canvas.style.width = width + 'px';
@@ -1305,55 +1094,110 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     this.canvasHeight = height;
     this.setupCamera();
 
-    const state = this.gameState();
-    if (state === 'ready') this.drawReadyScreen();
-    else if (state === 'gameover') this.drawGame();
+    this.cacheStadium(canvas);
   }
 
-  // ====================================================================
-  // サウンド
-  // ====================================================================
-  private initSounds(): void {
-    const make = (src: string, volume: number) => {
-      try {
-        const a = new Audio(src);
-        a.volume = volume;
-        a.addEventListener('error', () => { /* 音源が無い場合は無音 */ });
-        return a;
-      } catch { return undefined; }
-    };
-    this.throwSound = make('assets/sounds/pitch.mp3', 0.6);
-    this.perfectSound = make('assets/sounds/perfect.mp3', 0.8);
-    this.missSound = make('assets/sounds/miss.mp3', 0.6);
-    try {
+  private cacheStadium(canvas: HTMLCanvasElement): void {
+    this.stadium = document.createElement('canvas');
+    this.stadium.width = canvas.width;
+    this.stadium.height = canvas.height;
+    const field = this.stadium.getContext('2d')!;
+    field.scale(canvas.width / 480, canvas.height / 360);
+    const image = this.backstop;
+    new PitchScene(field).stadium(image?.complete && image.naturalWidth ? image : undefined);
+    this.drawGame();
+  }
+
+  toggleSound(): void {
+    this.soundOn.update(v => !v);
+    if (this.soundOn()) this.resumeAudio();
+    else this.pauseAudio();
+  }
+
+  /** STARTのタップ中に起動。投球の判定フレームで初めてplayするとSafari等で拒否される。 */
+  private resumeAudio(): void {
+    if (!this.isBrowser || !this.soundOn() || document.hidden ||
+        this.gameState() === 'ready' || this.gameState() === 'gameover') return;
+    if (!this.bgm) {
       this.bgm = new Audio('assets/sounds/background-music.mp3');
+      this.bgm.volume = .18;
       this.bgm.loop = true;
-      this.bgm.volume = 0.35;
-      this.bgm.addEventListener('error', () => { this.bgm = undefined; });
-    } catch { this.bgm = undefined; }
+      try {
+        this.audioContext = new AudioContext({ latencyHint: 'interactive' });
+      } catch { /* Web Audio非対応時は既存のHTML Audioを利用する。 */ }
+      const context = this.audioContext;
+      for (const name of Object.keys(EFFECT_GAIN) as PitchEffect[]) {
+        const url = 'assets/sounds/' + name + '.mp3';
+        if (context) {
+          void fetch(url).then(response => {
+            if (!response.ok) throw new Error('sound unavailable');
+            return response.arrayBuffer();
+          }).then(data => context.decodeAudioData(data)).then(buffer => {
+            if (context === this.audioContext) this.effects.set(name, buffer);
+          }).catch(() => { /* 読み込み中・失敗時はその場で短い代替音を生成 */ });
+        } else {
+          const audio = new Audio(url);
+          audio.volume = Math.min(1, EFFECT_GAIN[name]);
+          this.mediaFallback.set(name, audio);
+        }
+      }
+    }
+    // 画面復帰時などに再生が拒否された場合も次の操作で再試行する。
+    if (this.audioContext && this.audioContext.state !== 'running') {
+      void this.audioContext.resume().catch(() => {});
+    }
+    if (this.bgm.paused && !this.bgm.error) void this.bgm.play().catch(() => {});
   }
 
-  private playSound(sound?: HTMLAudioElement): void {
-    if (!this.isBrowser || !sound) return;
-    try {
-      sound.currentTime = 0;
-      sound.play()?.catch(() => { /* noop */ });
-    } catch { /* noop */ }
+  private playSound(name: PitchEffect, delay = 0): void {
+    if (!this.soundOn() || document.hidden) return;
+    const context = this.audioContext;
+    if (!context) {
+      const media = this.mediaFallback.get(name);
+      if (!media) return;
+      media.currentTime = 0;
+      void media.play().catch(() => {});
+      return;
+    }
+    if (context.state !== 'running') return; // 復帰後に過去の音を鳴らさない
+    const source = context.createBufferSource();
+    source.buffer = this.effects.get(name) ?? this.shortCue(context, name);
+    const gain = context.createGain();
+    gain.gain.value = EFFECT_GAIN[name];
+    source.connect(gain).connect(context.destination);
+    this.activeEffects.add(source);
+    source.onended = () => {
+      this.activeEffects.delete(source);
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.start(context.currentTime + delay);
   }
 
-  private playBgm(): void {
-    if (!this.isBrowser || !this.bgm) return;
-    try { this.bgm.play()?.catch(() => { /* noop */ }); } catch { /* noop */ }
+  /** 通信が遅い初球もリリースと捕球に同期。ゲームの乱数列は消費しない。 */
+  private shortCue(context: AudioContext, name: PitchEffect): AudioBuffer {
+    const air = name === 'pitch' || name === 'bat-swing';
+    const length = air ? .16 : .12;
+    const buffer = context.createBuffer(1, Math.round(context.sampleRate * length), context.sampleRate);
+    const samples = buffer.getChannelData(0);
+    let seed = 27, noise = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const t = i / context.sampleRate;
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      noise = .67 * noise + .33 * (seed / 2147483648 - 1);
+      const hz = name === 'perfect' ? 988 : name === 'catch' ? 176 : 330;
+      samples[i] = air
+        ? .15 * noise * Math.sin(Math.PI * t / length) ** 2
+        : (.2 * Math.sin(2 * Math.PI * hz * t) + (name === 'perfect' ? 0 : .32 * noise)) * Math.exp(-38 * t);
+    }
+    return buffer;
   }
 
-  private stopBgm(): void {
-    if (!this.bgm) return;
-    this.bgm.pause();
-    this.bgm.currentTime = 0;
-  }
-
-  private easeOutQuad(t: number): number {
-    return t * (2 - t);
+  private pauseAudio(): void {
+    this.bgm?.pause();
+    this.mediaFallback.forEach(audio => audio.pause());
+    this.activeEffects.forEach(source => source.stop());
+    this.activeEffects.clear();
   }
 
   // ====================================================================
@@ -1376,17 +1220,17 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     return `${pitch.speedKmh[0]}〜${pitch.speedKmh[1]}km/h`;
   }
 
-  /** 変化の向きを矢印で表示（打者から見た変化） */
+  /** 画面で見える変化方向。内外角ではなく画面上の左右で示す。 */
   breakLabel(pitch: PitchType): string {
-    const bx = pitch.break.x, by = pitch.break.y;
+    const bx = pitch.break.x * handSign(this.hands().pitcher), by = pitch.break.y;
     const parts: string[] = [];
     if (Math.abs(by) >= 0.15) parts.push(by < 0 ? '落ちる' : '伸びる');
-    if (Math.abs(bx) >= 0.15) parts.push(bx < 0 ? '外へ' : '内へ');
+    if (Math.abs(bx) >= 0.15) parts.push(bx < 0 ? '左へ' : '右へ');
     return parts.length ? parts.join('・') : '素直';
   }
 
-  chartX(p: ZonePoint): number { return 50 + (p.x / 2.2) * 50; }
-  chartY(p: ZonePoint): number { return 50 - (p.y / 2.2) * 50; }
+  chartX(p: ZonePoint): number { return 50 + p.x * 20; }
+  chartY(p: ZonePoint): number { return 50 - p.y * 20; }
 
   /** 配球チャートの点の色（判定で色分け） */
   chartColor(rec: PitchRecord): string {
