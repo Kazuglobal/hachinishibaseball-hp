@@ -151,17 +151,14 @@ export const PITCH_TYPE_LIST: PitchType[] = [
  * 狙った到達点からの「変化によるズレ」を返す（メートル）。
  *
  * 実際の変化球は初速の慣性で最初はまっすぐ進み、
- * 手元（progress後半）で一気に変化する。これを progress^sharpness で表現している。
+ * 手元（progress後半）で一気に変化する。これを progress^(1+sharpness) で表現している。
  */
 export function breakOffsetAt(pitch: PitchType, progress: number): { x: number; y: number } {
   const p = Math.max(0, Math.min(1, progress));
-  const k = Math.pow(p, pitch.breakSharpness);
-  // 到達時（p=1）に変化量がゼロになる = 打者から見た到達点は狙い通り。
-  // 途中経過では「まだ変化していない位置」に見えるので、逆向きのオフセットを返す。
-  return {
-    x: -pitch.break.x * (1 - k),
-    y: -pitch.break.y * (1 - k),
-  };
+  // 発射点と目標点を結ぶ直線からの差分。球種が違っても必ず投手の手から離れる。
+  if (p === 0 || p === 1) return { x: 0, y: 0 };
+  const offset = Math.pow(p, 1 + pitch.breakSharpness) - p;
+  return { x: pitch.break.x * offset, y: pitch.break.y * offset };
 }
 
 /** 球速(km/h)からリリース〜本塁到達までの時間(秒)。実際は空気抵抗で約8%減速する */
@@ -173,9 +170,9 @@ export function pitchFlightTime(speedKmh: number): number {
 }
 
 /** 球種のランダムな球速を返す（stamina 0〜1 で球速が落ちる） */
-export function rollPitchSpeed(pitch: PitchType, stamina = 1): number {
+export function rollPitchSpeed(pitch: PitchType, stamina = 1, random: () => number = Math.random): number {
   const [lo, hi] = pitch.speedKmh;
-  const base = lo + Math.random() * (hi - lo);
+  const base = lo + random() * (hi - lo);
   // スタミナ切れで最大8km/h減速
   return Math.round(base - (1 - Math.max(0, Math.min(1, stamina))) * 8);
 }
@@ -273,7 +270,14 @@ export function simulateBattedBall(
     t += dt;
     step++;
     if (h > apex) apex = h;
-    if (step % SAMPLE_EVERY === 0) path.push({ d, h: Math.max(0, h), t });
+    if (h <= 0) {
+      // 最後の刻みを地面との交点で切る。末尾の重複サンプルによる速度計算のゼロ除算も防ぐ。
+      const excess = h / vh;
+      d -= vd * excess;
+      t -= excess;
+      break;
+    }
+    if (step % SAMPLE_EVERY === 0) path.push({ d, h, t });
   }
 
   // 着地点を必ず終端に含める
@@ -396,7 +400,7 @@ export const BAT_HORIZONTAL_WINDOW_CM = 22;
  *  - 早く振ると引っ張り、振り遅れると流し打ちになる
  * という関係があり、これをモデル化している。
  */
-export function computeContact(input: ContactInput): ContactResult {
+export function computeContact(input: ContactInput, random: () => number = Math.random): ContactResult {
   const power = input.power ?? 1;
   const pitchSpeed = input.pitchSpeedKmh ?? 135;
   const timing = input.timingErrorMs;
@@ -420,19 +424,19 @@ export function computeContact(input: ContactInput): ContactResult {
   const exitVelocityKmh = Math.max(55, maxExit * (0.42 + 0.58 * Math.pow(quality, 0.75)));
 
   // 打球角度: ボールの下を叩く(vMiss<0)ほど上がる。芯で捉えると理想の25〜30度付近に収束
-  // -9cm(下端) → 約58度, 0cm(芯) → 約17度, +9cm(上端) → 約-18度
-  const angleFromMiss = -vMiss * 4.2 + 17;
+  // 上向きのスイング。-9cm(下端) → 約65度, 0cm(芯) → 27度, +9cm(上端) → 約-11度
+  const angleFromMiss = -vMiss * 4.2 + 27;
   // タイミングのズレは打球角度をばらつかせる
-  const angleNoise = (Math.random() - 0.5) * 14 * (1 - quality);
+  const angleNoise = (random() - 0.5) * 14 * (1 - quality);
   const launchAngleDeg = Math.max(-30, Math.min(80, angleFromMiss + angleNoise));
 
   // スプレー角: 早いと引っ張り、遅いと流し打ちになる。
   // 実際の打球方向はミリ秒単位のタイミングで大きく変わり、
   // わずかに early な（引っ張る）スイングが最も本塁打になりやすい。
   // 約±53ms でファウルラインに達する感度に設定している。
-  const sprayAngleDeg = -(timing / SWING_WINDOW_MS) * 85
+  const sprayAngleDeg = (timing / SWING_WINDOW_MS) * 85
     - (hMiss / BAT_HORIZONTAL_WINDOW_CM) * 16
-    + (Math.random() - 0.5) * 10 * (1 - quality);
+    + (random() - 0.5) * 10 * (1 - quality);
 
   // バックスピン: 下を叩くほど強く、ゴロはトップスピンぎみで飛ばない
   const backspin = Math.max(0.15, Math.min(1.4, 1.05 - vMiss * 0.07));
@@ -473,8 +477,18 @@ export interface PlayResult {
   barrel: boolean;
 }
 
+/** フェンスの真上の1点を前後の軌跡サンプルから補間する。着地後の転がりは含めない。 */
+export function fenceCrossing(traj: BattedBallTrajectory, sprayAngleDeg: number) {
+  const d = fenceDistanceAt(sprayAngleDeg);
+  const i = traj.path.findIndex(pt => pt.d >= d);
+  if (i <= 0) return null;
+  const a = traj.path[i - 1], b = traj.path[i];
+  const f = (d - a.d) / (b.d - a.d);
+  return { d, h: lerp(a.h, b.h, f), t: lerp(a.t, b.t, f) };
+}
+
 /** 打球のパラメータから打席結果を決定する */
-export function resolveBattedBall(contact: ContactResult): PlayResult {
+export function resolveBattedBall(contact: ContactResult, random: () => number = Math.random): PlayResult {
   const traj = simulateBattedBall(contact.exitVelocityKmh, contact.launchAngleDeg, contact.backspin);
   const battedType = classifyBattedBall(contact.launchAngleDeg);
   const barrel = isBarrel(contact.exitVelocityKmh, contact.launchAngleDeg);
@@ -502,19 +516,24 @@ export function resolveBattedBall(contact: ContactResult): PlayResult {
 
   // 本塁打判定: フェンスまでの距離を越え、かつフェンスの高さをクリアしているか
   const fence = fenceDistanceAt(contact.sprayAngleDeg);
-  if (traj.distance > fence) {
-    return { ...base, outcome: 'homerun' };
-  }
-  // フェンス手前で落ちるが、フェンス到達時の高さが十分あれば本塁打
-  const atFence = traj.path.find(p => p.d >= fence);
-  if (atFence && atFence.h > FIELD.FENCE_HEIGHT) {
-    return { ...base, outcome: 'homerun' };
+  const crossing = fenceCrossing(traj, contact.sprayAngleDeg);
+  if (crossing) {
+    if (crossing.h > FIELD.FENCE_HEIGHT) return { ...base, outcome: 'homerun' };
+    // 最高到達点ではなく、フェンス位置における高さ。越え損ねた打球は壁直撃扱い。
+    const clipped = {
+      ...traj,
+      distance: fence,
+      hangTime: crossing.t,
+      path: [...traj.path.filter(p => p.t < crossing.t), crossing],
+    };
+    return { ...base, outcome: 'double', distance: Math.round(fence),
+      trajectory: clipped, hangTime: Math.round(crossing.t * 100) / 100 };
   }
 
   // 安打判定（打球種別ごとのBABIPに準拠）
-  if (Math.random() < hitProbability(battedType, contact.exitVelocityKmh, traj.distance)) {
+  if (random() < hitProbability(battedType, contact.exitVelocityKmh, traj.distance)) {
     // 安打の内訳は実際の割合に合わせる（単打が約7割、三塁打はごくまれ）
-    const roll = Math.random();
+    const roll = random();
     const deep = battedType !== 'ground' && traj.distance > fence - 12;
     if (deep && roll < 0.06) return { ...base, outcome: 'triple' };
     if (deep && roll < 0.45) return { ...base, outcome: 'double' };

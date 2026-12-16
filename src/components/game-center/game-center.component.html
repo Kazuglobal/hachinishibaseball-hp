@@ -1,83 +1,55 @@
-<div class="min-h-screen bg-gradient-to-b from-[#0a0a1a] via-[#0f1a2a] to-[#0a0a1a] pt-4 pb-16">
-  <div class="container mx-auto px-4">
-    <div class="text-center mb-16 relative">
-      <div class="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden">
-        <div class="w-96 h-96 bg-blue-500/10 rounded-full blur-3xl animate-pulse"></div>
+<main class="clubhouse">
+  <div class="clubhouse-shell">
+    <header class="clubhouse-hero" aria-labelledby="game-center-title">
+      <div class="hero-copy">
+        <p class="kicker"><span></span> HACHINOHE NISHI BASEBALL</p>
+        <h1 id="game-center-title">グラウンドへ。</h1>
+        <p class="hero-caption">打つ。投げる。捕る。<br class="mobile-only"> 次は、あなたの番。</p>
       </div>
-      <h1
-        class="text-5xl md:text-7xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-red-500 to-blue-500 mb-4 font-oswald tracking-wider relative z-10 drop-shadow-2xl">
-        GAME CENTER
-      </h1>
-      <p class="text-white/60 text-lg font-medium relative z-10">⚾ 野球ミニゲームで遊ぼう！ ⚾</p>
-    </div>
+      <svg class="field-marking" viewBox="0 0 360 250" aria-hidden="true">
+        <path d="M36 41 Q180 -34 324 41 L180 217 Z M95 110 Q180 56 265 110 M94 110 L180 26 L266 110 L180 196 Z" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M174 21h12v12h-12z M88 103h12v12H88z M260 103h12v12h-12z M173 187h14v8l-7 5-7-5z" fill="currentColor"/>
+        <circle cx="180" cy="111" r="16" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M175 110h10" stroke="currentColor" stroke-width="3"/>
+      </svg>
+    </header>
 
-    <div class="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto mb-20">
-      @for (game of games; track game.id) {
-      <a [routerLink]="game.route"
-        class="group relative bg-gradient-to-b from-[#1a1a2e] to-[#0f0f1e] rounded-3xl shadow-2xl overflow-hidden transform hover:scale-105 hover:-translate-y-2 transition-all duration-500 text-left block cursor-pointer border border-white/10 hover:border-white/30">
-        <div class="relative overflow-hidden h-52 md:h-64">
-          <img [src]="game.thumbnail" [alt]="game.title"
-            class="w-full h-full object-contain md:object-cover transform group-hover:scale-110 transition-transform duration-700 bg-black">
-          <div class="absolute inset-0 pointer-events-none"
-            [ngClass]="game.id === 'homerun' 
-              ? 'bg-gradient-to-t from-black/60 via-transparent to-transparent' 
-              : 'bg-gradient-to-t from-[#0f0f1e] via-transparent to-transparent opacity-90'">
-          </div>
-          <div
-            class="absolute top-4 right-4 w-12 h-12 rounded-full bg-black/30 backdrop-blur-md flex items-center justify-center border border-white/10 shadow-lg z-10">
-            <span class="text-2xl">{{ game.icon }}</span>
-          </div>
-        </div>
-        <div class="p-6 relative z-10">
-          <p class="text-xs text-white/40 font-oswald tracking-widest mb-1">{{ game.subtitle }}</p>
-          <h3 class="text-2xl font-bold text-white mb-3 font-serif-jp">{{ game.title }}</h3>
-          <p class="text-white/50 text-sm leading-relaxed mb-4">{{ game.description }}</p>
-          <div class="pt-4 border-t border-white/10 flex items-center justify-between">
-            <span class="text-sm text-white/40 font-medium uppercase tracking-wider">Best Score</span>
-            <span class="font-bold font-oswald text-2xl text-white">{{ gameScoreService.getBestScore(game.type) | number
-              }}</span>
-          </div>
-        </div>
-      </a>
-      }
-    </div>
-
-    <div class="max-w-xl mx-auto">
-      <div class="bg-gradient-to-b from-[#1a1a2e] to-[#0f0f1e] rounded-3xl p-8 border border-white/10 shadow-2xl">
-        <h3
-          class="text-white font-bold text-center mb-8 font-oswald text-2xl tracking-wider flex items-center justify-center gap-3">
-          <span class="text-3xl">🏆</span>
-          <span class="text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-500">RANKING</span>
-          <span class="text-3xl">🏆</span>
-        </h3>
-        <div class="flex justify-center gap-2 mb-8 flex-wrap">
-          @for (game of games; track game.id) {
-          <button (click)="selectRankingGame(game.type)"
-            class="px-4 py-2 rounded-xl text-sm font-bold transition-all duration-300 border-2"
-            [class.bg-white/20]="selectedRankingGame() === game.type"
-            [class.text-white]="selectedRankingGame() === game.type"
-            [class.border-white/30]="selectedRankingGame() === game.type"
-            [class.bg-transparent]="selectedRankingGame() !== game.type"
-            [class.text-white/50]="selectedRankingGame() !== game.type"
-            [class.border-white/10]="selectedRankingGame() !== game.type">
-            <span class="mr-1">{{ game.icon }}</span>{{ game.title }}
-          </button>
-          }
-        </div>
-        <div class="bg-black/30 rounded-2xl overflow-hidden border border-white/5">
-          <app-ranking-board [gameType]="selectedRankingGame()"></app-ranking-board>
-        </div>
+    <section aria-labelledby="pick-title" class="game-section">
+      <div class="section-label">
+        <h2 id="pick-title">種目を選ぶ</h2><span>01 — 03 / PLAY</span>
       </div>
-    </div>
+      <div class="game-grid">
+        @for (game of games; track game.id; let i = $index) {
+          <a [routerLink]="game.route" class="game-card" [ngClass]="game.color">
+            <div class="game-image">
+              <img [src]="game.thumbnail" alt="" width="640" height="360" [attr.loading]="i === 0 ? 'eager' : 'lazy'" decoding="async">
+              <span class="game-number">0{{ i + 1 }} / {{ game.role }}</span>
+            </div>
+            <div class="game-card-body">
+              <p class="game-english">{{ game.subtitle }}</p>
+              <h3>{{ game.title }}</h3>
+              <p class="game-description">{{ game.description }}</p>
+              <p class="game-instructions">{{ game.instructions }}</p>
+              <div class="game-footer">
+                <p class="best">自己ベスト <strong>{{ gameScoreService.getBestScore(game.type) | number }}</strong></p>
+                <span class="game-play">プレイ <span aria-hidden="true">→</span></span>
+              </div>
+            </div>
+          </a>
+        }
+      </div>
+    </section>
 
-    <div class="text-center mt-16">
-      <a routerLink="/"
-        class="inline-flex items-center gap-3 text-white/50 hover:text-white transition-all font-medium py-3 px-6 hover:bg-white/5 rounded-xl">
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-        </svg>
-        トップページへ戻る
-      </a>
-    </div>
+    <section class="club-ranking" aria-labelledby="ranking-title">
+      <div class="section-label"><h2 id="ranking-title">ランキング</h2><span>この端末の記録</span></div>
+      <div class="rank-filters" role="group" aria-label="ランキングの種目">
+        @for (game of games; track game.id) {
+          <button type="button" (click)="selectRankingGame(game.type)" [attr.aria-pressed]="selectedRankingGame() === game.type">{{ game.role }}</button>
+        }
+      </div>
+      <app-ranking-board [gameType]="selectedRankingGame()"></app-ranking-board>
+    </section>
+
+    <a routerLink="/" class="return-link">← OB会サイトに戻る</a>
   </div>
-</div>
+</main>
