@@ -12,9 +12,11 @@ const deliveryEase = (from:number,to:number,phase:number) => {
  * through it. Ball release remains on the existing world-space plane. */
 export const FRONT_PLANT_PHASE=.80;
 export function moundDeliveryDepth(phase:number,rubberToRelease:number):number {
-  const drive=deliveryEase(.39,.93,phase);
-  const carry=.18*deliveryEase(1,1.24,phase)*(1-deliveryEase(1.50,1.72,phase));
-  return rubberToRelease*(1-drive+deliveryEase(1.51,1.98,phase)-carry);
+  // The root used to stop before the ball left the hand and restart after
+  // release. One forward pass crosses the unchanged release plane in motion.
+  const start=.36, follow=1.30;
+  const drive=deliveryEase(start,follow,phase)/deliveryEase(start,follow,1);
+  return rubberToRelease*(1-drive* (1-deliveryEase(1.44,1.98,phase)));
 }
 export function moundPivotLock(phase:number):number {
   return 1-deliveryEase(.905,1.05,phase);

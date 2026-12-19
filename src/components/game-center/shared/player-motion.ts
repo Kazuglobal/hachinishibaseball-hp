@@ -20,6 +20,10 @@ export interface PitchPose extends Athlete {
   hand: Point; glove: Point; gloveTilt: number; armDepth?: number; gloveDepth?: number; gloveFace?: number;
   /** Radians in each camera's view. Positive yaw shifts face/nape landmarks right. */
   headYaw?: number; chestYaw?: number; hipYaw?: number;
+  leadGround?: number;
+  /** Render-only. Cues follow anatomical events, not game result or ball speed. */
+  delivery?: { brace: number; drive: number; layback: number; pronation: number; gloveClose: number; trailLoad: number };
+
 }
 
 const step = (a: number, b: number, t: number) => {
@@ -217,11 +221,26 @@ function pitchYaws(t:number,...keys:YawKey[]) {
   return { chestYaw,headYaw };
 }
 
+/** Five authored events on each camera clock. Motion from the grounded
+ * leg reaches the torso before layback and palm turnover. Nothing here
+ * changes the simulation or depends on the result of a pitch. */
+function deliveryCues(t:number, lift:number, plant:number, cock:number, release:number, follow:number, recover:number) {
+  const half=(plant+cock)*.5;
+  const drive=step(lift,plant,t)*(1-step(release,follow,t));
+  const brace=step(plant,release,t)*(1-step(follow,recover,t));
+  const layback=step(half,cock,t)*(1-step(cock,release,t));
+  const pronation=step(cock,follow,t)*(1-step(follow,recover,t));
+  const gloveClose=1-.79*step(lift,plant,t)+.61*step(plant,release,t)+.18*step(follow,recover,t);
+  const trailLoad=1-step(plant,follow,t)+step(follow,recover,t);
+  return {brace,drive,layback,pronation,gloveClose,trailLoad};
+}
+
 /** Viewed from home. One continuous delivery in the existing release
  * clock: gather → stride/plant → load the arm → throw → decelerate.
  * These are screen projections, not measured joint angles. */
 export function pitcherPose(t:number, idle=0):PitchPose {
   if(t>=1.98) return pitcherPose(0,idle);
+  const delivery=deliveryCues(t,.44,.80,.932,1,1.27,1.80);
   const breath=idle*(1-step(.04,.32,t)+step(1.72,1.98,t));
   const yaw=pitchYaws(t,[0,1.53,.11],[.15,1.53,.11],[.40,1.52,.16],[.66,1.49,.18],
     [.80,1.32,.15],[.865,1.01,.12],[.94,.53,.10],[1,.17,.08],[1.20,-.31,.10],
@@ -230,12 +249,13 @@ export function pitcherPose(t:number, idle=0):PitchPose {
   const hipYaw=track(t,[0,1.45,0],[.42,1.44,0],[.64,1.15,0],[.80,.67,0],
     [.91,.25,0],[1,.02,0],[1.22,-.25,0],[1.55,.05,0],[1.98,1.45,0])[0];
   const hip=track(t,[0,-13,-90+breath*.5],[.37,-17,-91],[.52,-15,-92],
-    [.67,-13,-89],[.8,-7,-85],[.92,-2,-86],[1,1,-88],
-    [1.21,8,-87],[1.43,12,-85],[1.65,6,-88],[1.98,-13,-90+breath*.5]);
+    [.67,-9,-87],[.8,1,-82],[.92,7,-86],[1,12,-89],
+    [1.21,22,-87],[1.43,25,-87],[1.65,6,-88],[1.98,-13,-90+breath*.5]);
   const neck=track(t,[0,-14,-149+breath*.75],[.42,-18,-149],[.59,-17,-145],
-    [.8,-10,-143],[.89,-8,-144],[1,8,-136],[1.12,16,-128],
-    [1.30,24,-122],[1.42,26,-123],[1.65,10,-135],[1.98,-14,-149+breath*.75]);
-  const head=offset(neck,track(t,[0,3,0],[.57,4,0],[.91,7,0],[1.10,8,0],[1.55,5,0],[1.98,3,0])[0],-20);
+    [.8,-4,-139],[.89,3,-140],[1,13,-135],[1.12,25,-129],
+    [1.30,32,-126],[1.42,33,-127],[1.65,10,-135],[1.98,-14,-149+breath*.75]);
+  const head=offset(neck,track(t,[0,3,0],[.57,4,0],[.91,7,0],[1.10,8,0],[1.55,5,0],[1.98,3,0])[0],
+    -20+4*step(1,1.27,t)*(1-step(1.40,1.71,t)));
   const half=3+25*Math.cos(yaw.chestYaw);
   // Trail shoulder is down in the set. Once the lead foot braces, upper
   // trunk tilt lifts it while the wrist is still laid back.
@@ -252,25 +272,25 @@ export function pitcherPose(t:number, idle=0):PitchPose {
     track(t,[0,-23,-48],[.43,-23,-50],[.62,-29,-47],[.80,-35,-47],[.93,-25,-44],
       [1.07,-18,-43],[1.24,-14,-52],[1.42,-11,-55],[1.60,-5,-47],[1.98,-23,-48]),
     track(t,[0,-7,-46],[.29,0,-74],[.43,9,-91],[.53,15,-79],[.66,33,-61],
-      [.80,37,-47],[.92,36,-45],[1.04,34,-49],[1.32,34,-51],[1.56,32,-47],
+      [.80,45,-42],[.92,40,-44],[1.04,37,-49],[1.32,37,-50],[1.56,32,-47],
       [1.77,17,-54],[1.98,-7,-46]),
   ];
   // Elbow rises ahead of the wrist. Hand is behind the shoulder before it
   // accelerates forward and continues across the lead thigh after release.
   const hand=track(t,[0,-31,-127+breath],[.13,-31,-127+breath],[.40,-30,-136],[.49,-28,-134],
-    [.57,-17,-108],[.67,-42,-102],[.77,-56,-124],[.84,-55,-144],
+    [.57,-17,-108],[.67,-42,-102],[.76,-58,-113],[.80,-60,-123],[.84,-55,-144],
     [.901,-47,-152],[.932,-43,-160],[.965,-40,-172],[.988,-37,-185.6],[1,-35,-185],
-    [1.045,-23,-173],[1.095,-9,-149],[1.16,5,-117],[1.24,20,-100],
-    [1.36,26,-92],[1.49,24,-91],[1.69,8,-112],[1.98,-31,-127+breath]);
+    [1.045,-23,-173],[1.095,-9,-149],[1.16,12,-117],[1.24,28,-97],
+    [1.36,38,-77],[1.49,32,-84],[1.69,8,-112],[1.98,-31,-127+breath]);
   const arm=track(t,[0,-20,-105],[.43,-16,-109],[.49,-30,-111],[.535,-40,-116],[.57,-37,-124],[.63,-42,-125],[.70,-41,-135],
-    [.80,-42,-130],[.89,-54,-137],[.938,-54,-143],[1,-41,-154],
-    [1.06,-34,-157],[1.14,-22,-135],[1.23,-15,-91],[1.39,0,-91],
-    [1.56,0,-92],[1.98,-20,-105]);
+    [.80,-43,-137],[.844,-46,-127],[.89,-54,-137],[.938,-54,-143],[1,-41,-154],
+    [1.06,-34,-157],[1.14,-15,-133],[1.24,-7,-88],[1.39,13,-89],
+    [1.56,9,-97],[1.98,-20,-105]);
   const glove=track(t,[0,-29,-128+breath],[.13,-29,-128+breath],[.42,-28,-136],[.52,1,-133],[.66,35,-128],
-    [.77,50,-129],[.83,49,-126],[.90,44,-113],[1,38,-101],[1.17,36,-95],
-    [1.39,41,-100],[1.63,23,-112],[1.98,-29,-128+breath]);
-  const tuck=track(t,[0,-9,-109],[.46,-3,-110],[.59,20,-111],[.67,24,-123],[.76,29,-131],
-    [.85,32,-118],[.90,40,-132],[.943,49,-129],[1.02,53,-114],[1.08,53,-113],[1.34,56,-109],
+    [.72,44,-126],[.80,39,-111],[.89,36,-107],[.94,36,-109],[1,36,-108],[1.17,38,-106],
+    [1.39,44,-105],[1.63,23,-112],[1.98,-29,-128+breath]);
+  const tuck=track(t,[0,-9,-109],[.46,-3,-110],[.59,20,-111],[.67,23,-125],[.75,28,-136],
+    [.82,31,-132],[.90,40,-130],[.943,49,-129],[1.02,54,-120],[1.08,55,-121],[1.34,62,-115],
     [1.48,49,-107],[1.61,35,-101],[1.98,-9,-109]);
   return {hip,neck,head,knees,feet,shoulders,hand,glove,
     elbows:[elbow(shoulders[0],hand,arm,34),elbow(shoulders[1],glove,tuck,32)],
@@ -283,7 +303,7 @@ export function pitcherPose(t:number, idle=0):PitchPose {
     armDepth:1-.79*step(.79,.91,t)*(1-step(.939,.998,t)),
     gloveDepth:1-.64*step(1.04,1.23,t)*(1-step(1.52,1.83,t)),
     gloveFace:.68+.23*step(.52,.74,t)-.41*step(.79,1.09,t)+.18*step(1.43,1.98,t),
-    ...yaw,hipYaw};
+    delivery,...yaw,hipYaw};
 }
 
 /** Rear three-quarter projection. All joints use one clock; no second set of
@@ -291,6 +311,7 @@ export function pitcherPose(t:number, idle=0):PitchPose {
 export function homePitcherPose(t:number, releaseX:number, releaseY:number, idle:number):PitchPose {
   const w=WINDUP_MS;
   if(t>=914) return homePitcherPose(-w,releaseX,releaseY,idle);
+  const delivery=deliveryCues(t,-.52*w,-.22*w,-.065*w,0,224,700);
   const rest=idle*(1-step(-w,-.56*w,t)+step(704,914,t));
   const folded=step(0,210,t)*(1-step(345,716,t));
   const yaw=pitchYaws(t,[-w,1.53,.43],[-.82*w,1.53,.46],[-.62*w,1.52,.48],[-.34*w,1.50,.45],
@@ -299,11 +320,11 @@ export function homePitcherPose(t:number, releaseX:number, releaseY:number, idle
   const hipYaw=track(t,[-w,1.41,0],[-.59*w,1.41,0],[-.36*w,1.12,0],
     [-.22*w,.62,0],[-.10*w,.31,0],[0,.12,0],[200,-.26,0],[590,.43,0],[914,1.41,0])[0];
   const hip=track(t,[-w,52,296+rest],[-.60*w,43,286],[-.44*w,47,288],
-    [-.22*w,76,301],[-.10*w,85,296],[0,91,290],[175,110,296],
-    [292,113,292],[470,98,288],[700,70,292],[914,52,296+rest]);
+    [-.22*w,76,303],[-.10*w,93,296],[0,101,290],[175,128,291],
+    [292,135,288],[470,111,288],[700,70,292],[914,52,296+rest]);
   const neck=track(t,[-w,51,171+2*rest],[-.62*w,42,160],[-.43*w,47,162],
-    [-.22*w,71,176],[-.10*w,74,173],[0,82,177],[78,99,200],
-    [175,133,226],[285,147,228],[437,117,194],[639,71,173],[914,51,171+2*rest]);
+    [-.22*w,71,176],[-.10*w,77,173],[0,91,182],[78,113,209],
+    [175,146,232],[285,153,231],[437,126,199],[639,71,173],[914,51,171+2*rest]);
   const head=offset(neck,7+9*folded,-39+9*folded);
   const half=7+31*Math.cos(yaw.chestYaw)-4*folded;
   const slope=track(t,[-w,-8,0],[-.45*w,-6,0],[-.22*w,0,0],[-.07*w,16,0],[0,12,0],[156,-13,0],
@@ -320,25 +341,25 @@ export function homePitcherPose(t:number, releaseX:number, releaseY:number, idle
     track(t,[-w,42,390],[-.57*w,35,385],[-.27*w,43,397],[-.08*w,54,390],
       [75,68,381],[174,78,352],[285,79,337],[402,76,348],[625,81,377],[914,42,390]),
     track(t,[-w,77,380],[-.92*w,77,380],[-.62*w,94,274],[-.52*w,108,273],
-      [-.39*w,123,289],[-.28*w,135,342],[-.22*w,137,361],
-      [0,135,351],[176,141,353],[432,140,357],[704,111,340],[914,77,380]),
+      [-.39*w,123,289],[-.28*w,135,342],[-.22*w,146,364],
+      [0,143,350],[176,146,342],[432,144,350],[704,111,340],[914,77,380]),
   ];
   const hand=track(t,[-w,84,181+2*rest],[-.61*w,82,163],[-.52*w,88,168],
     [-.43*w,98,210],[-.36*w,136,236],[-.29*w,184,225],[-.22*w,190,192],
     [-.155*w,175,152],[-.106*w,154,119],[-.052*w,releaseX-4,releaseY-11],
-    [-.028*w,releaseX-2,releaseY-8],[0,releaseX,releaseY],[39,160,156],[78,137,211],[129,91,253],
-    [199,55,270],[292,58,279],[451,83,290],[627,107,270],[768,105,217],[914,84,181+2*rest]);
+    [-.028*w,releaseX-2,releaseY-8],[0,releaseX,releaseY],[39,161,159],[78,139,215],[129,98,261],
+    [199,72,295],[292,83,300],[451,83,290],[627,107,270],[768,105,217],[914,84,181+2*rest]);
   const arm=track(t,[-w,106,237],[-.62*w,93,218],[-.50*w,95,215],
     [-.44*w,75,227],[-.39*w,85,236],[-.30*w,126,202],[-.22*w,141,179],
-    [-.13*w,152,164],[-.06*w,155,151],[0,149,145],[41,170,183],
-    [84,175,248],[118,145,268],[148,116,275],[242,93,273],[430,107,270],[659,133,249],[914,106,237]);
+    [-.13*w,152,164],[-.06*w,155,151],[0,149,145],[41,173,187],
+    [84,188,257],[118,156,276],[148,135,286],[242,113,289],[430,121,284],[659,133,249],[914,106,237]);
   const glove=track(t,[-w,86,179+2*rest],[-.62*w,84,160],[-.50*w,78,167],
     [-.41*w,60,175],[-.33*w,27,186],[-.26*w,12,188],[-.20*w,15,201],
-    [-.12*w,26,222],[0,47,245],[143,69,255],[283,83,254],
+    [-.12*w,26,222],[0,48,237],[143,79,252],[283,104,255],
     [497,74,244],[757,88,204],[914,86,179+2*rest]);
   const tuck=track(t,[-w,40,240],[-.58*w,38,214],[-.43*w,26,202],
     [-.33*w,-5,157],[-.23*w,-15,172],[-.12*w,0,221],[0,23,241],
-    [168,39,264],[292,60,268],[579,60,246],[914,40,240]);
+    [168,48,272],[292,69,277],[579,60,246],[914,40,240]);
   return {hip,neck,head,shoulders,knees,feet,hand,glove,
     elbows:[elbow(shoulders[0],hand,arm,74),elbow(shoulders[1],glove,tuck,69)],
     toes:[track(t,[-w,0,0],[-.13*w,0,0],[0,.34,0],[145,1.0,0],[266,1.18,0],
@@ -348,6 +369,7 @@ export function homePitcherPose(t:number, releaseX:number, releaseY:number, idle
     turn:Math.sin(yaw.chestYaw)*.65-.13*folded,
     headTilt:.015-.04*step(-w,-.60*w,t)+.04*step(-.4*w,-.19*w,t)+.14*folded,
     gloveTilt:.31-.81*step(-.47*w,-.26*w,t)+1.02*step(-.21*w,30,t)-.21*step(520,914,t),
+    leadGround:481-36*step(-.44*w,-.22*w,t)+36*step(536,914,t),
     armDepth:1-.80*step(-.18*w,-.065*w,t)*(1-step(-.038*w,0,t))-.91*step(0,105,t)*(1-step(572,804,t)),
-    ...yaw,hipYaw};
+    delivery,...yaw,hipYaw};
 }

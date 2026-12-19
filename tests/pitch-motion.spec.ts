@@ -113,3 +113,26 @@ test('肩とユニフォームが実際に横を向き、着地後に投げ肩�
     expect(pitcherJerseyProjection(release.chestYaw!).opacity).toBe(1);
   }
 });
+
+test('離球は前足へ荷重が移る途中で起き、前足を残して腕を減速する', () => {
+  const w=WINDUP_MS;
+  const front=(t:number)=>pitcherPose(t);
+  const rear=(t:number)=>homePitcherPose(t,136.13,98.19,0);
+  for(const [start,plant,top,release,follow] of [
+    [front(0),front(.8),front(.932),front(1),front(1.28)],
+    [rear(-w),rear(-.22*w),rear(-.065*w),rear(0),rear(220)],
+  ]){
+    expect(start.delivery!.brace).toBe(0);
+    expect(plant.delivery!.drive).toBeCloseTo(1);
+    expect(plant.delivery!.gloveClose).toBeLessThan(start.delivery!.gloveClose-.6);
+    expect(top.delivery!.layback).toBeCloseTo(1);
+    expect(release.delivery!.brace).toBe(1);
+    expect(release.delivery!.gloveClose).toBeGreaterThan(plant.delivery!.gloveClose+.5);
+    expect(follow.delivery!.pronation).toBeGreaterThan(release.delivery!.pronation+.4);
+    expect(follow.delivery!.trailLoad).toBeLessThan(release.delivery!.trailLoad-.5);
+    const gap=(p:PitchPose)=>Math.abs(p.feet[1][0]-p.hip[0]);
+    expect(gap(follow)).toBeLessThan(gap(plant)*.5);
+    expect(follow.feet[1]).toEqual(plant.feet[1]);
+    expect(follow.hand[1]).toBeGreaterThan(follow.neck[1]);
+  }
+});

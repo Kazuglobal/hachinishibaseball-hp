@@ -356,6 +356,7 @@ export function pitcherJerseyProjection(yaw:number) {
  * follow their own contact points rather than rotating the whole shirt. */
 function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photoFront=false) {
   const detail = 'detail' in p ? p.detail : undefined;
+  const delivery = 'delivery' in p ? p.delivery : undefined;
   const rot=Math.atan2(p.neck[0]-p.hip[0],p.hip[1]-p.neck[1]);
   c.save(); c.translate(...p.hip); c.rotate(rot);
   c.scale(s*p.torso, dist(p.neck,p.hip)/55);
@@ -409,6 +410,19 @@ function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photo
     line(c,'#5261745e',.64,'M-13 -13 Q-4 -8 4 -9 M14 -32 Q11 -25 10 -19');
     c.restore(); c.restore();
     surfaceGrain(c,shirt,-24,-55,48,58,.21);
+  }
+  if(delivery && (delivery.drive>.05 || delivery.brace>.05)) {
+    // Cloth tension rotates through the ribs and settles into diagonal folds
+    // once the lead leg takes the load; the art geometry stays clipped.
+    c.save();c.clip(path(shirt));
+    const tension=delivery.drive*.33+delivery.brace*.49;
+    c.globalAlpha*=tension;
+    fill(c,ramp(c,-13,-41,7,-22,['#36414a67','#66718132','#7c706100']),
+      'M-22 -41 Q-15 -38 2 -31 Q-3 -30 9 -20 Q-4 -23 -13 -26Z');
+    fill(c,ramp(c,17,-19,-5,-4,['#32364185','#77716f46','#aaa39200']),
+      'M20 -28 Q13 -12 -7 -6 Q5 -7 12 -5 Q20 -11 20 -28Z');
+    line(c,'#f6e4c370',.64,'M-18 -38 Q-10 -33 -4 -33 M11 -14 Q5 -9 -4 -8');
+    c.restore();
   }
   const profile=kit===away && 'chestYaw' in p ? Math.sin((p as PitchPose).chestYaw??0) : 0;
   if(tailored(kit)) {
@@ -649,7 +663,9 @@ function battingHand(c:C,center:Point,s:number,angle:number,kit:Kit,first:boolea
 
 function mitt(c:C,p:PitchPose,s:number) {
   c.save();c.translate(...p.glove);c.rotate(p.gloveTilt);
-  c.scale(s*(p.gloveFace===undefined?1:.62+.38*p.gloveFace),s);
+  const face=p.gloveFace===undefined?1:.62+.38*p.gloveFace;
+  const open=1-(p.delivery?.gloveClose??0);
+  c.scale(s*face*(1+.12*open),s*(1-.09*open));
   fill(c,ramp(c,-9,7,8,-12,['#482525','#80442a','#bc7342','#e8a65b']),
     'M-5 11 Q-12 8 -13 -4 Q-13 -11 -10 -11 L-6 -7 L-5 -14 Q-4 -17 -1 -15 Q2 -17 4 -14 Q8 -15 8 -11 Q12 -11 12 -7 L11 1 Q8 10 3 11Z');
   fill(c,'#521f1c94','M-11 -7 L-5 -2 L-2 3 L5 3 L7 -5 L4 7 L-4 7Z');
@@ -664,7 +680,8 @@ function mitt(c:C,p:PitchPose,s:number) {
 function throwingHand(c:C,p:PitchPose,s:number,held:boolean) {
   c.save(); c.translate(...p.hand);
   const forearm = Math.atan2(p.hand[1]-p.elbows[0][1],p.hand[0]-p.elbows[0][0]);
-  c.rotate(forearm+Math.PI*.5); c.scale(s,s);
+  const roll=p.delivery ? -.40*p.delivery.layback+.86*p.delivery.pronation : 0;
+  c.rotate(forearm+Math.PI*.5+roll); c.scale(s,s);
   fill(c,ramp(c,-5,2,5,-3,skin),'M-3 7 Q-6 3 -4 -2 L2 -3 L4 0 Q5 3 2.6 7Z');
   line(c,'#633828a3',.52,'M-3 4 Q.5 3 2 1 M-2 6 L2 5');
   if(held) {
@@ -676,8 +693,15 @@ function throwingHand(c:C,p:PitchPose,s:number,held:boolean) {
     line(c,'#f3b37d',1.28,'M-3.8 1.5 L-3.4 -.6 M3 3 L3.5 -.8 L2 -2.4 M1 3 L1.4 -.8 L.7 -3');
     line(c,'#ffdeaa',.5,'M2 .6 L2 -1 L1 -3 M3.8 -.4 L2.6 -2.4');
   } else {
-    line(c,'#a36247',1.66,'M-3 3 L-5 -.3 L-5 -2 M-3 1 L-4 -4 L-3 -6 M-1 1 L-1.6 -4 L0 -7.5 M1 1 L1 -4 L2.7 -7 M3 2 L3.5 -3 L4.7 -4.4');
-    line(c,'#f8bd8c',.97,'M-5 -.3 L-5 -2 M-3 1 L-4 -4 L-3 -6 M-1 1 L-1.6 -4 L0 -7.5 M1 1 L1 -4 L2.7 -7 M3 2 L3.5 -3 L4.7 -4.4');
+    // Finger extension at release gives way to a relaxed palm during deceleration.
+    const flex=1-(p.delivery?.pronation??1);
+    const fingers=`M-3 3 L-5 -.3 L${-5-flex} ${-2+flex}
+      M-3 1 Q-5 -3 -3 ${-5.7-1.1*flex}
+      M-1 1 Q-3 -3 0 ${-6.9-1.0*flex}
+      M1 1 Q.4 -4 2.4 ${-6.5-.8*flex}
+      M3 2 Q3.4 -2 4.6 ${-4.4-.6*flex}`;
+    line(c,'#a36247',1.66,fingers);
+    line(c,'#f0b387',.91,fingers);
   }
   c.restore();
 }
@@ -857,11 +881,16 @@ export function paintPitcher(c:C,p:PitchPose,held:boolean,close=false,uniform:Un
   if(gloveDepth<1) gloveArm();
   if(depth<1) throwArm();
   if(close) {
-    contactShadow(c,[(p.hip[0]+64)*.5,478],118,13,.32);
-    for(const i of [0,1]) {
-      const ground=i?445:492;
-      const height=ground-p.feet[i][1];
-      if(height<50) contactShadow(c,[p.feet[i][0]+7,ground],36,7,.74*(1-Math.max(0,height)/50));
+    const planted=p.delivery?.brace??0,trailLoad=p.delivery?.trailLoad??1;
+    // Separate the body cast from the cleat contacts. Contact pressure
+    // transfers to the forward cleat; the airborne trail shoe loses it.
+    contactShadow(c,[p.hip[0]-15,485-23*planted],96,12,.27);
+    for(const i of [0,1] as const) {
+      const ground=i ? p.leadGround??445 : 493;
+      const toe=p.toes[i], tipX=p.feet[i][0]+12*s*Math.cos(toe);
+      const clearance=Math.max(0,ground-p.feet[i][1]-Math.sin(toe)*11*s-7);
+      const pressure=i ? .46+.46*planted : .37+.56*trailLoad;
+      if(clearance<34) contactShadow(c,[tipX-3,ground],21+clearance*.29,5+clearance*.11,pressure*(1-clearance/34));
     }
   }
   lowerBody(c,p,s,kit,1,lighting,close?undefined:0,closed);
