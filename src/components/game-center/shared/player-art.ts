@@ -339,6 +339,19 @@ function leg(c:C,p:Body,i:0|1,s:number,dir:number,kit:Kit,side=0) {
   c.restore();
 }
 
+/** A jersey panel wraps away at the side; never leave a face-on number
+ * or chest crest centered on an edge-on body. */
+export function pitcherJerseyProjection(yaw:number) {
+  const face=Math.max(0,Math.cos(yaw));
+  const turn=Math.sin(yaw);
+  return {
+    x:-21*turn,
+    width:.07+.93*face,
+    opacity:Math.min(1,face*1.75),
+    side:Math.abs(turn),
+  };
+}
+
 /** Shirt follows the hip-to-neck axis. The raised shoulder and sleeve
  * follow their own contact points rather than rotating the whole shirt. */
 function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photoFront=false) {
@@ -411,8 +424,21 @@ function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photo
     line(c,kit.accent,.54,'M-8 -52 Q0 -48 8 -52'); c.restore();
   }
   const frontYaw=photoFront && 'chestYaw' in p ? p.chestYaw??0 : 0;
-  const frontShift=photoFront ? -Math.sin(frontYaw)*11 : 0;
-  const frontWidth=photoFront ? .36+.64*Math.max(0,Math.cos(frontYaw)) : 1;
+  const frontPanel=pitcherJerseyProjection(frontYaw);
+  const frontShift=photoFront ? frontPanel.x : 0;
+  const frontWidth=photoFront ? frontPanel.width : 1;
+  if(!('grip' in p) && 'chestYaw' in p && kit!==away) {
+    const rear=!photoFront;
+    const profile=pitcherJerseyProjection(p.chestYaw??0);
+    c.save();c.clip(path(shirt));
+    if(rear) c.scale(-1,1);
+    c.globalAlpha*=profile.side;
+    fill(c,ramp(c,-19,-41,13,-33,['#33405356','#33445310','#e5c6a425']),
+      'M-25 -55 H19 Q12 -42 9 -32 Q6 -19 12 2 H-25Z');
+    line(c,'#313c5168',1.15,'M2 -46 Q-5 -23 0 2');
+    line(c,'#e9d9bf64',.60,'M4 -46 Q-3 -23 2 2');
+    c.restore();
+  }
   if('grip' in p || photoFront) {
     // Roll front and back panels around the ribs, clipped to one silhouette.
     // The catcher's camera sees the chest before the stride, the number after.
@@ -421,6 +447,7 @@ function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photo
     c.save(); c.clip(path(shirt));
     if(back<1) {
       c.save(); c.translate(photoFront ? frontShift : 3+back*31,-1);
+      if(photoFront) c.globalAlpha*=frontPanel.opacity;
       c.transform(photoFront ? frontWidth : 1-.49*back,.12*back,0,1,0,0);
       if(tailored(kit)) {
         // The same knit continues across the lap; the top buttons catch light
@@ -464,7 +491,9 @@ function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photo
     // insignia on the yoke rather than drawing the front placket backwards.
     c.save();
     if(kit!==home) c.clip(path(shirt));
-    c.transform(1-Math.abs(p.turn)*.21,p.turn*.10,-p.turn*.11,1,-p.turn*7,-1);
+    const backPanel=pitcherJerseyProjection('chestYaw' in p ? p.chestYaw??0 : 0);
+    c.globalAlpha*=backPanel.opacity;
+    c.transform(backPanel.width,p.turn*.07,-p.turn*.08,1,backPanel.x,-1);
     if(mirrored) c.scale(-1,1);
     // The reference front crest is not printed on the back. Leave the
     // fitted back panel clear above the player's number.
@@ -673,7 +702,7 @@ function lowerBody(c:C,p:Body,s:number,kit:Kit,dir:number,lighting:Light,ground?
       if(lift<22) contactShadow(c,[x+s*dir*4,floor],20*s,3.6*s,.56-lift*.025);
     }
   }
-  c.save(); c.translate(...p.hip); c.scale(s*(1-.42*side),s);
+  c.save(); c.translate(...p.hip); c.scale(s*(1-.42*Math.abs(side)),s);
   cloth(c,kit,ramp(c,-18,11,14,3,kit.pants),'M-18 -3 Q-21 10 -13 17 Q-1 21 13 16 Q19 9 18 -2Z','seat');
   c.restore();
   if ('detail' in p && p.detail) {
@@ -814,9 +843,8 @@ export function paintPitcher(c:C,p:PitchPose,held:boolean,close=false,uniform:Un
   const lighting = close?BALLPARK_LIGHT.pitching:BALLPARK_LIGHT.batting;
   const depth=p.armDepth??1;
   const gloveDepth=close?0:(p.gloveDepth??1);
-  const twist=Math.sin(p.chestYaw ?? 0);
   const closed=Math.sin(p.hipYaw ?? 0);
-  const shirtWidth=close?1-.28*Math.abs(twist):.38+.62*Math.abs(Math.cos(p.chestYaw??0));
+  const shirtWidth=1-(close?.43:.48)*(1-Math.max(0,Math.cos(p.chestYaw??0)));
   const shirtPose={...p,torso:p.torso*shirtWidth};
   const throwArm=()=>{
     arm(c,p.shoulders[0],p.elbows[0],p.hand,s,kit,true,false,mirrored);

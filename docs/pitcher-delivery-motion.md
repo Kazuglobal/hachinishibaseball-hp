@@ -12,4 +12,10 @@
 資料：
 - [Urbin et al., 2013](https://pubmed.ncbi.nlm.nih.gov/23204507/)：大学・プロ投手の三次元計測、前足着地と各部位が回るタイミング。
 - [Manzi et al., 2021](https://pubmed.ncbi.nlm.nih.gov/34406101/)：プロ／高校の480 Hz観測に基づく前足・骨盤・体幹・肘・離球の順序。
-- [Chu et al., Clinician’s Guide](https://pmc.ncbi.nlm.nih.gov/articles/PMC9950989/)：横／前から見た投球相の写真・補助映像。
+- [Diffendaffer et al., Clinician’s Guide](https://pmc.ncbi.nlm.nih.gov/articles/PMC9950989/)：横／前から見た投球相の写真・補助映像。
+
+## 横向きセットの再調整
+前回は奥行き方向の肩幅の短縮が弱く、後方の背番号と一部ユニフォームの胸面が正面のまま描かれていた。横向きセットでは肩の前後の重なり・襟の方向・袖・脇の縫い目を同じ向きに揃え、正面の図柄は脇側へ回り込ませた。両手を胸側に添え、足を上げすぎず、前足が着くまで胸を横向きに保つ。軸を保った踏み込み後に投げ肩が上がり、最後に手がリリースへ抜ける。反転時もゲーム上の離球点・時間は保持。
+
+- [Dun et al.](https://pubmed.ncbi.nlm.nih.gov/17986632/)：プロ28人のセット／ワインドアップを三次元計測。
+- [Fleisig et al.](https://pubmed.ncbi.nlm.nih.gov/38687464/)：セットと比べワインドアップは膝が高く、脚を上げ始めてから着地までが長い。着地後は小さな差。準備動作の変更に限定する根拠とした。

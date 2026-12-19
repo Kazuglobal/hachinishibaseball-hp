@@ -90,3 +90,26 @@ test('打席側：構えから振り切りまで人体の形を保ち、投球�
     expect(forearm).toBeLessThan(32.01);
   }
 });
+
+test('肩とユニフォームが実際に横を向き、着地後に投げ肩が上がる', async () => {
+  const {pitcherJerseyProjection}=await import('../src/components/game-center/shared/player-art');
+  const w=WINDUP_MS;
+  for(const [set,lift,plant,top,release] of [
+    [pitcherPose(0),pitcherPose(.4),pitcherPose(.8),pitcherPose(.916),pitcherPose(1)],
+    [homePitcherPose(-w,136,98,0),homePitcherPose(-.60*w,136,98,0),
+     homePitcherPose(-.22*w,136,98,0),homePitcherPose(-.07*w,136,98,0),homePitcherPose(0,136,98,0)],
+  ]) {
+    const span=(p:PitchPose)=>Math.abs(p.shoulders[0][0]-p.shoulders[1][0]);
+    const throwingShoulder=(p:PitchPose)=>p.shoulders[0][1]-p.shoulders[1][1];
+    expect(Math.abs(set.chestYaw!)).toBeGreaterThan(1.45);
+    expect(Math.abs(lift.chestYaw!)).toBeGreaterThan(1.40);
+    expect(Math.abs(plant.chestYaw!)).toBeGreaterThan(1.25);
+    expect(span(set)/span(release)).toBeLessThan(.24);
+    expect(throwingShoulder(set)).toBeGreaterThan(0);
+    expect(throwingShoulder(top)).toBeLessThan(-14);
+    expect(top.feet[1]).toEqual(plant.feet[1]);
+    expect(pitcherJerseyProjection(set.chestYaw!).opacity).toBeLessThan(.09);
+    expect(pitcherJerseyProjection(set.chestYaw!).width).toBeLessThan(.12);
+    expect(pitcherJerseyProjection(release.chestYaw!).opacity).toBe(1);
+  }
+});
