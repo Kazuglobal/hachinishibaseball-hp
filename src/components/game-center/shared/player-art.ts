@@ -815,8 +815,8 @@ export function paintPitcher(c:C,p:PitchPose,held:boolean,close=false,uniform:Un
   const depth=p.armDepth??1;
   const gloveDepth=close?0:(p.gloveDepth??1);
   const twist=Math.sin(p.chestYaw ?? 0);
-  const closed=close?0:Math.sin(p.hipYaw ?? 0);
-  const shirtWidth=close?1-.11*Math.abs(twist):.44+.56*Math.abs(Math.cos(p.chestYaw??0));
+  const closed=Math.sin(p.hipYaw ?? 0);
+  const shirtWidth=close?1-.28*Math.abs(twist):.38+.62*Math.abs(Math.cos(p.chestYaw??0));
   const shirtPose={...p,torso:p.torso*shirtWidth};
   const throwArm=()=>{
     arm(c,p.shoulders[0],p.elbows[0],p.hand,s,kit,true,false,mirrored);
@@ -829,11 +829,11 @@ export function paintPitcher(c:C,p:PitchPose,held:boolean,close=false,uniform:Un
   if(gloveDepth<1) gloveArm();
   if(depth<1) throwArm();
   if(close) {
-    contactShadow(c,[64,493],128,11,.35);
+    contactShadow(c,[(p.hip[0]+64)*.5,478],118,13,.32);
     for(const i of [0,1]) {
-      const ground=i?449:492;
+      const ground=i?445:492;
       const height=ground-p.feet[i][1];
-      if(height<50) contactShadow(c,[p.feet[i][0]+7,ground],42,9,.55*(1-Math.max(0,height)/50));
+      if(height<50) contactShadow(c,[p.feet[i][0]+7,ground],36,7,.74*(1-Math.max(0,height)/50));
     }
   }
   lowerBody(c,p,s,kit,1,lighting,close?undefined:0,closed);
