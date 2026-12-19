@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  awayBatterPose, BARREL, batterPose, homerunBatterPose, homePitcherPose, pitcherPose, swingPhase,
+  awayBatterPose, BARREL, batterPose, battingGripPoints, homerunBatterPose, homePitcherPose, pitcherPose, swingPhase,
   type BatPose, type Point,
 } from '../src/components/game-center/shared/player-motion';
 import { BATTING } from '../src/components/game-center/games/homerun-challenge/batting';
@@ -65,8 +65,8 @@ test('高めの内角でもバットが消えず、両手がグリップから�
         longest = Math.max(longest,length);
         maxTipStep = Math.max(maxTipStep,distance(p.tip,prev.tip));
         for (const side of [0,1]) {
-          const d = side ? -3.4 : 4;
-          const hand:Point = [p.grip[0]+d*Math.cos(p.bat), p.grip[1]+d*Math.sin(p.bat)];
+          const hands=battingGripPoints(p.grip,p.bat);
+          const hand=side ? hands.lead : hands.trail;
           maxReach = Math.max(maxReach,distance(p.elbows[side],hand),
             distance(p.shoulders[side],p.elbows[side]));
         }
@@ -121,8 +121,8 @@ test('更新した打者も左・右と全コースで芯、手の届き方、�
         const p=draw(t);
         maxStep=Math.max(maxStep,distance(prev.tip,p.tip));
         for (const i of [0,1]) {
-          const gripOffset=i ? -3.4 : 4;
-          const hand:Point=[p.grip[0]+gripOffset*Math.cos(p.bat),p.grip[1]+gripOffset*Math.sin(p.bat)];
+          const hands=battingGripPoints(p.grip,p.bat);
+          const hand=i ? hands.lead : hands.trail;
           maxReach=Math.max(maxReach,distance(p.elbows[i],hand),distance(p.shoulders[i],p.elbows[i]));
         }
         prev=p;
@@ -130,4 +130,19 @@ test('更新した打者も左・右と全コースで芯、手の届き方、�
       expect(maxStep).toBeLessThan(6);
       expect(maxReach).toBeLessThanOrEqual(32.00001);
     }
+});
+
+test('両手は左右反転でも握る順番を変えず、セットから振り切りまで独立した位置を保つ', () => {
+  for(const left of [false,true]) for(const aim of [39,85,131]) {
+    for(let i=0;i<=240;i++){
+      const p=homerunBatterPose(.65,i/80,left?170-aim:aim,81);
+      const sign=left?-1:1;
+      const h=battingGripPoints(p.grip,p.bat);
+      const axis=[Math.cos(p.bat)*sign, Math.sin(p.bat)];
+      const along=(q:Point)=>(q[0]-p.grip[0])*sign*axis[0]+(q[1]-p.grip[1])*axis[1];
+      expect(along(h.lead)).toBeCloseTo(-4.8,8); // RHB left / LHB right, at the knob
+      expect(along(h.trail)).toBeCloseTo(4.7,8);
+      expect(Math.hypot(h.trail[0]-h.lead[0],h.trail[1]-h.lead[1])).toBeCloseTo(9.5,8);
+    }
+  }
 });
