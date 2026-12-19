@@ -3,6 +3,7 @@ import { BALLPARK_LIGHT } from './ballpark-light.generated';
 import type { BatPose, PitchPose, Point } from './player-motion';
 import type { UniformId } from './uniform-preference';
 import { CLASSIC_PINSTRIPE_MARK } from './photo-uniform-mark';
+import { paintPitcherFaceFront, paintPitcherNape } from './pitcher-face';
 export { CLASSIC_PINSTRIPE_MARK } from './photo-uniform-mark';
 
 /**
@@ -770,9 +771,13 @@ export function paintBatter(c:C,p:BatPose,opponent=false,arc=false,wrapped=false
  * The rear camera must see the fitted cap's back seams and nape, not a
  * batter's profile. The bill only peeks out on the plate side of the head. */
 function pitchPortrait(c:C,p:PitchPose,s:number,kit:Kit,close:boolean,mirrored=false) {
+  const faceTone=['#714d48','#a67560','#c99476','#dbb18e'];
+  const key=(close?BALLPARK_LIGHT.pitching:BALLPARK_LIGHT.batting).keyX*(mirrored?-1:1);
   const k=bone(c,add(p.neck,0,6*s),add(p.head,-s,4*s),s,20);
-  fill(c,light(c,9,k,skin),'M-7 2 Q-5 9 -7 22 L6 22 Q5 7 7 2 Q0 0 -7 2 Z');
-  fill(c,'#52263578','M-7 22 L6 22 L6 11 Q0 6 -7 12Z');
+  fill(c,light(c,9,k,faceTone),'M-7 2 Q-5 9 -7 22 L6 22 Q5 7 7 2 Q0 0 -7 2 Z');
+  fill(c,ramp(c,0,18,0,6,['#5535449c','#66424c45','#76676800']),
+    'M-7 22 L6 22 L6 11 Q0 8 -7 11Z');
+  line(c,'#e4b69b5e',.49,close?'M-3 5 Q-1 9 1 13':'M4 5 Q1 9 -.2 14');
   c.restore();
   c.save(); c.translate(...p.neck);
   c.rotate(Math.atan2(p.neck[0]-p.hip[0],p.hip[1]-p.neck[1])); c.scale(s,s);
@@ -783,23 +788,12 @@ function pitchPortrait(c:C,p:PitchPose,s:number,kit:Kit,close:boolean,mirrored=f
   const side = Math.sin(yaw), width = .77 + .23 * Math.cos(yaw);
   const surface = (angle:number,radius:number) => Math.sin(yaw+angle)*radius;
   if(close) {
-    // Keep the back of the cap facing this camera as brim, ear and strap
-    // slide across a single curved silhouette; no profile sprite swap.
     const brim = surface(.48,13);
     const seam = surface(0,9);
     const band = surface(0,8);
     const bill = kit===scarlet?'#172339':kit.trim;
-    for(const dir of [-1,1] as const) {
-      const x=dir*(9.5+dir*side*.85);
-      const hp=.68+.32*dir*side;
-      oval(c,ramp(c,x-1,4,x+1,-2,skin),x,1.85,hp*1.55,3.1);
-      c.save(); c.globalAlpha*=.42+.3*dir*side;
-      oval(c,'#6c3c34',x+dir*.28,1.67,.49,1.68); c.restore();
-    }
+    paintPitcherNape(c,yaw,key);
     c.save(); c.scale(width,1);
-    fill(c,ramp(c,-9,4,11,-1,skin),'M-10 -2 Q-11 4 -8 7 L-6 9 Q1 12 7.5 10 Q11 8 11 -1Z');
-    fill(c,ramp(c,-8,10,8,-3,['#221e26','#423337','#161923']),
-      'M-11 -6 L11 -6 L10 1 L8 5 L6 5 L4.4 8.8 L2.6 8 L1.2 9 L-.5 8.6 L-2 9.5 L-3 8.8 L-5 9 L-8 8 L-9 6 L-10 5 L-11 0Z');
     const crown='M-11.8 .1 C-13 -8 -8 -13.2 -.5 -13.5 Q10 -14 11.6 -4 L11.9 -1.6 Q4 1 -3 1.2 L-10 .9Z';
     c.beginPath(); c.ellipse(brim,-4.4,7+Math.abs(side)*3,1.8,.06+side*.08,0,2*Math.PI);
     c.fillStyle=bill; c.fill();
@@ -826,35 +820,23 @@ function pitchPortrait(c:C,p:PitchPose,s:number,kit:Kit,close:boolean,mirrored=f
     }
     c.restore(); c.restore(); c.restore();
   } else {
-    // Project individual features across the cylinder as the pitcher
-    // coils and opens; the face is never swapped for a flat frontal sprite.
-    for(const dir of [-1,1] as const) {
-      const earX=dir*9.3+side*.64;
-      oval(c,skin[2],earX,1,1.35-dir*side*.55,3.1);
-    }
-    fill(c,ramp(c,-9+side*7,4,10,0,skin),'M-10 -5 L-9 5 L-5 10 Q0 14 5 10 L9 5 L10 -5Z');
-    fill(c,'#41293973','M-10 -5 H10 L8 2 L1 .8 L-8 3Z');
-    for(const dir of [-1,1] as const) {
-      const x=surface(dir*.41,10), projectedWidth=.6+.4*Math.cos(yaw+dir*.41);
-      const dy=dir*side*.42;
-      c.save(); c.translate(x,dy);
-      c.scale(projectedWidth,1);
-      oval(c,'#ebd9be',0,.35,1.77,.68);
-      oval(c,'#241e29',-side*.34,.45,.65,.72);
-      line(c,'#392827',.69,'M-2 -.85 L1.85 -1.04');
-      c.restore();
-    }
-    c.save(); c.translate(surface(0,9.8),0);
-    c.scale(.9+.1*width,1);
-    line(c,'#834a36',.62,'M0 1 L-1 4 L.87 4.32 M-2.25 7 L1.84 7.16');
-    c.restore();
-    fill(c,ramp(c,1+side*7,-13,-4,0,kit.cap),'M-11.7 -1 Q-12 -14 0 -14 Q12 -14 11.7 -1Z');
-    c.save();c.translate(surface(0,8),0);c.scale(width,1);
-    if(kit===photoStripe) photoBadge(c,0,-8.4,.43,.49,'#fffefa',mirrored);
+    paintPitcherFaceFront(c,yaw,key,p.delivery?.brace??0);
+    const frontCrown='M-11.5 -3.4 C-12.25 -11 -7.45 -14.3 -.7 -14.55 Q10 -14.1 11.77 -4.55 L11.5 -3.45 Q2.8 -2.85 -3.5 -3.2Z';
+    fill(c,ramp(c,key*6.3,-14.6,-key*4,-2.4,kit.cap),frontCrown);
+    const fabric=c.createRadialGradient(key*5,-12,.5,key*5,-12,11.8);
+    fabric.addColorStop(0,'#bacfdf35');fabric.addColorStop(1,'#889eae00');
+    fill(c,fabric,frontCrown);
+    c.save();c.clip(path(frontCrown));
+    c.translate(surface(0,7.9),0);c.scale(width,1);
+    line(c,'#c3cbd35f',.48,'M-7.2 -11.42 Q-2.9 -14.4 -.25 -14.28 Q4.8 -12.7 6.32 -4.13 M-.25 -14.28 Q-4.5 -10.7 -4.2 -4.1');
+    if(kit===photoStripe) photoBadge(c,0,-8.65,.42,.47,'#fffefa',mirrored);
     else fill(c,'#f4efe0','M-2 -9.8 H2.3 V-8 H.72 V-5.8 H-.73 V-8 H-2Z');
-    oval(c,kit.trim,side*6,-1.05,11.9,2.05,side*.11);
-    c.beginPath();c.ellipse(side*6,-1.55,10.9,1.66,side*.11,Math.PI,2*Math.PI);
-    c.strokeStyle=kit.accent;c.lineWidth=.48;c.stroke();
+    c.restore();
+    c.save();c.translate(side*5,-3.5);c.rotate(side*.10);
+    const visor='M-11.55 .05 Q-5 -2.46 5.1 -2.05 Q10.86 -1.92 12.32 -.65 Q12.6 .33 10.47 1.07 Q1.38 2.31 -9.9 1.4 Q-12.05 1.19 -11.55 .05Z';
+    fill(c,ramp(c,0,-2.4,0,2,[kit.cap[1],kit.trim,kit.cap[3]]),visor);
+    line(c,'#ccdce15e',.43,'M-9.86 .11 Q-3 -1.79 4.55 -1.39 Q9.95 -1.23 11 -.69');
+    line(c,'#24233170',.49,'M-9.85 1.19 Q-.34 2.02 8.72 1.21');
     c.restore();
   }
   c.restore();
