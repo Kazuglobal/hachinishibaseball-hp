@@ -174,12 +174,37 @@ function light(c:C,w:number,k:number,palette:string[],mid=7) {
   return ramp(c,-w*k,mid+y,w*k,mid-y,palette);
 }
 
+const batterSkin = ['#66423c','#986453','#bd8769','#dec0a4'];
+let batterWeave: HTMLCanvasElement | undefined;
+/** A tiny reusable signed-value surface grain. No per-frame sampling, no
+ * sparkle, and it stays attached to the garment in the moving rig. */
+function surfaceGrain(c:C,outline:string,x:number,y:number,w:number,h:number,opacity:number) {
+  if (!batterWeave) {
+    const tile=document.createElement('canvas'); tile.width=32; tile.height=32;
+    const g=tile.getContext('2d');
+    if (!g) return;
+    const ink=g.createImageData(32,32);
+    let state=739;
+    for (let i=0;i<ink.data.length;i+=4) {
+      state=(Math.imul(state,1664525)+1013904223)>>>0;
+      const q=state>>>24, light=q>132;
+      ink.data[i]=light?242:33; ink.data[i+1]=light?226:51; ink.data[i+2]=light?207:66;
+      ink.data[i+3]=Math.min(120,Math.abs(q-128));
+    }
+    g.putImageData(ink,0,0); batterWeave=tile;
+  }
+  c.save(); c.clip(path(outline)); c.globalAlpha*=opacity;
+  c.drawImage(batterWeave,x,y,w,h); c.restore();
+}
+
 /** Back-of-helmet, jaw and neck overlap, even when the gaze leads the shoulders. */
 function portrait(c:C,p:Body,s:number,kit:Kit,helmet:boolean,dir:number,mirrored:boolean) {
+  const detail = 'detail' in p ? p.detail : undefined;
+  const tone = detail ? batterSkin : skin;
   const back = !helmet && kit!==away;
   const chin = add(p.head,-2*s*dir,5*s);
   const k=bone(c,add(p.neck,0,7*s),chin,s,20);
-  fill(c,light(c,9,k,skin),'M-7 2 Q-5 9 -7 22 L6 22 Q5 7 7 2 Q0 0 -7 2 Z');
+  fill(c,light(c,9,k,tone),'M-7 2 Q-5 9 -7 22 L6 22 Q5 7 7 2 Q0 0 -7 2 Z');
   fill(c,'#52263566','M-7 22 L6 22 L6 11 Q0 6 -7 12Z');
   c.restore();
   c.save(); c.translate(...p.neck);
@@ -187,17 +212,26 @@ function portrait(c:C,p:Body,s:number,kit:Kit,helmet:boolean,dir:number,mirrored
   neckline(c,kit);
   c.restore();
   c.save(); c.translate(...p.head); c.rotate(p.headTilt); c.scale(s*dir,s);
+  if (detail) c.transform(1-.21*detail.gaze,detail.headPitch*.26,.045+detail.headPitch*.19,1,detail.gaze,-.7*detail.gaze);
   // Profile: brow, nose, philtrum, lips, chin and mandible, not a round icon.
-  fill(c,ramp(c,-9,7,12,-2,skin),
-    'M-10 6 Q-14 -2 -9 -10 Q0 -16 9 -9 L10.7 -4 L10.5 -.4 Q10 .5 11 1.4 L13.3 4 Q13.6 5 11 5.3 L11.3 6.6 L10.9 7.1 L11.2 8 L10.3 8.8 Q11 11.5 9 12 L6.8 12.2 Q3 11 -1 8.7 L-6 8.6Z');
+  const face='M-10 6 Q-14 -2 -9 -10 Q0 -16 9 -9 L10.7 -4 L10.5 -.4 Q10 .5 11 1.4 L13.3 4 Q13.6 5 11 5.3 L11.3 6.6 L10.9 7.1 L11.2 8 L10.3 8.8 Q11 11.5 9 12 L6.8 12.2 Q3 11 -1 8.7 L-6 8.6Z';
+  fill(c,ramp(c,-8,9,13,-2,tone),face);
+  if (detail) {
+    const cheek=c.createRadialGradient(7,4,.4,7,4,6.6);
+    cheek.addColorStop(0,'#dfb590b0'); cheek.addColorStop(1,'#c5806700');
+    fill(c,cheek,face);
+    fill(c,ramp(c,0,4,1,13,['#64505200','#51353582']),
+      'M-6 7 Q1 6 6 8 Q9 10 10.1 9.2 L10 12 L6.8 12.2 Q3 11 -1 8.7 L-6 8.6Z');
+    surfaceGrain(c,face,-13,-11,27,24,.2);
+  }
   fill(c,'#68382f75','M-5 -5 Q4 -9 11 -5 L10.7 1 L6 .3 L3 5 L-1 4 L1 9 L-4 8Z');
-  fill(c,'#ffcc914f','M3 3 L9 1.3 L8 5 L5 7Z');
+  if (!detail) fill(c,'#ffcc914f','M3 3 L9 1.3 L8 5 L5 7Z');
   line(c,'#fbc791',.56,'M10.8 2 L12.7 4 M8.4 8 Q10 8.3 10.7 8');
   line(c,'#6b3931',.63,'M10 5 L11.7 4.9 M7.8 7 Q9.2 6.6 11 7 M8 9 L9.5 9.1');
   if(!back) {
-    fill(c,'#fff4dd','M5.6 .1 Q7.1 -.8 9.3 .25 Q7.9 1.7 5.6 .1Z');
-    oval(c,'#201a23',8,.29,.88,.95);
-    oval(c,'#fff9de',8.36,-.02,.25,.25);
+    fill(c,detail?'#dab99f':'#fff4dd','M5.6 .1 Q7.1 -.8 9.3 .25 Q7.9 1.7 5.6 .1Z');
+    oval(c,'#211b22',8+(detail?.gaze??0)*.45,.29,.84,detail ? .62 : .95);
+    if (!detail) oval(c,'#fff9de',8.36,-.02,.25,.25);
     line(c,'#261c24',.64,'M5.2 .2 Q6.9 -.8 9.45 .1');
     line(c,'#34211f',.98,'M4.2 -2 Q6.5 -2.8 9.3 -1.35');
     line(c,'#914c35',.37,'M6 1.4 L8.8 1.8 M8.9 1.9 L9.1 3.7');
@@ -222,8 +256,16 @@ function portrait(c:C,p:Body,s:number,kit:Kit,helmet:boolean,dir:number,mirrored
     // The grey/red kit has a navy batting helmet, but keeps the red field cap.
     const helmetColors = kit===scarlet ? striped.cap : kit.cap;
     fill(c,ramp(c,-3,-16,-8,7,helmetColors),crown);
-    fill(c,'#a1c2d444','M-12 -6 Q-10 -15 -.2 -15 Q8 -15 10 -10 Q2 -13 -1 -9 L-3 -7Z');
-    line(c,'#fff0c2d9',.65,'M-11 -10 Q-8 -14 -1 -14.6 M5 -14 L8 -12.5');
+    if (detail) {
+      const reflected=c.createRadialGradient(-5,-12,1,-5,-12,14);
+      reflected.addColorStop(0,'#b3c6d66b'); reflected.addColorStop(1,'#a9c5d400');
+      fill(c,reflected,crown);
+      line(c,'#b5cad266',.54,'M-10 -10 Q-8 -13 -2 -13.8 M2 -14 L3.2 -13.9 M6 -12.5 L8 -11.2');
+      surfaceGrain(c,crown,-17,-18,34,28,.15);
+    } else {
+      fill(c,'#a1c2d444','M-12 -6 Q-10 -15 -.2 -15 Q8 -15 10 -10 Q2 -13 -1 -9 L-3 -7Z');
+      line(c,'#fff0c2d9',.65,'M-11 -10 Q-8 -14 -1 -14.6 M5 -14 L8 -12.5');
+    }
     line(c,'#021428aa',1.2,'M-9 -7 L-6 -7 M-8 -4.6 L-5 -4.6 M-7 -2.4 L-5 -2.5');
     oval(c,'#9bb6cf55',-1,3.4,2.33,2.9,.16); oval(c,'#081423',-1,3.1,1.63,2.3,.16);
     line(c,kit===scarlet?striped.trim:kit.trim,.8,'M-1 9 Q1.7 11.4 6.4 12.1');
@@ -300,6 +342,7 @@ function leg(c:C,p:Body,i:0|1,s:number,dir:number,kit:Kit,side=0) {
 /** Shirt follows the hip-to-neck axis. The raised shoulder and sleeve
  * follow their own contact points rather than rotating the whole shirt. */
 function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photoFront=false) {
+  const detail = 'detail' in p ? p.detail : undefined;
   const rot=Math.atan2(p.neck[0]-p.hip[0],p.hip[1]-p.neck[1]);
   c.save(); c.translate(...p.hip); c.rotate(rot);
   c.scale(s*p.torso, dist(p.neck,p.hip)/55);
@@ -339,6 +382,20 @@ function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photo
   fill(c,'#fcf1d754','M-16 -48 Q-8 -52 8 -49 L3 -46Z M-15 -23 L-4 -11 L-11 -15Z M12 -34 L9 -6 L15 -24Z');
   line(c,'#4f55684a',.65,'M-19 -46 Q-15 -42 -17 -36 M-14 -23 Q-9 -18 -7 -14 M16 -19 L13 -13 M18 -8 L8 -3 M4 -3 Q-3 -7 -13 -5 M-15 -49 Q-14 -46 -9 -45');
   line(c,'#fff5d9a3',.56,'M-14 -16 L-6 -9 M-17 -3 Q-11 -3 -7 -4 M10 -5 Q13 -9 16 -9 M15 -49 L18 -44 M-7 -48 Q4 -46 12 -48');
+  }
+  if (detail) {
+    // Fabric tension follows the belt-to-shoulder twist; low-frequency
+    // occlusion separates the ribs from the arms without a hard CGI rim.
+    c.save(); c.clip(path(shirt));
+    const edge=ramp(c,-23,-21,21,-28,['#3041507b','#46546c16','#faf0d812','#46506438']);
+    fill(c,edge,shirt);
+    c.save(); c.transform(1,0,-.14*detail.coil,1,-2.3*detail.coil,0);
+    fill(c,ramp(c,-13,-35,5,-18,['#3745500b','#52627551','#52627500']),
+      'M-22 -40 Q-17 -32 -1 -25 Q-7 -25 -13 -25 Q-9 -17 6 -12 Q-6 -12 -15 -22 Q-19 -28 -22 -40Z');
+    line(c,'#f1ecd86d',.57,'M-15 -35 Q-11 -29 -4 -29 M-9 -17 Q-4 -12 4 -11');
+    line(c,'#5261745e',.64,'M-13 -13 Q-4 -8 4 -9 M14 -32 Q11 -25 10 -19');
+    c.restore(); c.restore();
+    surfaceGrain(c,shirt,-24,-55,48,58,.21);
   }
   const profile=kit===away && 'chestYaw' in p ? Math.sin((p as PitchPose).chestYaw??0) : 0;
   if(tailored(kit)) {
@@ -619,6 +676,15 @@ function lowerBody(c:C,p:Body,s:number,kit:Kit,dir:number,lighting:Light,ground?
   c.save(); c.translate(...p.hip); c.scale(s*(1-.42*side),s);
   cloth(c,kit,ramp(c,-18,11,14,3,kit.pants),'M-18 -3 Q-21 10 -13 17 Q-1 21 13 16 Q19 9 18 -2Z','seat');
   c.restore();
+  if ('detail' in p && p.detail) {
+    // The supported leg has a tighter contact and the airborne cleat sheds it.
+    for (const i of [0,1] as const) {
+      const angle=p.toes[i], x=p.feet[i][0]+15*Math.cos(angle), y=p.feet[i][1]+15*Math.sin(angle);
+      const floor=i===0?-3:-11;
+      const weight=i===0?1-.65*p.detail.brace:.58+.42*p.detail.brace;
+      if(Math.abs(y-floor)<3) contactShadow(c,[x,floor+2],6,1.7,.33*weight);
+    }
+  }
   const near = 'grip' in p && dir===1 ? 0 : 1;
   leg(c,p,near?0:1,s,dir,kit,side); leg(c,p,near,s,dir,kit,side);
 }

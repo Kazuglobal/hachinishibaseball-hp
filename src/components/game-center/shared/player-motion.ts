@@ -10,7 +10,12 @@ interface Athlete {
   toes: [number, number];
   torso: number; turn: number; headTilt: number;
 }
-export interface BatPose extends Athlete { grip: Point; tip: Point; bat: number }
+export interface BatPose extends Athlete {
+  grip: Point; tip: Point; bat: number;
+  /** Render-only cues for the near, player-controlled batter. */
+  detail?: { gaze: number; coil: number; brace: number; headPitch: number };
+}
+
 export interface PitchPose extends Athlete {
   hand: Point; glove: Point; gloveTilt: number; armDepth?: number; gloveDepth?: number; gloveFace?: number;
   /** Radians in each camera's view. Positive yaw shifts face/nape landmarks right. */
@@ -79,14 +84,17 @@ export function battingLoad(t: number) {
 
 /** Catcher's projection of a right-handed swing. X is *across* the plate:
  * the stride goes mostly into depth. Distances are in centimetres. */
-export function batterPose(load: number, swing: number, aimX: number, aimHeight: number, idle = 0): BatPose {
+export function batterPose(load: number, swing: number, aimX: number, aimHeight: number, idle = 0, homeView = false): BatPose {
   const s = swing;
   const take = step(1,2,load);
   const prep = (1-take)*step(.05,.83,load)*(1-step(0,.59,s));
-  const gather = step(.09,.59,load)*(1-step(.59,.98,load))*(1-step(0,.3,s));
-  const plant = (1-take)*step(.55,1,load)*(1-step(0,.28,s))+step(0,.28,s)*(1-step(2.42,2.94,s));
-  const hips = step(.015,.69,s)*(1-step(2.34,2.96,s));
-  const chest = step(.24,1.12,s)*(1-step(2.24,2.91,s));
+  const gather = step(.09,.59,load)*(1-step(.59,.98,load))*(1-step(0,homeView ? .19 : .3,s));
+  const landing = step(0,homeView ? .22 : .28,s);
+  const plant = (1-take)*step(.55,1,load)*(1-landing)+landing*(1-step(2.42,2.94,s));
+  // The visual-only home rig moves the pelvis after the front foot accepts
+  // weight, with the upper trunk and barrel following on separate curves.
+  const hips = step(homeView ? .24 : .015,.69,s)*(1-step(2.34,2.96,s));
+  const chest = step(homeView ? .36 : .24,1.12,s)*(1-step(2.24,2.91,s));
   const extend = step(.82,1.37,s)*(1-step(2.13,2.8,s));
   const wrap = step(1.32,1.92,s)*(1-step(2.26,2.8,s));
   const breath = idle*(1-step(0,.34,s)+step(2.58,3,s));
@@ -99,21 +107,27 @@ export function batterPose(load: number, swing: number, aimX: number, aimHeight:
   const reset = s>0 ? step(2.42,2.94,s) : take;
   const lift = reset===1 ? 0 : Math.sin(Math.PI*reset);
   const heel = .48*gather+.18*lift;
+  const brace = homeView ? step(.26,.77,s)*(1-step(2.09,2.75,s)) : 0;
+  const hinge = homeView ? .8*prep+1.2*gather : 0;
   const feet: Pair = [
     [-17-15*Math.cos(pivot),-3-15*Math.sin(pivot)],
     [13-8*gather+15*plant,-9-15*Math.sin(heel)-11*gather-2*plant-6*lift],
   ];
-  const hip: Point = [-10-5*prep-2*gather+7*hips+2*extend+4*out,
-    -79-2*prep+1.5*gather+2*hips-5*extend-2*wrap+9*down+.8*breath];
+  const hip: Point = [-10-5*prep-2*gather+7*hips+2*extend+4*out+2.5*brace,
+    -79-2*prep+1.5*gather+2*hips-5*extend-2*wrap+9*down+.8*breath+hinge-3.1*brace];
   const knees: Pair = [
     [-11-3*prep+10*hips+2*extend+3*out,-42+5*hips+5*down-2*wrap],
-    [17-10*gather-4*prep+12*plant-4*chest-6*lift,-49-18*gather+2*down-6*lift],
+    [17-10*gather-4*prep+12*plant-4*chest-6*lift-1.3*brace,-49-18*gather+2*down-6*lift-3*brace],
   ];
   // Keep the eyes level while coiling. The back shoulder then drops below
   // the lead shoulder, passing it rather than sliding across a static torso.
   const lean = 17+3*prep+2*gather+2*chest-12*wrap+8*out+8*down;
   const neck = offset(hip,lean,-Math.sqrt(55*55-lean*lean)+.5*breath);
-  const head = offset(neck,5+prep-4*hips+2*wrap-2*out,-17-hips+2*extend+down);
+  // The eyes do not rotate rigidly with the rib cage. Cancel a portion of
+  // the forward/vertical torso travel around contact, then release the gaze.
+  const sight = homeView ? step(.37,.90,s)*(1-step(1.15,1.54,s)) : 0;
+  const head = offset(neck,5+prep-4*hips+2*wrap-2*out-1.2*sight,
+    -17-hips+2*extend+down+1.4*sight);
   const width = 14-20*chest-11*wrap+5*Math.max(0,out)+3*Math.max(0,down);
   const tilt = 4+2*prep-14*chest+7*wrap-2*down;
   const shoulders: Pair = [offset(neck,-width,9-tilt),offset(neck,width,9+tilt)];
@@ -122,22 +136,32 @@ export function batterPose(load: number, swing: number, aimX: number, aimHeight:
   const dx = Math.max(19,aimX-(48+19*reach)), dy = -aimHeight+103-24*low;
   const factor = Math.min(1,68/Math.hypot(dx,dy));
   const gx = aimX-dx*factor, gy = -aimHeight-dy*factor;
-  const grip = track(s,
-    [0,27-10*prep,-136-6*prep+breath*1.6], [.2,17,-140], [.43,19,-128+3*low],
-    [.68,lerp(17,gx,.35),lerp(-118,gy,.53)], [.88,gx*.78+2,gy+1.5],
-    [1,gx,gy], [1.24,61+12*reach,-109+17*low], [1.46,57+8*reach,-133+7*low],
-    [1.72,44,-154], [1.97,24,-146], [2.18,17,-141], [2.47,14,-128],
-    [2.74,33,-119], [3,27,-136+breath*1.6]);
+  const grip = homeView
+    ? track(s,
+      // Quiet hands at the back ear, then a short path below the chest.
+      // Bringing the grip in front of the face early gave the old pose a
+      // boxing stance; pulling it behind the lead shoulder finishes the turn.
+      [0,5-10*prep,-131-5*prep+breath*1.25], [.2,5,-135], [.43,11,-125+3*low],
+      [.68,lerp(16,gx,.34),lerp(-115,gy,.49)], [.88,gx*.78+2,gy+1.5],
+      [1,gx,gy], [1.24,62+11*reach,-109+17*low], [1.46,53+8*reach,-137+7*low],
+      [1.70,32,-151], [1.91,13,-145], [2.18,8,-137], [2.47,12,-122],
+      [2.74,19,-119], [3,5,-131+breath*1.25])
+    : track(s,
+      [0,27-10*prep,-136-6*prep+breath*1.6], [.2,17,-140], [.43,19,-128+3*low],
+      [.68,lerp(17,gx,.35),lerp(-118,gy,.53)], [.88,gx*.78+2,gy+1.5],
+      [1,gx,gy], [1.24,61+12*reach,-109+17*low], [1.46,57+8*reach,-133+7*low],
+      [1.72,44,-154], [1.97,24,-146], [2.18,17,-141], [2.47,14,-128],
+      [2.74,33,-119], [3,27,-136+breath*1.6]);
   // Separate angular travel from foreshortening. A lagging barrel sweeps
   // below the hands, rises through the plate and rolls over the lead shoulder.
   const tiltAtPlate = Math.atan2(dy,dx), radius = Math.hypot(dx,dy)*factor/BARREL;
-  const circle = Math.PI*2, ready = -2.14+.31*prep+.08*breath;
+  const circle = Math.PI*2, ready = (homeView ? -1.95 : -2.14)+.31*prep+.08*breath;
   const [angle,length] = track(s,
     [0,ready,77+2*prep], [.24,-1.89,77], [.48,-2.44+.11*low,72],
     [.63,-3.36+.2*tiltAtPlate,48], [.78,-4.88+.58*tiltAtPlate,24+radius*.21],
     [1,tiltAtPlate-circle,radius], [1.21,.64*tiltAtPlate-.31-circle,57+11*reach],
-    [1.47,-.94+.21*tiltAtPlate-circle,47], [1.73,-2.32-circle,51],
-    [1.99,-3.32-circle,74], [2.21,-3.66-circle,71],
+    [1.47,-.94+.21*tiltAtPlate-circle,47], [1.73,(homeView ? -2.63 : -2.32)-circle,51],
+    [1.99,(homeView ? -3.45 : -3.32)-circle,74], [2.21,-3.66-circle,71],
     [2.53,-3.33-circle,61], [2.76,-2.49-circle,66], [3,ready-circle,77]);
   const bat = s === 3 ? ready : angle;
   const onHandle = (d:number) => offset(grip,d*Math.cos(bat),d*Math.sin(bat));
@@ -153,7 +177,16 @@ export function batterPose(load: number, swing: number, aimX: number, aimHeight:
   return { hip,neck,head,shoulders,knees,feet,grip,tip,bat,
     elbows:[elbow(shoulders[0],hi,back,31),elbow(shoulders[1],lo,front,32)],
     torso: .95-.2*chest+.19*extend, turn: .22*hips+.58*chest+.2*extend-.16*prep,
-    headTilt: .11-.04*prep+.21*down+.17*chest-.38*wrap, toes:[pivot,heel] };
+    headTilt: .11-.04*prep+.21*down+.17*chest-.38*wrap-(homeView ? .11*chest+.07*wrap : 0),
+    toes:[pivot,heel],
+    ...(homeView ? {detail:{gaze:.24+.24*prep+.19*sight-.17*wrap,
+      coil:prep+hips-chest, brace, headPitch:.12*down+.06*prep-.12*wrap}} : {}),
+  };
+}
+
+/** Player-controlled home-run view; shares the exact contact path and time. */
+export function homerunBatterPose(load:number, swing:number, aimX:number, aimHeight:number, idle=0) {
+  return batterPose(load,swing,aimX,aimHeight,idle,true);
 }
 
 /** Pitcher's view. The ball crossing and the swing use the same time origin. */

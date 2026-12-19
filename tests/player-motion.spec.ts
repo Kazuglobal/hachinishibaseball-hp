@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  awayBatterPose, BARREL, batterPose, homePitcherPose, pitcherPose, swingPhase,
+  awayBatterPose, BARREL, batterPose, homerunBatterPose, homePitcherPose, pitcherPose, swingPhase,
   type BatPose, type Point,
 } from '../src/components/game-center/shared/player-motion';
 import { BATTING } from '../src/components/game-center/games/homerun-challenge/batting';
@@ -90,4 +90,44 @@ test('インパクトの前後に急ブレーキがかからず、構えに戻�
   expect(hit(1).grip[0]).toBeGreaterThan(hit(1).neck[0]+24);
   expect(Math.abs(hit(1).head[0]-hit(0).head[0])).toBeLessThan(10);
   expect(hit(3)).toEqual(batterPose(0,0,85,81));
+});
+
+test('ホームラン打者は前足を先に止め、腰から胸へ順に開いて打ち終える', () => {
+  for (const load of [.28,.65,1]) {
+    const p = (s:number) => homerunBatterPose(load,s,85,81);
+    expect(p(.19).detail!.brace).toBe(0);
+    for (const s of [.23,.31,.6,1,1.42,2]) expect(p(s).feet[1]).toEqual(p(.23).feet[1]);
+    expect(p(.31).hip[0]).toBeGreaterThan(p(.23).hip[0]);
+    const span = (s:number) => p(s).shoulders[1][0]-p(s).shoulders[0][0];
+    expect(span(.31)).toBeCloseTo(span(.23),9);
+    expect(span(1)).toBeLessThan(span(.31));
+    expect(p(1).detail!.brace).toBeCloseTo(1,9);
+    expect(Math.abs(p(1).headTilt-p(.55).headTilt)).toBeLessThan(.18);
+    expect(p(1.7).tip).not.toEqual(p(1).tip);
+    expect(p(3).feet).toEqual(homerunBatterPose(0,0,85,81).feet);
+  }
+});
+
+test('更新した打者も左・右と全コースで芯、手の届き方、時間を保つ', () => {
+  const distance=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  for (const sign of [1,-1]) for (const worldX of [-46.24,0,46.24])
+    for (const y of [31.4,81,130.6]) {
+      const x=85+sign*worldX;
+      const draw=(t:number)=>homerunBatterPose(.55,swingPhase(t,BATTING.swingLagMs),x,y);
+      sweetSpot(draw(0),[x,-y]);
+      let prev=draw(-130);
+      let maxStep=0,maxReach=0;
+      for(let t=-129;t<=795;t++) {
+        const p=draw(t);
+        maxStep=Math.max(maxStep,distance(prev.tip,p.tip));
+        for (const i of [0,1]) {
+          const gripOffset=i ? -3.4 : 4;
+          const hand:Point=[p.grip[0]+gripOffset*Math.cos(p.bat),p.grip[1]+gripOffset*Math.sin(p.bat)];
+          maxReach=Math.max(maxReach,distance(p.elbows[i],hand),distance(p.shoulders[i],p.elbows[i]));
+        }
+        prev=p;
+      }
+      expect(maxStep).toBeLessThan(6);
+      expect(maxReach).toBeLessThanOrEqual(32.00001);
+    }
 });

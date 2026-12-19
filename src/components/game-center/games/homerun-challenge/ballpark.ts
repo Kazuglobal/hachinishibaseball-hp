@@ -1,7 +1,7 @@
 import { handSign, type Hand } from '../../shared/handedness';
 import type { UniformId } from '../../shared/uniform-preference';
 import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
-import { batterPose, pitcherPose } from '../../shared/player-motion';
+import { homerunBatterPose, pitcherPose } from '../../shared/player-motion';
 import { paintBatter, paintPitcher } from '../../shared/player-art';
 import { clamp, FIELD, fenceDistanceAt, lerp, type PlayResult } from '../../shared/baseball-physics';
 import { flightPoint, moundPivotLock, moundFrontLock, randomStream } from './batting';
@@ -98,7 +98,7 @@ export function drawBallpark(c: Ctx, w: number, h: number, plateScale: number,
 export function drawBatter(c:Ctx,x:number,y:number,scale:number,load:number,swing:number,aimX:number,aimHeight:number,idle=0,uniform:UniformId='classic',hand:Hand='right') {
   const sign=handSign(hand);
   c.save(); c.translate(x,y); c.scale(sign*scale/100,scale/100);
-  paintBatter(c,batterPose(load,swing,sign*aimX,aimHeight,idle),false,swing>.72 && swing<1.25,swing>1.52 && swing<2.61,uniform,hand==='left');
+  paintBatter(c,homerunBatterPose(load,swing,sign*aimX,aimHeight,idle),false,false,swing>1.52 && swing<2.61,uniform,hand==='left');
   c.restore();
 }
 
