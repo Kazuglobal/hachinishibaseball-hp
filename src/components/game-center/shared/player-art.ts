@@ -3,6 +3,7 @@ import { BALLPARK_LIGHT } from './ballpark-light.generated';
 import type { BatPose, PitchPose, Point } from './player-motion';
 import type { UniformId } from './uniform-preference';
 import { CLASSIC_PINSTRIPE_MARK } from './photo-uniform-mark';
+import { paintPitcherFaceFront, paintPitcherNape } from './pitcher-face';
 export { CLASSIC_PINSTRIPE_MARK } from './photo-uniform-mark';
 
 /**
@@ -174,12 +175,37 @@ function light(c:C,w:number,k:number,palette:string[],mid=7) {
   return ramp(c,-w*k,mid+y,w*k,mid-y,palette);
 }
 
+const batterSkin = ['#66423c','#986453','#bd8769','#dec0a4'];
+let batterWeave: HTMLCanvasElement | undefined;
+/** A tiny reusable signed-value surface grain. No per-frame sampling, no
+ * sparkle, and it stays attached to the garment in the moving rig. */
+function surfaceGrain(c:C,outline:string,x:number,y:number,w:number,h:number,opacity:number) {
+  if (!batterWeave) {
+    const tile=document.createElement('canvas'); tile.width=32; tile.height=32;
+    const g=tile.getContext('2d');
+    if (!g) return;
+    const ink=g.createImageData(32,32);
+    let state=739;
+    for (let i=0;i<ink.data.length;i+=4) {
+      state=(Math.imul(state,1664525)+1013904223)>>>0;
+      const q=state>>>24, light=q>132;
+      ink.data[i]=light?242:33; ink.data[i+1]=light?226:51; ink.data[i+2]=light?207:66;
+      ink.data[i+3]=Math.min(120,Math.abs(q-128));
+    }
+    g.putImageData(ink,0,0); batterWeave=tile;
+  }
+  c.save(); c.clip(path(outline)); c.globalAlpha*=opacity;
+  c.drawImage(batterWeave,x,y,w,h); c.restore();
+}
+
 /** Back-of-helmet, jaw and neck overlap, even when the gaze leads the shoulders. */
 function portrait(c:C,p:Body,s:number,kit:Kit,helmet:boolean,dir:number,mirrored:boolean) {
+  const detail = 'detail' in p ? p.detail : undefined;
+  const tone = detail ? batterSkin : skin;
   const back = !helmet && kit!==away;
   const chin = add(p.head,-2*s*dir,5*s);
   const k=bone(c,add(p.neck,0,7*s),chin,s,20);
-  fill(c,light(c,9,k,skin),'M-7 2 Q-5 9 -7 22 L6 22 Q5 7 7 2 Q0 0 -7 2 Z');
+  fill(c,light(c,9,k,tone),'M-7 2 Q-5 9 -7 22 L6 22 Q5 7 7 2 Q0 0 -7 2 Z');
   fill(c,'#52263566','M-7 22 L6 22 L6 11 Q0 6 -7 12Z');
   c.restore();
   c.save(); c.translate(...p.neck);
@@ -187,17 +213,26 @@ function portrait(c:C,p:Body,s:number,kit:Kit,helmet:boolean,dir:number,mirrored
   neckline(c,kit);
   c.restore();
   c.save(); c.translate(...p.head); c.rotate(p.headTilt); c.scale(s*dir,s);
+  if (detail) c.transform(1-.21*detail.gaze,detail.headPitch*.26,.045+detail.headPitch*.19,1,detail.gaze,-.7*detail.gaze);
   // Profile: brow, nose, philtrum, lips, chin and mandible, not a round icon.
-  fill(c,ramp(c,-9,7,12,-2,skin),
-    'M-10 6 Q-14 -2 -9 -10 Q0 -16 9 -9 L10.7 -4 L10.5 -.4 Q10 .5 11 1.4 L13.3 4 Q13.6 5 11 5.3 L11.3 6.6 L10.9 7.1 L11.2 8 L10.3 8.8 Q11 11.5 9 12 L6.8 12.2 Q3 11 -1 8.7 L-6 8.6Z');
+  const face='M-10 6 Q-14 -2 -9 -10 Q0 -16 9 -9 L10.7 -4 L10.5 -.4 Q10 .5 11 1.4 L13.3 4 Q13.6 5 11 5.3 L11.3 6.6 L10.9 7.1 L11.2 8 L10.3 8.8 Q11 11.5 9 12 L6.8 12.2 Q3 11 -1 8.7 L-6 8.6Z';
+  fill(c,ramp(c,-8,9,13,-2,tone),face);
+  if (detail) {
+    const cheek=c.createRadialGradient(7,4,.4,7,4,6.6);
+    cheek.addColorStop(0,'#dfb590b0'); cheek.addColorStop(1,'#c5806700');
+    fill(c,cheek,face);
+    fill(c,ramp(c,0,4,1,13,['#64505200','#51353582']),
+      'M-6 7 Q1 6 6 8 Q9 10 10.1 9.2 L10 12 L6.8 12.2 Q3 11 -1 8.7 L-6 8.6Z');
+    surfaceGrain(c,face,-13,-11,27,24,.2);
+  }
   fill(c,'#68382f75','M-5 -5 Q4 -9 11 -5 L10.7 1 L6 .3 L3 5 L-1 4 L1 9 L-4 8Z');
-  fill(c,'#ffcc914f','M3 3 L9 1.3 L8 5 L5 7Z');
+  if (!detail) fill(c,'#ffcc914f','M3 3 L9 1.3 L8 5 L5 7Z');
   line(c,'#fbc791',.56,'M10.8 2 L12.7 4 M8.4 8 Q10 8.3 10.7 8');
   line(c,'#6b3931',.63,'M10 5 L11.7 4.9 M7.8 7 Q9.2 6.6 11 7 M8 9 L9.5 9.1');
   if(!back) {
-    fill(c,'#fff4dd','M5.6 .1 Q7.1 -.8 9.3 .25 Q7.9 1.7 5.6 .1Z');
-    oval(c,'#201a23',8,.29,.88,.95);
-    oval(c,'#fff9de',8.36,-.02,.25,.25);
+    fill(c,detail?'#dab99f':'#fff4dd','M5.6 .1 Q7.1 -.8 9.3 .25 Q7.9 1.7 5.6 .1Z');
+    oval(c,'#211b22',8+(detail?.gaze??0)*.45,.29,.84,detail ? .62 : .95);
+    if (!detail) oval(c,'#fff9de',8.36,-.02,.25,.25);
     line(c,'#261c24',.64,'M5.2 .2 Q6.9 -.8 9.45 .1');
     line(c,'#34211f',.98,'M4.2 -2 Q6.5 -2.8 9.3 -1.35');
     line(c,'#914c35',.37,'M6 1.4 L8.8 1.8 M8.9 1.9 L9.1 3.7');
@@ -222,8 +257,16 @@ function portrait(c:C,p:Body,s:number,kit:Kit,helmet:boolean,dir:number,mirrored
     // The grey/red kit has a navy batting helmet, but keeps the red field cap.
     const helmetColors = kit===scarlet ? striped.cap : kit.cap;
     fill(c,ramp(c,-3,-16,-8,7,helmetColors),crown);
-    fill(c,'#a1c2d444','M-12 -6 Q-10 -15 -.2 -15 Q8 -15 10 -10 Q2 -13 -1 -9 L-3 -7Z');
-    line(c,'#fff0c2d9',.65,'M-11 -10 Q-8 -14 -1 -14.6 M5 -14 L8 -12.5');
+    if (detail) {
+      const reflected=c.createRadialGradient(-5,-12,1,-5,-12,14);
+      reflected.addColorStop(0,'#b3c6d66b'); reflected.addColorStop(1,'#a9c5d400');
+      fill(c,reflected,crown);
+      line(c,'#b5cad266',.54,'M-10 -10 Q-8 -13 -2 -13.8 M2 -14 L3.2 -13.9 M6 -12.5 L8 -11.2');
+      surfaceGrain(c,crown,-17,-18,34,28,.15);
+    } else {
+      fill(c,'#a1c2d444','M-12 -6 Q-10 -15 -.2 -15 Q8 -15 10 -10 Q2 -13 -1 -9 L-3 -7Z');
+      line(c,'#fff0c2d9',.65,'M-11 -10 Q-8 -14 -1 -14.6 M5 -14 L8 -12.5');
+    }
     line(c,'#021428aa',1.2,'M-9 -7 L-6 -7 M-8 -4.6 L-5 -4.6 M-7 -2.4 L-5 -2.5');
     oval(c,'#9bb6cf55',-1,3.4,2.33,2.9,.16); oval(c,'#081423',-1,3.1,1.63,2.3,.16);
     line(c,kit===scarlet?striped.trim:kit.trim,.8,'M-1 9 Q1.7 11.4 6.4 12.1');
@@ -297,9 +340,24 @@ function leg(c:C,p:Body,i:0|1,s:number,dir:number,kit:Kit,side=0) {
   c.restore();
 }
 
+/** A jersey panel wraps away at the side; never leave a face-on number
+ * or chest crest centered on an edge-on body. */
+export function pitcherJerseyProjection(yaw:number) {
+  const face=Math.max(0,Math.cos(yaw));
+  const turn=Math.sin(yaw);
+  return {
+    x:-21*turn,
+    width:.07+.93*face,
+    opacity:Math.min(1,face*1.75),
+    side:Math.abs(turn),
+  };
+}
+
 /** Shirt follows the hip-to-neck axis. The raised shoulder and sleeve
  * follow their own contact points rather than rotating the whole shirt. */
 function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photoFront=false) {
+  const detail = 'detail' in p ? p.detail : undefined;
+  const delivery = 'delivery' in p ? p.delivery : undefined;
   const rot=Math.atan2(p.neck[0]-p.hip[0],p.hip[1]-p.neck[1]);
   c.save(); c.translate(...p.hip); c.rotate(rot);
   c.scale(s*p.torso, dist(p.neck,p.hip)/55);
@@ -340,6 +398,33 @@ function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photo
   line(c,'#4f55684a',.65,'M-19 -46 Q-15 -42 -17 -36 M-14 -23 Q-9 -18 -7 -14 M16 -19 L13 -13 M18 -8 L8 -3 M4 -3 Q-3 -7 -13 -5 M-15 -49 Q-14 -46 -9 -45');
   line(c,'#fff5d9a3',.56,'M-14 -16 L-6 -9 M-17 -3 Q-11 -3 -7 -4 M10 -5 Q13 -9 16 -9 M15 -49 L18 -44 M-7 -48 Q4 -46 12 -48');
   }
+  if (detail) {
+    // Fabric tension follows the belt-to-shoulder twist; low-frequency
+    // occlusion separates the ribs from the arms without a hard CGI rim.
+    c.save(); c.clip(path(shirt));
+    const edge=ramp(c,-23,-21,21,-28,['#3041507b','#46546c16','#faf0d812','#46506438']);
+    fill(c,edge,shirt);
+    c.save(); c.transform(1,0,-.14*detail.coil,1,-2.3*detail.coil,0);
+    fill(c,ramp(c,-13,-35,5,-18,['#3745500b','#52627551','#52627500']),
+      'M-22 -40 Q-17 -32 -1 -25 Q-7 -25 -13 -25 Q-9 -17 6 -12 Q-6 -12 -15 -22 Q-19 -28 -22 -40Z');
+    line(c,'#f1ecd86d',.57,'M-15 -35 Q-11 -29 -4 -29 M-9 -17 Q-4 -12 4 -11');
+    line(c,'#5261745e',.64,'M-13 -13 Q-4 -8 4 -9 M14 -32 Q11 -25 10 -19');
+    c.restore(); c.restore();
+    surfaceGrain(c,shirt,-24,-55,48,58,.21);
+  }
+  if(delivery && (delivery.drive>.05 || delivery.brace>.05)) {
+    // Cloth tension rotates through the ribs and settles into diagonal folds
+    // once the lead leg takes the load; the art geometry stays clipped.
+    c.save();c.clip(path(shirt));
+    const tension=delivery.drive*.33+delivery.brace*.49;
+    c.globalAlpha*=tension;
+    fill(c,ramp(c,-13,-41,7,-22,['#36414a67','#66718132','#7c706100']),
+      'M-22 -41 Q-15 -38 2 -31 Q-3 -30 9 -20 Q-4 -23 -13 -26Z');
+    fill(c,ramp(c,17,-19,-5,-4,['#32364185','#77716f46','#aaa39200']),
+      'M20 -28 Q13 -12 -7 -6 Q5 -7 12 -5 Q20 -11 20 -28Z');
+    line(c,'#f6e4c370',.64,'M-18 -38 Q-10 -33 -4 -33 M11 -14 Q5 -9 -4 -8');
+    c.restore();
+  }
   const profile=kit===away && 'chestYaw' in p ? Math.sin((p as PitchPose).chestYaw??0) : 0;
   if(tailored(kit)) {
     // A narrow hem frames the exposed ribbed undershirt at the neck.
@@ -354,8 +439,21 @@ function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photo
     line(c,kit.accent,.54,'M-8 -52 Q0 -48 8 -52'); c.restore();
   }
   const frontYaw=photoFront && 'chestYaw' in p ? p.chestYaw??0 : 0;
-  const frontShift=photoFront ? -Math.sin(frontYaw)*11 : 0;
-  const frontWidth=photoFront ? .36+.64*Math.max(0,Math.cos(frontYaw)) : 1;
+  const frontPanel=pitcherJerseyProjection(frontYaw);
+  const frontShift=photoFront ? frontPanel.x : 0;
+  const frontWidth=photoFront ? frontPanel.width : 1;
+  if(!('grip' in p) && 'chestYaw' in p && kit!==away) {
+    const rear=!photoFront;
+    const profile=pitcherJerseyProjection(p.chestYaw??0);
+    c.save();c.clip(path(shirt));
+    if(rear) c.scale(-1,1);
+    c.globalAlpha*=profile.side;
+    fill(c,ramp(c,-19,-41,13,-33,['#33405356','#33445310','#e5c6a425']),
+      'M-25 -55 H19 Q12 -42 9 -32 Q6 -19 12 2 H-25Z');
+    line(c,'#313c5168',1.15,'M2 -46 Q-5 -23 0 2');
+    line(c,'#e9d9bf64',.60,'M4 -46 Q-3 -23 2 2');
+    c.restore();
+  }
   if('grip' in p || photoFront) {
     // Roll front and back panels around the ribs, clipped to one silhouette.
     // The catcher's camera sees the chest before the stride, the number after.
@@ -364,6 +462,7 @@ function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photo
     c.save(); c.clip(path(shirt));
     if(back<1) {
       c.save(); c.translate(photoFront ? frontShift : 3+back*31,-1);
+      if(photoFront) c.globalAlpha*=frontPanel.opacity;
       c.transform(photoFront ? frontWidth : 1-.49*back,.12*back,0,1,0,0);
       if(tailored(kit)) {
         // The same knit continues across the lap; the top buttons catch light
@@ -407,7 +506,9 @@ function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photo
     // insignia on the yoke rather than drawing the front placket backwards.
     c.save();
     if(kit!==home) c.clip(path(shirt));
-    c.transform(1-Math.abs(p.turn)*.21,p.turn*.10,-p.turn*.11,1,-p.turn*7,-1);
+    const backPanel=pitcherJerseyProjection('chestYaw' in p ? p.chestYaw??0 : 0);
+    c.globalAlpha*=backPanel.opacity;
+    c.transform(backPanel.width,p.turn*.07,-p.turn*.08,1,backPanel.x,-1);
     if(mirrored) c.scale(-1,1);
     // The reference front crest is not printed on the back. Leave the
     // fitted back panel clear above the player's number.
@@ -563,7 +664,9 @@ function battingHand(c:C,center:Point,s:number,angle:number,kit:Kit,first:boolea
 
 function mitt(c:C,p:PitchPose,s:number) {
   c.save();c.translate(...p.glove);c.rotate(p.gloveTilt);
-  c.scale(s*(p.gloveFace===undefined?1:.62+.38*p.gloveFace),s);
+  const face=p.gloveFace===undefined?1:.62+.38*p.gloveFace;
+  const open=1-(p.delivery?.gloveClose??0);
+  c.scale(s*face*(1+.12*open),s*(1-.09*open));
   fill(c,ramp(c,-9,7,8,-12,['#482525','#80442a','#bc7342','#e8a65b']),
     'M-5 11 Q-12 8 -13 -4 Q-13 -11 -10 -11 L-6 -7 L-5 -14 Q-4 -17 -1 -15 Q2 -17 4 -14 Q8 -15 8 -11 Q12 -11 12 -7 L11 1 Q8 10 3 11Z');
   fill(c,'#521f1c94','M-11 -7 L-5 -2 L-2 3 L5 3 L7 -5 L4 7 L-4 7Z');
@@ -578,7 +681,8 @@ function mitt(c:C,p:PitchPose,s:number) {
 function throwingHand(c:C,p:PitchPose,s:number,held:boolean) {
   c.save(); c.translate(...p.hand);
   const forearm = Math.atan2(p.hand[1]-p.elbows[0][1],p.hand[0]-p.elbows[0][0]);
-  c.rotate(forearm+Math.PI*.5); c.scale(s,s);
+  const roll=p.delivery ? -.40*p.delivery.layback+.86*p.delivery.pronation : 0;
+  c.rotate(forearm+Math.PI*.5+roll); c.scale(s,s);
   fill(c,ramp(c,-5,2,5,-3,skin),'M-3 7 Q-6 3 -4 -2 L2 -3 L4 0 Q5 3 2.6 7Z');
   line(c,'#633828a3',.52,'M-3 4 Q.5 3 2 1 M-2 6 L2 5');
   if(held) {
@@ -590,8 +694,15 @@ function throwingHand(c:C,p:PitchPose,s:number,held:boolean) {
     line(c,'#f3b37d',1.28,'M-3.8 1.5 L-3.4 -.6 M3 3 L3.5 -.8 L2 -2.4 M1 3 L1.4 -.8 L.7 -3');
     line(c,'#ffdeaa',.5,'M2 .6 L2 -1 L1 -3 M3.8 -.4 L2.6 -2.4');
   } else {
-    line(c,'#a36247',1.66,'M-3 3 L-5 -.3 L-5 -2 M-3 1 L-4 -4 L-3 -6 M-1 1 L-1.6 -4 L0 -7.5 M1 1 L1 -4 L2.7 -7 M3 2 L3.5 -3 L4.7 -4.4');
-    line(c,'#f8bd8c',.97,'M-5 -.3 L-5 -2 M-3 1 L-4 -4 L-3 -6 M-1 1 L-1.6 -4 L0 -7.5 M1 1 L1 -4 L2.7 -7 M3 2 L3.5 -3 L4.7 -4.4');
+    // Finger extension at release gives way to a relaxed palm during deceleration.
+    const flex=1-(p.delivery?.pronation??1);
+    const fingers=`M-3 3 L-5 -.3 L${-5-flex} ${-2+flex}
+      M-3 1 Q-5 -3 -3 ${-5.7-1.1*flex}
+      M-1 1 Q-3 -3 0 ${-6.9-1.0*flex}
+      M1 1 Q.4 -4 2.4 ${-6.5-.8*flex}
+      M3 2 Q3.4 -2 4.6 ${-4.4-.6*flex}`;
+    line(c,'#a36247',1.66,fingers);
+    line(c,'#f0b387',.91,fingers);
   }
   c.restore();
 }
@@ -616,9 +727,18 @@ function lowerBody(c:C,p:Body,s:number,kit:Kit,dir:number,lighting:Light,ground?
       if(lift<22) contactShadow(c,[x+s*dir*4,floor],20*s,3.6*s,.56-lift*.025);
     }
   }
-  c.save(); c.translate(...p.hip); c.scale(s*(1-.42*side),s);
+  c.save(); c.translate(...p.hip); c.scale(s*(1-.42*Math.abs(side)),s);
   cloth(c,kit,ramp(c,-18,11,14,3,kit.pants),'M-18 -3 Q-21 10 -13 17 Q-1 21 13 16 Q19 9 18 -2Z','seat');
   c.restore();
+  if ('detail' in p && p.detail) {
+    // The supported leg has a tighter contact and the airborne cleat sheds it.
+    for (const i of [0,1] as const) {
+      const angle=p.toes[i], x=p.feet[i][0]+15*Math.cos(angle), y=p.feet[i][1]+15*Math.sin(angle);
+      const floor=i===0?-3:-11;
+      const weight=i===0?1-.65*p.detail.brace:.58+.42*p.detail.brace;
+      if(Math.abs(y-floor)<3) contactShadow(c,[x,floor+2],6,1.7,.33*weight);
+    }
+  }
   const near = 'grip' in p && dir===1 ? 0 : 1;
   leg(c,p,near?0:1,s,dir,kit,side); leg(c,p,near,s,dir,kit,side);
 }
@@ -651,9 +771,13 @@ export function paintBatter(c:C,p:BatPose,opponent=false,arc=false,wrapped=false
  * The rear camera must see the fitted cap's back seams and nape, not a
  * batter's profile. The bill only peeks out on the plate side of the head. */
 function pitchPortrait(c:C,p:PitchPose,s:number,kit:Kit,close:boolean,mirrored=false) {
+  const faceTone=['#714d48','#a67560','#c99476','#dbb18e'];
+  const key=(close?BALLPARK_LIGHT.pitching:BALLPARK_LIGHT.batting).keyX*(mirrored?-1:1);
   const k=bone(c,add(p.neck,0,6*s),add(p.head,-s,4*s),s,20);
-  fill(c,light(c,9,k,skin),'M-7 2 Q-5 9 -7 22 L6 22 Q5 7 7 2 Q0 0 -7 2 Z');
-  fill(c,'#52263578','M-7 22 L6 22 L6 11 Q0 6 -7 12Z');
+  fill(c,light(c,9,k,faceTone),'M-7 2 Q-5 9 -7 22 L6 22 Q5 7 7 2 Q0 0 -7 2 Z');
+  fill(c,ramp(c,0,18,0,6,['#5535449c','#66424c45','#76676800']),
+    'M-7 22 L6 22 L6 11 Q0 8 -7 11Z');
+  line(c,'#e4b69b5e',.49,close?'M-3 5 Q-1 9 1 13':'M4 5 Q1 9 -.2 14');
   c.restore();
   c.save(); c.translate(...p.neck);
   c.rotate(Math.atan2(p.neck[0]-p.hip[0],p.hip[1]-p.neck[1])); c.scale(s,s);
@@ -664,23 +788,12 @@ function pitchPortrait(c:C,p:PitchPose,s:number,kit:Kit,close:boolean,mirrored=f
   const side = Math.sin(yaw), width = .77 + .23 * Math.cos(yaw);
   const surface = (angle:number,radius:number) => Math.sin(yaw+angle)*radius;
   if(close) {
-    // Keep the back of the cap facing this camera as brim, ear and strap
-    // slide across a single curved silhouette; no profile sprite swap.
     const brim = surface(.48,13);
     const seam = surface(0,9);
     const band = surface(0,8);
     const bill = kit===scarlet?'#172339':kit.trim;
-    for(const dir of [-1,1] as const) {
-      const x=dir*(9.5+dir*side*.85);
-      const hp=.68+.32*dir*side;
-      oval(c,ramp(c,x-1,4,x+1,-2,skin),x,1.85,hp*1.55,3.1);
-      c.save(); c.globalAlpha*=.42+.3*dir*side;
-      oval(c,'#6c3c34',x+dir*.28,1.67,.49,1.68); c.restore();
-    }
+    paintPitcherNape(c,yaw,key);
     c.save(); c.scale(width,1);
-    fill(c,ramp(c,-9,4,11,-1,skin),'M-10 -2 Q-11 4 -8 7 L-6 9 Q1 12 7.5 10 Q11 8 11 -1Z');
-    fill(c,ramp(c,-8,10,8,-3,['#221e26','#423337','#161923']),
-      'M-11 -6 L11 -6 L10 1 L8 5 L6 5 L4.4 8.8 L2.6 8 L1.2 9 L-.5 8.6 L-2 9.5 L-3 8.8 L-5 9 L-8 8 L-9 6 L-10 5 L-11 0Z');
     const crown='M-11.8 .1 C-13 -8 -8 -13.2 -.5 -13.5 Q10 -14 11.6 -4 L11.9 -1.6 Q4 1 -3 1.2 L-10 .9Z';
     c.beginPath(); c.ellipse(brim,-4.4,7+Math.abs(side)*3,1.8,.06+side*.08,0,2*Math.PI);
     c.fillStyle=bill; c.fill();
@@ -707,35 +820,23 @@ function pitchPortrait(c:C,p:PitchPose,s:number,kit:Kit,close:boolean,mirrored=f
     }
     c.restore(); c.restore(); c.restore();
   } else {
-    // Project individual features across the cylinder as the pitcher
-    // coils and opens; the face is never swapped for a flat frontal sprite.
-    for(const dir of [-1,1] as const) {
-      const earX=dir*9.3+side*.64;
-      oval(c,skin[2],earX,1,1.35-dir*side*.55,3.1);
-    }
-    fill(c,ramp(c,-9+side*7,4,10,0,skin),'M-10 -5 L-9 5 L-5 10 Q0 14 5 10 L9 5 L10 -5Z');
-    fill(c,'#41293973','M-10 -5 H10 L8 2 L1 .8 L-8 3Z');
-    for(const dir of [-1,1] as const) {
-      const x=surface(dir*.41,10), projectedWidth=.6+.4*Math.cos(yaw+dir*.41);
-      const dy=dir*side*.42;
-      c.save(); c.translate(x,dy);
-      c.scale(projectedWidth,1);
-      oval(c,'#ebd9be',0,.35,1.77,.68);
-      oval(c,'#241e29',-side*.34,.45,.65,.72);
-      line(c,'#392827',.69,'M-2 -.85 L1.85 -1.04');
-      c.restore();
-    }
-    c.save(); c.translate(surface(0,9.8),0);
-    c.scale(.9+.1*width,1);
-    line(c,'#834a36',.62,'M0 1 L-1 4 L.87 4.32 M-2.25 7 L1.84 7.16');
-    c.restore();
-    fill(c,ramp(c,1+side*7,-13,-4,0,kit.cap),'M-11.7 -1 Q-12 -14 0 -14 Q12 -14 11.7 -1Z');
-    c.save();c.translate(surface(0,8),0);c.scale(width,1);
-    if(kit===photoStripe) photoBadge(c,0,-8.4,.43,.49,'#fffefa',mirrored);
+    paintPitcherFaceFront(c,yaw,key,p.delivery?.brace??0);
+    const frontCrown='M-11.5 -3.4 C-12.25 -11 -7.45 -14.3 -.7 -14.55 Q10 -14.1 11.77 -4.55 L11.5 -3.45 Q2.8 -2.85 -3.5 -3.2Z';
+    fill(c,ramp(c,key*6.3,-14.6,-key*4,-2.4,kit.cap),frontCrown);
+    const fabric=c.createRadialGradient(key*5,-12,.5,key*5,-12,11.8);
+    fabric.addColorStop(0,'#bacfdf35');fabric.addColorStop(1,'#889eae00');
+    fill(c,fabric,frontCrown);
+    c.save();c.clip(path(frontCrown));
+    c.translate(surface(0,7.9),0);c.scale(width,1);
+    line(c,'#c3cbd35f',.48,'M-7.2 -11.42 Q-2.9 -14.4 -.25 -14.28 Q4.8 -12.7 6.32 -4.13 M-.25 -14.28 Q-4.5 -10.7 -4.2 -4.1');
+    if(kit===photoStripe) photoBadge(c,0,-8.65,.42,.47,'#fffefa',mirrored);
     else fill(c,'#f4efe0','M-2 -9.8 H2.3 V-8 H.72 V-5.8 H-.73 V-8 H-2Z');
-    oval(c,kit.trim,side*6,-1.05,11.9,2.05,side*.11);
-    c.beginPath();c.ellipse(side*6,-1.55,10.9,1.66,side*.11,Math.PI,2*Math.PI);
-    c.strokeStyle=kit.accent;c.lineWidth=.48;c.stroke();
+    c.restore();
+    c.save();c.translate(side*5,-3.5);c.rotate(side*.10);
+    const visor='M-11.55 .05 Q-5 -2.46 5.1 -2.05 Q10.86 -1.92 12.32 -.65 Q12.6 .33 10.47 1.07 Q1.38 2.31 -9.9 1.4 Q-12.05 1.19 -11.55 .05Z';
+    fill(c,ramp(c,0,-2.4,0,2,[kit.cap[1],kit.trim,kit.cap[3]]),visor);
+    line(c,'#ccdce15e',.43,'M-9.86 .11 Q-3 -1.79 4.55 -1.39 Q9.95 -1.23 11 -.69');
+    line(c,'#24233170',.49,'M-9.85 1.19 Q-.34 2.02 8.72 1.21');
     c.restore();
   }
   c.restore();
@@ -748,9 +849,8 @@ export function paintPitcher(c:C,p:PitchPose,held:boolean,close=false,uniform:Un
   const lighting = close?BALLPARK_LIGHT.pitching:BALLPARK_LIGHT.batting;
   const depth=p.armDepth??1;
   const gloveDepth=close?0:(p.gloveDepth??1);
-  const twist=Math.sin(p.chestYaw ?? 0);
-  const closed=close?0:Math.sin(p.hipYaw ?? 0);
-  const shirtWidth=close?1-.11*Math.abs(twist):.44+.56*Math.abs(Math.cos(p.chestYaw??0));
+  const closed=Math.sin(p.hipYaw ?? 0);
+  const shirtWidth=1-(close?.43:.48)*(1-Math.max(0,Math.cos(p.chestYaw??0)));
   const shirtPose={...p,torso:p.torso*shirtWidth};
   const throwArm=()=>{
     arm(c,p.shoulders[0],p.elbows[0],p.hand,s,kit,true,false,mirrored);
@@ -763,11 +863,16 @@ export function paintPitcher(c:C,p:PitchPose,held:boolean,close=false,uniform:Un
   if(gloveDepth<1) gloveArm();
   if(depth<1) throwArm();
   if(close) {
-    contactShadow(c,[64,493],128,11,.35);
-    for(const i of [0,1]) {
-      const ground=i?449:492;
-      const height=ground-p.feet[i][1];
-      if(height<50) contactShadow(c,[p.feet[i][0]+7,ground],42,9,.55*(1-Math.max(0,height)/50));
+    const planted=p.delivery?.brace??0,trailLoad=p.delivery?.trailLoad??1;
+    // Separate the body cast from the cleat contacts. Contact pressure
+    // transfers to the forward cleat; the airborne trail shoe loses it.
+    contactShadow(c,[p.hip[0]-15,485-23*planted],96,12,.27);
+    for(const i of [0,1] as const) {
+      const ground=i ? p.leadGround??445 : 493;
+      const toe=p.toes[i], tipX=p.feet[i][0]+12*s*Math.cos(toe);
+      const clearance=Math.max(0,ground-p.feet[i][1]-Math.sin(toe)*11*s-7);
+      const pressure=i ? .46+.46*planted : .37+.56*trailLoad;
+      if(clearance<34) contactShadow(c,[tipX-3,ground],21+clearance*.29,5+clearance*.11,pressure*(1-clearance/34));
     }
   }
   lowerBody(c,p,s,kit,1,lighting,close?undefined:0,closed);

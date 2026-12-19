@@ -39,3 +39,12 @@ test('土を押す後ろ足は踵が上がってもつま先が滑らない', as
   }
   expect(moundShoeAnchor(body,field,initial,at,.5,[2,-6],0)).toEqual([2,-6]);
 });
+
+test('打席カメラの体は離球の直前に停止せず、同じ離球面を前進しながら通過する', () => {
+  const at=(t:number)=>moundDeliveryDepth(t,1.4), dt=.001;
+  const pre=(at(1)-at(1-dt))/dt, post=(at(1+dt)-at(1))/dt;
+  expect(at(1)).toBe(0);
+  expect(pre).toBeLessThan(-.5);
+  expect(post).toBeLessThan(-.5);
+  expect(Math.abs(pre-post)).toBeLessThan(.02);
+});
