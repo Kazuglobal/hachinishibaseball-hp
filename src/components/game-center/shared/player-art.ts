@@ -1,6 +1,6 @@
 import { PITCHER_ART_SCALE, PITCHER_HAND_BALL_RADIUS } from '../games/strike-pitching/pitch-model';
 import { BALLPARK_LIGHT } from './ballpark-light.generated';
-import type { BatPose, PitchPose, Point } from './player-motion';
+import { battingGripPoints, type BatPose, type PitchPose, type Point } from './player-motion';
 import type { UniformId } from './uniform-preference';
 import { CLASSIC_PINSTRIPE_MARK } from './photo-uniform-mark';
 import { paintPitcherFaceFront, paintPitcherNape } from './pitcher-face';
@@ -578,24 +578,28 @@ function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photo
   c.restore();
 }
 
-function arm(c:C,top:Point,elbow:Point,wrist:Point,s:number,kit:Kit,near:boolean,batter:boolean,mirrored:boolean) {
+function arm(c:C,top:Point,elbow:Point,wrist:Point,s:number,kit:Kit,near:boolean,batter:boolean,mirrored:boolean, layer:'all'|'upper'|'forearm'='all') {
   const uniformSleeves=tailored(kit);
   const longSleeves=batter || uniformSleeves;
   const body=longSleeves ? kit.knit : skin;
   const cuff=mix(top,elbow,kit===photoStripe?.62:uniformSleeves?.58:.53);
-  let k=bone(c,top,elbow,s,30);
-  fill(c,light(c,7,k,body,21),'M-6 2 Q-7 10 -6 18 L-4.9 29 Q-5 33 0 34 Q5.4 34 5.3 30 Q7 19 7 15.8 L6 1Z');
-  c.restore();
-  k=bone(c,elbow,wrist,s,26);
-  const forearm='M-5 0 Q-5 -4 0 -4.4 Q4.9 -4.3 5.3 0 Q7 6 4.7 14 L3.2 27 H-3.1 L-4.5 16 Q-6.3 8 -5 0Z';
-  fill(c,light(c,6,k,body,10),forearm);
-  if(uniformSleeves && !batter) {
-    // Bare wrist beyond the knit opening. Ball and mitt anchors do not move.
-    c.save(); c.clip(path(forearm));
-    fill(c,light(c,5,k,skin,23),'M-5.7 21.4 Q0 23.2 5.6 20.7 V30 H-5.7Z');
-    line(c,kit.knit[0],.76,'M-4.4 21.7 Q0 23 4.35 21.4');
-    line(c,kit.knit[2],.44,'M-4.05 20.6 Q.3 21.85 4.3 20.4');
+  let k:number;
+  if(layer!=='forearm') {
+    k=bone(c,top,elbow,s,30);
+    fill(c,light(c,7,k,body,21),'M-6 2 Q-7 10 -6 18 L-4.9 29 Q-5 33 0 34 Q5.4 34 5.3 30 Q7 19 7 15.8 L6 1Z');
     c.restore();
+  }
+  if(layer!=='upper') {
+    k=bone(c,elbow,wrist,s,26);
+    const forearm='M-5 0 Q-5 -4 0 -4.4 Q4.9 -4.3 5.3 0 Q7 6 4.7 14 L3.2 27 H-3.1 L-4.5 16 Q-6.3 8 -5 0Z';
+    fill(c,light(c,6,k,body,10),forearm);
+    if(uniformSleeves && !batter) {
+      // Bare wrist beyond the knit opening. Ball and mitt anchors do not move.
+      c.save(); c.clip(path(forearm));
+      fill(c,light(c,5,k,skin,23),'M-5.7 21.4 Q0 23.2 5.6 20.7 V30 H-5.7Z');
+      line(c,kit.knit[0],.76,'M-4.4 21.7 Q0 23 4.35 21.4');
+      line(c,kit.knit[2],.44,'M-4.05 20.6 Q.3 21.85 4.3 20.4');
+      c.restore();
   }
   line(c,'#141e333a',.86,'M-3.1 3 Q0 4 3 1 M-2 9 L-1.2 17');
   line(c,'#ffe5ba52',.62,'M2 6 Q4 10 1.3 20');
@@ -604,6 +608,8 @@ function arm(c:C,top:Point,elbow:Point,wrist:Point,s:number,kit:Kit,near:boolean
     line(c,kit.trim,.82,'M-4 21 Q.1 22.3 4 21');
   }
   c.restore();
+  }
+  if(layer==='forearm') return;
   k=bone(c,top,cuff,s*.9,17);
   const shell=kit===photoStripe
     ? 'M-8.9 16.6 Q-7.6 12.3 -9 8.7 C-12.2 -.25 -11.8 -10.7 -5.15 -12.4 Q1.5 -14.3 6.5 -10.9 Q9.6 -7.3 8.85 5.9 L9.7 12.4 L8.7 17.1 Q-1.1 19.45 -8.9 16.6Z'
@@ -641,24 +647,46 @@ function arm(c:C,top:Point,elbow:Point,wrist:Point,s:number,kit:Kit,near:boolean
   c.restore();
 }
 
-function bat(c:C,p:BatPose,s:number) {
+function bat(c:C,p:BatPose,s:number,part:'all'|'barrel'|'handle'='all') {
   const n=dist(p.grip,p.tip)/s;
   c.save(); c.translate(...p.grip); c.rotate(p.bat); c.scale(s,s);
-  c.save(); c.scale(n/80,1);
-  fill(c,ramp(c,0,3.6,0,-3.7,['#573523','#b47844','#deb174','#fff1c4','#cd8e4b']),
-    'M-1 -1.1 Q24 -.7 40 -2.5 Q48 -3.6 77 -3.6 Q80 -3.6 80 0 Q80 3.6 77 3.6 Q52 3.8 40 2.5 Q24 .7 -1 1.1Z');
-  line(c,'#7246256f',.44,'M35 -1.6 Q53 -2.5 74 -2.4 M34 .4 Q65 .1 78 1.6 M57 1 Q72 2 78 2');
-  line(c,'#65452d',.6,'M50 -2.9 V3 M52 -3 V3.1'); c.restore();
-  fill(c,'#212a38','M-12 -2.4 H-10 L-9 -1.4 H12 V1.4 H-9 L-10 2.4 H-12Z');
-  line(c,'#968772',.65,'M9 -1.5 L7 1.5 M11 -1.5 L9 1.5 M-7 -1.5 L-9 1.5');
+  if(part!=='handle') {
+    c.save(); c.scale(n/80,1);
+    fill(c,ramp(c,0,3.6,0,-3.7,['#573523','#b47844','#deb174','#fff1c4','#cd8e4b']),
+      'M-1 -1.1 Q24 -.7 40 -2.5 Q48 -3.6 77 -3.6 Q80 -3.6 80 0 Q80 3.6 77 3.6 Q52 3.8 40 2.5 Q24 .7 -1 1.1Z');
+    line(c,'#7246256f',.44,'M35 -1.6 Q53 -2.5 74 -2.4 M34 .4 Q65 .1 78 1.6 M57 1 Q72 2 78 2');
+    line(c,'#65452d',.6,'M50 -2.9 V3 M52 -3 V3.1'); c.restore();
+  }
+  if(part!=='barrel') {
+    fill(c,'#212a38','M-12 -2.4 H-10 L-9 -1.4 H12 V1.4 H-9 L-10 2.4 H-12Z');
+    line(c,'#968772',.65,'M9 -1.5 L11 1.5 M11 -1.5 L12 1.5 M-7 -1.5 L-5 1.5');
+    line(c,'#d7b98e',.85,'M-11.2 -2.15 V2.1');
+  }
   c.restore();
 }
-function battingHand(c:C,center:Point,s:number,angle:number,kit:Kit,first:boolean) {
-  c.save(); c.translate(...center); c.rotate(angle); c.scale(s,first?-s:s);
-  fill(c,ramp(c,-3,4,2,-4,white),'M-3 4 Q-5 2 -4 -3 Q-4 -4 -2 -4 L1.5 -4 Q4 -4 4 -1 L3 3 L.2 5Z');
-  fill(c,kit.trim,'M-3 4 L-3 2 L2 2 L3 3 Q0 5 -3 4Z');
-  line(c,'#594c4b',.52,'M-2 -3 L-2 0 M0 -4 L0 0 M2 -3 L2 0 M-3 -1 L1 1');
-  line(c,'#fff5df',1.65,'M-3 -1 Q0 -2 2 1');
+
+/** The cuff points back into its own arm; the padding and fingers curl
+ * around the bat. Keep the two silhouettes independently readable. */
+function battingWrist(c:C,center:Point,elbow:Point,s:number,kit:Kit) {
+  c.save();c.translate(...center);
+  c.rotate(Math.atan2(elbow[1]-center[1],elbow[0]-center[0]));c.scale(s,s);
+  fill(c,ramp(c,0,-3.1,0,3.1,[kit.knit[0],kit.knit[2],kit.knit[1]]),
+    'M-1 -3.1 Q4 -2.95 9.1 -3.55 L10 3.45 Q5 3.02 -1 3.1Z');
+  fill(c,ramp(c,0,-3,0,3.1,['#edefe5','#b9bfc0','#7d8a9d']),
+    'M-.7 -3.45 L4.6 -3.03 Q5.12 .45 4.4 3.25 L-.7 3.32Z');
+  line(c,kit.trim,.72,'M3.45 -2.7 Q4.15 .5 3.4 2.96');
+  c.restore();
+}
+function battingHand(c:C,center:Point,s:number,angle:number,kit:Kit,trail:boolean) {
+  c.save(); c.translate(...center); c.rotate(angle); c.scale(s,trail?-s:s);
+  const mitt=trail
+    ? 'M-3.48 3.6 Q-4.46 2.68 -4.0 -.9 L-3.76 -2.8 Q-3.34 -3.82 -2.26 -3.18 Q-1.67 -4.1 -.49 -3.47 Q.34 -4.13 1.37 -3.37 Q2.57 -3.83 3.38 -2.55 Q4.27 -.9 4.12 1.31 L3.56 2.98 Q2.1 4.05 -.72 4.17Z'
+    : 'M-3.72 3.23 Q-4.32 2.13 -4.1 .53 L-3.88 -2.24 Q-3.31 -3.62 -2.36 -3.13 Q-1.75 -4.12 -.53 -3.47 Q.44 -4.21 1.40 -3.32 Q2.65 -3.81 3.52 -2.24 Q4.19 -.85 4.14 .86 L3.55 2.79 Q2.46 4.27 .36 4.28Z';
+  fill(c,ramp(c,-1,-4,1,4,trail?['#fffdf1','#e4e4db','#9da9b7']:['#fffbec','#d6d9d0','#8391a0']),mitt);
+  line(c,'#303542da',.53,mitt);
+  fill(c,kit.trim,'M-3.1 2.93 Q.2 1.32 3.75 1.7 L3.25 2.79 Q1.27 4.02 -.7 3.73Z');
+  line(c,'#626463',.49,'M-2.4 -2.84 L-2.1 -.14 M-.61 -3.13 L-.34 -.25 M1.2 -2.9 L1.46 -.27 M2.9 -2.11 L3.06 -.18');
+  line(c,'#fff8e773',.74,'M-3.2 -.54 Q-.88 -1.01 2.7 -1.05');
   c.restore();
 }
 
@@ -747,24 +775,27 @@ export function paintBatter(c:C,p:BatPose,opponent=false,arc=false,wrapped=false
   c.save(); c.lineJoin=c.lineCap='round';
   const lighting = opponent?BALLPARK_LIGHT.pitching:BALLPARK_LIGHT.batting;
   lowerBody(c,p,s,kit,dir,lighting,opponent?278:0);
-  if(wrapped) bat(c,p,s);
-  const handle=(d:number)=>add(p.grip,Math.cos(p.bat)*s*d,Math.sin(p.bat)*s*d);
-  const hi=handle(4),lo=handle(-3.4);
-  // The near forearm passes over the chest during load. As the hands
-  // extend, the far sleeve falls behind the jersey instead of popping out.
-  const lead=()=>arm(c,p.shoulders[1],p.elbows[1],lo,s,kit,opponent,true,mirrored);
-  const trail=()=>arm(c,p.shoulders[0],p.elbows[0],hi,s,kit,!opponent,true,mirrored);
-  const far=opponent?trail:lead;
-  far();
+  if(wrapped) bat(c,p,s,'barrel');
+  const {trail,lead}=battingGripPoints(p.grip,p.bat,s);
+  // The far upper arm recedes behind the jersey, but its forearm crosses
+  // in front of the torso to reach the handle. The final cuffs bridge the
+  // grip even when the far arm briefly passes behind the helmet.
+  const farSide=opponent?0:1, nearSide=opponent?1:0, hands=[trail,lead] as const;
+  const limb=(i:number,near:boolean,layer:'all'|'upper'|'forearm'='all')=>
+    arm(c,p.shoulders[i],p.elbows[i],hands[i],s,kit,near,true,mirrored,layer);
+  limb(farSide,false,'upper');
   torso(c,p,s,kit,lighting,mirrored);
+  limb(farSide,false,'forearm');
   portrait(c,p,s,kit,true,dir,mirrored);
-  (opponent?lead:trail)();
+  limb(nearSide,true);
   if(arc) {
     c.beginPath(); c.arc(...p.grip,dist(p.grip,p.tip)*.85,p.bat,p.bat+.43);
     c.strokeStyle='#ffead441'; c.lineWidth=s*3; c.stroke();
   }
-  if(!wrapped) bat(c,p,s);
-  battingHand(c,hi,s,p.bat,kit,true); battingHand(c,lo,s,p.bat,kit,false);
+  bat(c,p,s,wrapped?'handle':'all');
+  // Both wrists and their fingers must stay visible on the same handle.
+  for(const i of [farSide,nearSide]) battingWrist(c,hands[i],p.elbows[i],s,kit);
+  for(const i of [farSide,nearSide]) battingHand(c,hands[i],s,p.bat,kit,i===0);
   c.restore();
 }
 /** These two views look down the same pitching lane from opposite ends.

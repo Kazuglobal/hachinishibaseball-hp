@@ -67,6 +67,13 @@ function elbow(shoulder: Point, hand: Point, hint: Point, radius: number): Point
 }
 
 export const FOLLOW_MS = 220;
+/** The trailing hand is up the handle, the leading hand sits by the
+ * knob. Both rendering and elbow solving use exactly these bat-local anchors.
+ * Handedness mirrors the whole rig, not the slot order. */
+export function battingGripPoints(grip:Point,angle:number,scale=1) {
+  const dx=Math.cos(angle)*scale,dy=Math.sin(angle)*scale;
+  return {trail:offset(grip,4.7*dx,4.7*dy),lead:offset(grip,-4.8*dx,-4.8*dy)};
+}
 export const BARREL = .85;
 /** 0 = waiting, 1 = contact, 2 = finish, 3 = back to ready. */
 export function swingPhase(ms: number, contactMs: number) {
@@ -148,13 +155,13 @@ export function batterPose(load: number, swing: number, aimX: number, aimHeight:
       [0,5-10*prep,-131-5*prep+breath*1.25], [.2,5,-135], [.43,11,-125+3*low],
       [.68,lerp(16,gx,.34),lerp(-115,gy,.49)], [.88,gx*.78+2,gy+1.5],
       [1,gx,gy], [1.24,62+11*reach,-109+17*low], [1.46,53+8*reach,-137+7*low],
-      [1.70,32,-151], [1.91,13,-145], [2.18,8,-137], [2.47,12,-122],
+      [1.70,35,-139], [1.91,19,-137], [2.18,8,-137], [2.47,12,-122],
       [2.74,19,-119], [3,5,-131+breath*1.25])
     : track(s,
       [0,27-10*prep,-136-6*prep+breath*1.6], [.2,17,-140], [.43,19,-128+3*low],
       [.68,lerp(17,gx,.35),lerp(-118,gy,.53)], [.88,gx*.78+2,gy+1.5],
       [1,gx,gy], [1.24,61+12*reach,-109+17*low], [1.46,57+8*reach,-133+7*low],
-      [1.72,44,-154], [1.97,24,-146], [2.18,17,-141], [2.47,14,-128],
+      [1.72,45,-143], [1.97,25,-138], [2.18,17,-141], [2.47,14,-128],
       [2.74,33,-119], [3,27,-136+breath*1.6]);
   // Separate angular travel from foreshortening. A lagging barrel sweeps
   // below the hands, rises through the plate and rolls over the lead shoulder.
@@ -169,7 +176,8 @@ export function batterPose(load: number, swing: number, aimX: number, aimHeight:
     [2.53,-3.33-circle,61], [2.76,-2.49-circle,66], [3,ready-circle,77]);
   const bat = s === 3 ? ready : angle;
   const onHandle = (d:number) => offset(grip,d*Math.cos(bat),d*Math.sin(bat));
-  const tip = onHandle(length), hi = onHandle(4), lo = onHandle(-3.4);
+  const tip = onHandle(length);
+  const hands = battingGripPoints(grip,bat);
   // Keep the lead arm long through contact. Slot the rear elbow to the ribs
   // before extension, then fold both arms only as the barrel wraps behind.
   const back = track(s,[0,4-6*prep,-110-3*prep],[.36,1,-108],[.71,12,-94+8*low],
@@ -179,7 +187,7 @@ export function batterPose(load: number, swing: number, aimX: number, aimHeight:
     [1,gx*.59-2,gy*.54-63+6*low],[1.28,27+11*reach,-120+12*low],
     [1.63,12,-116],[1.93,-7,-123],[2.19,-11,-116],[2.63,29,-104],[3,41,-113]);
   return { hip,neck,head,shoulders,knees,feet,grip,tip,bat,
-    elbows:[elbow(shoulders[0],hi,back,31),elbow(shoulders[1],lo,front,32)],
+    elbows:[elbow(shoulders[0],hands.trail,back,31),elbow(shoulders[1],hands.lead,front,32)],
     torso: .95-.2*chest+.19*extend, turn: .22*hips+.58*chest+.2*extend-.16*prep,
     headTilt: .11-.04*prep+.21*down+.17*chest-.38*wrap-(homeView ? .11*chest+.07*wrap : 0),
     toes:[pivot,heel],
