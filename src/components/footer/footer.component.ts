@@ -1,6 +1,7 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
+import { PushNotificationService } from '../../services/push-notification.service';
 
 @Component({
   selector: 'app-footer',
@@ -8,7 +9,9 @@ import { CommonModule } from '@angular/common';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, RouterLink]
 })
-export class FooterComponent {
+export class FooterComponent implements OnInit {
+  readonly pushService = inject(PushNotificationService);
+
   sitemap = [
     { title: '野球部について', links: ['会長挨拶'] },
     { title: '活動報告', links: ['イベントレポート', '支援活動'] },
@@ -17,4 +20,8 @@ export class FooterComponent {
     { title: '現役チームへ支援', links: [] },
     { title: 'お問い合わせ', links: [] }
   ];
+
+  ngOnInit(): void {
+    void this.pushService.init();
+  }
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hachinishi-ob-pwa-v1';
+const CACHE_NAME = 'hachinishi-ob-pwa-v2';
 const PRECACHE_URLS = [
   '/',
   '/manifest.webmanifest',
@@ -77,4 +77,58 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
+});
+
+// Web Push notification handler
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: '八戸西高等学校野球OB会',
+    body: '新しいお知らせがあります。',
+    url: '/',
+    tag: 'hachinishi-ob-news',
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      payload = {
+        title: parsed.title || payload.title,
+        body: parsed.body || payload.body,
+        url: parsed.url || '/',
+        tag: parsed.tag || payload.tag,
+      };
+    } catch {
+      payload.body = event.data.text() || payload.body;
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/favicon-192x192.png',
+      badge: '/favicon-192x192.png',
+      tag: payload.tag,
+      data: { url: payload.url },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = event.notification?.data?.url || '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) {
+          client.focus();
+          if ('navigate' in client) {
+            return client.navigate(targetUrl);
+          }
+          return client;
+        }
+      }
+      return self.clients.openWindow(targetUrl);
+    })
+  );
 });

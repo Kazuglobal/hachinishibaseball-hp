@@ -12,6 +12,42 @@
         <a href="https://www.google.com/maps/search/?api=1&query=%E9%9D%92%E6%A3%AE%E7%9C%8C%E5%85%AB%E6%88%B8%E5%B8%82%E5%A4%A7%E5%AD%97%E5%B0%BB%E5%86%85%E7%94%BA%E5%AD%97%E4%B8%AD%E6%A0%B9%E5%B8%8214" target="_blank" rel="noopener noreferrer" class="inline-block mt-4 bg-gray-100 text-[#333] font-bold py-2 px-4 text-sm hover:bg-white transition-colors">
           Google Map
         </a>
+
+        <!-- 更新通知（Web Push） -->
+        @if (pushService.status() === 'disabled' || pushService.status() === 'subscribed' || pushService.status() === 'busy' || pushService.status() === 'ios-needs-install' || pushService.status() === 'denied') {
+          <div class="mt-5 pt-4 border-t border-gray-600">
+            @if (pushService.status() === 'disabled') {
+              <button
+                type="button"
+                (click)="pushService.subscribe()"
+                class="inline-flex items-center gap-2 bg-[#1d4e89] hover:bg-[#2563a8] text-white font-bold py-2 px-4 text-xs rounded transition-colors"
+              >
+                <span>更新通知をONにする</span>
+              </button>
+            } @else if (pushService.status() === 'subscribed') {
+              <button
+                type="button"
+                (click)="pushService.unsubscribe()"
+                class="inline-flex items-center gap-2 bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-4 text-xs rounded transition-colors"
+              >
+                <span>更新通知をOFFにする</span>
+              </button>
+            } @else if (pushService.status() === 'busy') {
+              <span class="text-xs text-gray-300">処理中...</span>
+            } @else if (pushService.status() === 'ios-needs-install') {
+              <p class="text-xs text-gray-300 leading-relaxed">
+                iPhoneで通知を受け取るには、Safariの共有ボタン →「ホーム画面に追加」から開いてください。
+              </p>
+            } @else if (pushService.status() === 'denied') {
+              <p class="text-xs text-gray-400 leading-relaxed">
+                通知がブラウザでブロックされています（設定から許可できます）。
+              </p>
+            }
+            @if (pushService.feedback()) {
+              <p class="mt-2 text-xs text-gray-200">{{ pushService.feedback() }}</p>
+            }
+          </div>
+        }
       </div>
       <!-- Sitemap -->
       <div class="md:col-span-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-8">
