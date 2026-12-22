@@ -1,0 +1,27 @@
+{
+  "name": "八戸西高等学校野球OB会",
+  "short_name": "八戸西野球OB会",
+  "description": "八戸西高等学校野球部OB会の公式サイト・アプリ。活動報告、試合結果、OB活躍情報、現役チームへの支援情報を掲載。",
+  "lang": "ja",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F8F8F7",
+  "theme_color": "#F8F8F7",
+  "icons": [
+    {
+      "src": "/favicon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
