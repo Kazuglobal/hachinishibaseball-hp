@@ -82,6 +82,25 @@
             <p class="text-base sm:text-lg font-bold text-[#002D62] mb-1 sm:mb-2">納入金額</p>
             <p class="text-2xl sm:text-3xl font-bold text-gray-800">年間 5,000円</p>
           </div>
+          <!-- 年会費振込先 口座番号の訂正 -->
+          <div class="border-2 border-[#B31B1B] bg-red-50 rounded-lg p-3 sm:p-4 mb-4 sm:mb-6 text-left" data-testid="bank-account-correction">
+            <p class="text-sm sm:text-base font-bold text-[#B31B1B] mb-1 text-center">【お詫びと訂正】振込先の口座番号</p>
+            <p class="text-xs sm:text-sm text-gray-700 leading-relaxed mb-2">
+              12月上旬に郵送したご案内ハガキの口座番号に誤りがありました。ご迷惑をおかけし、深くお詫び申し上げます。お振込みは下記の口座へお願いいたします。
+            </p>
+            <div class="bg-white rounded p-2 sm:p-3 text-center text-gray-800">
+              <p class="text-xs sm:text-sm">青い森信用金庫　湊支店　普通預金</p>
+              <p class="font-bold text-[#002D62]"><span class="text-xs sm:text-sm mr-2">正しい口座番号</span><span class="text-2xl sm:text-3xl tracking-wider whitespace-nowrap">0486104</span></p>
+              <p class="text-xs text-gray-600">（ハガキ記載の誤った番号：<s>04867104</s>）</p>
+              <p class="text-[11px] sm:text-xs mt-1 break-all">名義：ハチノヘニシコウトウガツコウコウシキヤキユウブオービーカイ</p>
+            </div>
+            <a
+              routerLink="/activity/bank-account-correction-2026"
+              (click)="closeSupportPopup()"
+              class="block mt-2 text-center text-xs sm:text-sm font-semibold text-[#002D62] underline">
+              お詫びと訂正の詳細を見る
+            </a>
+          </div>
           <div class="flex flex-col sm:flex-row gap-2 sm:gap-3">
             <a 
               routerLink="/support" 
