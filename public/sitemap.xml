@@ -116,8 +116,15 @@
 
   <!-- Activity Detail Pages (All Activities) -->
   <url>
+    <loc>https://hachinohenishibaseball.com/activity/bank-account-correction-2026</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
     <loc>https://hachinohenishibaseball.com/activity/ob-general-meeting-2027</loc>
-    <lastmod>2026-11-20</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
