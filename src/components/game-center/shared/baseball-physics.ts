@@ -1,3 +1,6 @@
+import type { Handedness } from './handedness';
+import { BASE_PATH, fieldingHitChance, readDefense, type FieldingRoute } from './field-defense';
+
 /**
  * 野球ミニゲーム共通の「リアル野球」モデル
  * ------------------------------------------------------------------
@@ -20,7 +23,7 @@ export const FIELD = {
   /** 投手板から本塁までの距離 */
   MOUND_TO_PLATE: 18.44,
   /** 塁間 */
-  BASE_PATH: 27.43,
+  BASE_PATH,
   /** ストライクゾーン幅（本塁幅＋ボール2個分） */
   ZONE_WIDTH: 0.578,
   /** ストライクゾーン下端（膝下）: 身長175cmの打者基準 */
@@ -464,7 +467,25 @@ export type PlayOutcome =
   | 'strikeout'
   | 'walk';
 
+/** Store the inputs to the final pitch. No video, frame buffer or play RNG
+ * is required to re-project the same delivery at a different resolution. */
+export interface Delivery {
+  view:'box'|'mound';
+  pitch:PitchType;
+  speed:number;
+  actual:ZonePoint;
+  aim:ZonePoint;
+  hands:Handedness;
+  windupMs:number;
+  flightMs:number;
+  timingMs:number;
+  jersey:number;
+  photoPitcher?:boolean;
+}
+
 export interface PlayResult {
+  delivery?:Delivery;
+  backspin?:number;
   outcome: PlayOutcome;
   battedType: BattedBallType | null;
   exitVelocityKmh: number;
@@ -475,6 +496,13 @@ export interface PlayResult {
   hangTime: number;
   trajectory: BattedBallTrajectory | null;
   barrel: boolean;
+  fielding?: FieldingRoute;
+  /** Runners and outs before this ball was put in play. */
+  basesBefore?: boolean[];
+  runnerSpeeds?: readonly number[];
+  runnerNumbers?: readonly number[];
+  outsBefore?: number;
+  doublePlay?: boolean;
 }
 
 /** フェンスの真上の1点を前後の軌跡サンプルから補間する。着地後の転がりは含めない。 */
@@ -488,18 +516,18 @@ export function fenceCrossing(traj: BattedBallTrajectory, sprayAngleDeg: number)
 }
 
 /** 打球のパラメータから打席結果を決定する */
-export function resolveBattedBall(contact: ContactResult, random: () => number = Math.random): PlayResult {
+export function resolveBattedBall(contact: ContactResult, random: () => number = Math.random, runnerSpeeds?:readonly number[]): PlayResult {
   const traj = simulateBattedBall(contact.exitVelocityKmh, contact.launchAngleDeg, contact.backspin);
   const battedType = classifyBattedBall(contact.launchAngleDeg);
   const barrel = isBarrel(contact.exitVelocityKmh, contact.launchAngleDeg);
 
   // ゴロは転がる距離を含めて「打球到達距離」として表示する
   const reportedDistance = battedType === 'ground'
-    ? groundBallRoll(contact.exitVelocityKmh, traj.distance)
+    ? Math.min(groundBallRoll(contact.exitVelocityKmh, traj.distance), fenceDistanceAt(contact.sprayAngleDeg)-.4)
     : traj.distance;
 
   const base: Omit<PlayResult, 'outcome'> = {
-    battedType,
+    battedType,runnerSpeeds,backspin:contact.backspin,
     exitVelocityKmh: contact.exitVelocityKmh,
     launchAngleDeg: contact.launchAngleDeg,
     sprayAngleDeg: contact.sprayAngleDeg,
@@ -518,7 +546,7 @@ export function resolveBattedBall(contact: ContactResult, random: () => number =
   const fence = fenceDistanceAt(contact.sprayAngleDeg);
   const crossing = fenceCrossing(traj, contact.sprayAngleDeg);
   if (crossing) {
-    if (crossing.h > FIELD.FENCE_HEIGHT) return { ...base, outcome: 'homerun' };
+    if (crossing.h > FIELD.FENCE_HEIGHT) return { ...base, distance: Math.round(traj.distance), outcome: 'homerun' };
     // 最高到達点ではなく、フェンス位置における高さ。越え損ねた打球は壁直撃扱い。
     const clipped = {
       ...traj,
@@ -530,8 +558,10 @@ export function resolveBattedBall(contact: ContactResult, random: () => number =
       trajectory: clipped, hangTime: Math.round(crossing.t * 100) / 100 };
   }
 
-  // 安打判定（打球種別ごとのBABIPに準拠）
-  if (random() < hitProbability(battedType, contact.exitVelocityKmh, traj.distance)) {
+  base.fielding = readDefense(traj,contact.sprayAngleDeg,
+    battedType === 'ground' ? Math.max(reportedDistance, traj.distance) : undefined,runnerSpeeds?.[0]);
+  const probability = hitProbability(battedType,contact.exitVelocityKmh,traj.distance);
+  if (random() < fieldingHitChance(probability,base.fielding)) {
     // 安打の内訳は実際の割合に合わせる（単打が約7割、三塁打はごくまれ）
     const roll = random();
     const deep = battedType !== 'ground' && traj.distance > fence - 12;
@@ -543,7 +573,11 @@ export function resolveBattedBall(contact: ContactResult, random: () => number =
     return { ...base, outcome: 'single' };
   }
 
-  return { ...base, outcome: 'out' };
+  const intercepted = base.fielding.point;
+  // A low drive caught on the fly is a lineout, even below ten degrees.
+  const onFly = battedType==='ground' && intercepted.t < traj.hangTime && intercepted.h>.10;
+  return { ...base, outcome: 'out', battedType:onFly?'liner':battedType, distance: Math.round(intercepted.d),
+    hangTime: Math.round(Math.min(traj.hangTime,intercepted.t)*100)/100 };
 }
 
 export const OUTCOME_LABEL: Record<PlayOutcome, string> = {
@@ -584,6 +618,22 @@ export const BATTER_LINEUP: BatterProfile[] = [
   { name: '9番 投手', average: 0.15, power: 0.15, eye: 0.40, contact: 0.60 },
 ];
 
+/** The hitter can sit on a repeated pitch, but changes of speed and eye level
+ * force a new read. Only information seen in the current plate appearance counts. */
+export interface SeenPitch { pitch: PitchType; actual: ZonePoint; speedKmh: number }
+export function readPitchSequence(seen: readonly SeenPitch[], next: SeenPitch): number {
+  const last = seen.at(-1);
+  if (!last) return 0;
+  const gap = (p: SeenPitch) => Math.hypot(next.actual.x - p.actual.x, next.actual.y - p.actual.y);
+  const repeated = (p: SeenPitch) => next.pitch.id === p.pitch.id;
+  const close = clamp(1-gap(last)/.96,0,1);
+  const familiar = seen.slice(-4,-1).filter(p => repeated(p) && gap(p)<.64).length;
+  const speedGap = clamp((Math.abs(next.speedKmh-last.speedKmh)-6)/21,0,1);
+  const eyeShift = clamp((Math.abs(next.actual.y-last.actual.y)-.65)/1.12,0,1);
+  return clamp((repeated(last) ? .23 + close*.39 : .11*close) + familiar*.17
+    - speedGap*.55 - eyeShift*.28,-.75,1);
+}
+
 /**
  * 打者が振るかどうかを判定する。
  * 実際の打者はストライクゾーン内は7割前後振り、ボール球でもゾーンに近いほど手を出す（チェイス率）。
@@ -594,6 +644,7 @@ export function batterWillSwing(
   pitch: PitchType,
   strikeCount: number,
   ballCount: number,
+  anticipation = 0,
 ): boolean {
   const dist = Math.max(Math.abs(location.x), Math.abs(location.y));
   let swingChance: number;
@@ -611,7 +662,9 @@ export function batterWillSwing(
   if (strikeCount >= 2) swingChance += 0.22;
   if (ballCount >= 3 && dist > 1) swingChance -= 0.18;
 
-  return Math.random() < Math.max(0, Math.min(0.97, swingChance));
+  // A recognized pitch is easier both to attack in the zone and to take outside it.
+  swingChance += anticipation * (dist <= 1 ? .12 : -.14);
+  return Math.random() < clamp(swingChance,0,.97);
 }
 
 /** 打者が振った結果（空振り / ファウル / インプレー）を返す */
@@ -620,6 +673,8 @@ export function batterSwingResult(
   location: ZonePoint,
   pitch: PitchType,
   speedKmh: number,
+  anticipation = 0,
+  batterSide: 1 | -1 = 1,
 ): { kind: 'whiff' | 'foul' | 'inplay'; result?: PlayResult } {
   const dist = Math.max(Math.abs(location.x), Math.abs(location.y));
 
@@ -627,18 +682,18 @@ export function batterSwingResult(
   // （実際の空振り率は1スイングあたり2〜3割）
   const whiffBase = 0.30 + Math.max(0, dist - 0.4) * 0.38 + pitch.deception * 0.20
     + Math.max(0, speedKmh - 132) * 0.008;
-  const whiffChance = Math.max(0.06, Math.min(0.85, whiffBase * (1.35 - batter.contact)));
+  const whiffChance = Math.max(0.06, Math.min(0.85, whiffBase * (1.35 - batter.contact) - anticipation * .145));
   if (Math.random() < whiffChance) return { kind: 'whiff' };
 
   // ファウル率: 芯を外した当たり（実際もスイングの3〜4割はファウル）
-  const foulChance = 0.34 + Math.max(0, dist - 0.6) * 0.2;
+  const foulChance = 0.34 + Math.max(0, dist - 0.6) * 0.2 - anticipation * .11;
   if (Math.random() < foulChance) return { kind: 'foul' };
 
   // インプレー: 打者の能力と投球コースから打球を生成
   // 甘いコース（ゾーン中央）ほど芯で捉えられるが、完璧に捉えられることはまれ
   const centerness = Math.max(0, 1 - dist);
   const skill = 0.34 + batter.average * 0.85;
-  const quality = Math.min(0.94, centerness * skill + Math.random() * 0.3 * skill);
+  const quality = clamp(centerness * skill + Math.random() * .3 * skill + anticipation * .26, .02, .94);
   // 引っ張り傾向。実際の打者、とくに長距離打者は引っ張った打球で本塁打を打つ
   const pullBias = -(6 + batter.power * 16);
   const timingErrorMs = pullBias
@@ -654,12 +709,12 @@ export function batterSwingResult(
   const contact = computeContact({
     timingErrorMs,
     verticalMissCm,
-    power: 0.82 + batter.power * 0.26,
+    power: 0.82 + batter.power * 0.26 + anticipation * .055,
     pitchSpeedKmh: speedKmh,
   });
   if (contact.whiff) return { kind: 'foul' };
 
-  const result = resolveBattedBall(contact);
+  const result = resolveBattedBall({ ...contact, sprayAngleDeg: contact.sprayAngleDeg * batterSide });
   if (result.outcome === 'foul') return { kind: 'foul' };
   return { kind: 'inplay', result };
 }

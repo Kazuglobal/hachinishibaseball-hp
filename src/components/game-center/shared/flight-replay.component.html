@@ -1,0 +1,55 @@
+@if (clips.length) {
+  <button class="watch" type="button" (click)="open()">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v6h6M4 12a8 8 0 1 1 3 6"/><path d="m11 9 5 3-5 3z"/></svg>
+    打球リプレイ <small>{{clips.length}} 本</small>
+  </button>
+  <dialog #dialog aria-labelledby="replay-title" (close)="closed()" (keydown)="$event.stopPropagation()">
+    <div class="head">
+      <h2 id="replay-title">打球リプレイ</h2>
+      <button type="button" (click)="dialog.close()" autofocus>閉じる ×</button>
+    </div>
+    @let current = clips[selected()];
+    @let time = timeline();
+    <div class="stage">
+      <canvas #screen aria-label="記録された投球とスイング、打球の軌道と守備"></canvas>
+      @if (fraction()<time.cut && current?.play?.delivery; as d) {
+        <div class="stamp"><strong>REPLAY</strong><span>{{d.pitch.name}}　{{d.speed}} km/h</span></div>
+      }
+    </div>
+    <div class="body">
+      @if (current) {
+        <div class="head details">
+          <span>{{current.label}}　<b>{{labels[current.play.outcome]}}</b></span>
+          <span>{{direction(current.play.sprayAngleDeg)}}　{{current.play.distance}} m</span>
+        </div>
+      }
+      <div class="scrub">
+        @if(time.impact){ <i aria-hidden="true" [style.left.%]="time.impact*100"></i> }
+        <input #slider type="range" min="0" max="1" step=".001" [value]="fraction()"
+        (input)="seek(slider.valueAsNumber)" aria-label="リプレイ位置"
+        [attr.aria-valuetext]="(fraction()*100).toFixed(0) + '%'">
+      </div>
+      <div class="transport">
+        <button class="run" type="button" (click)="toggle()">{{playing() ? '一時停止' : fraction() >= 1 ? 'もう一度再生' : '再生'}}</button>
+        <button type="button" (click)="slow.set(!slow())" [attr.aria-pressed]="slow()">0.5倍速</button>
+        <button type="button" (click)="lens()" [attr.aria-pressed]="wide()">全景</button>
+      </div>
+      <div class="precision">
+        <button type="button" [disabled]="fraction()<=0" (click)="step(-1)">◀ 1コマ</button>
+        @if(time.impact) {
+          <button type="button" class="impact" (click)="impact()">インパクト</button>
+        }
+        <button type="button" [disabled]="fraction()>=1" (click)="step(1)">1コマ ▶</button>
+      </div>
+      @if (clips.length > 1) {
+        <div class="roll" role="group" aria-label="打球を選択">
+          @for (clip of clips; track $index) {
+            <button type="button" [attr.aria-pressed]="selected() === $index" (click)="choose($index)">
+              {{clip.label}} <b>{{labels[clip.play.outcome]}}</b> {{clip.play.distance}} m
+            </button>
+          }
+        </div>
+      }
+    </div>
+  </dialog>
+}

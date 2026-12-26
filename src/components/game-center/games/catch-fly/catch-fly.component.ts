@@ -1,7 +1,11 @@
 import { Component, ChangeDetectionStrategy, signal, computed, inject, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, PLATFORM_ID, Inject, HostListener } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { RouterLink } from '@angular/router';
-import { FormsModule } from '@angular/forms';
+import { MatchSession } from '../match/match-session';
+import { LineScoreComponent } from '../match/line-score.component';
+import { GameBarComponent } from '../../shared/game-bar.component';
+import { VenuePickerComponent } from '../../shared/venue-picker.component';
+import { GameSettings } from '../../shared/game-settings';
+import { ParkImages, stitchedBall } from '../../shared/stadium';
 import { GameScoreService } from '../../../../services/game-score.service';
 import { SEOService } from '../../../../services/seo.service';
 import { GameResultComponent } from '../../shared/game-result.component';
@@ -13,10 +17,10 @@ import {
   clamp,
 } from '../../shared/baseball-physics';
 
-import { CATCH, limitOutfield, planFly, runVelocity, samplePath } from './catch-dynamics';
+import { CATCH, fieldingCue, looseBall, limitOutfield, planFly, runVelocity, samplePath } from './catch-dynamics';
 import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
 import { readUniformPreference } from '../../shared/uniform-preference';
-import { SKYLINE, FIELDER_ATLAS, SHEET_WIDTH, paintFielderSprite, paintPark, paintPlayer } from './catch-art';
+import { FIELDER_ATLAS, SHEET_WIDTH, paintFielderSprite, paintPark, paintPlayer } from './catch-art';
 
 type GameState = 'ready' | 'flight' | 'result' | 'gameover';
 type CatchKind = 'normal' | 'running' | 'jumping' | 'diving' | 'fence' | null;
@@ -39,8 +43,9 @@ interface PlayRecord {
 @Component({
   selector: 'app-catch-fly',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, GameResultComponent],
+  imports: [CommonModule, LineScoreComponent, GameBarComponent, VenuePickerComponent, GameResultComponent],
   templateUrl: './catch-fly.component.html',
+  styleUrls: ['../../shared/match.css', './catch-fly.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
@@ -49,10 +54,13 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   private ctx!: CanvasRenderingContext2D;
   private animationId = 0;
   private isBrowser: boolean;
+  readonly match = inject(MatchSession,{optional:true});
+  readonly settings = inject(GameSettings);
+  private readonly park = new ParkImages(() => this.refreshPark(), this.match?.images);
   private resizeHandler?: () => void;
   private resizeObserver?: ResizeObserver;
   paused = signal(false);
-  sound = signal(true);
+  readonly sound = this.settings.sound;
   private activePointer: number | null = null;
   private resultClock = 0;
   private routeLength = 0;
@@ -62,7 +70,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   private hitSound?: HTMLAudioElement;
   private readonly uniform = readUniformPreference();
   private fielderAtlas?: HTMLImageElement;
-  private skyline?: HTMLImageElement;
+
 
   private seoService = inject(SEOService);
   private gameScoreService = inject(GameScoreService);
@@ -79,6 +87,15 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   /** 何打球目か */
   ballNumber = signal(0);
   readonly totalBalls = 12;
+  readonly playSlots = Array.from({length:this.totalBalls},(_,i) => i);
+  readonly gapMetres = signal(0);
+  readonly ballHeight = signal(0);
+  readonly cue = signal<ReturnType<typeof fieldingCue> | 'jumping' | 'diving'>('aim');
+  readonly cueText = computed(() => ({
+    aim:'黄色い輪をタップ', running:'捕球位置へ移動中', set:'捕球位置で待機', catch:'グラブで捕球', stretch:'最後まで追おう',
+    jump:'ジャンプのチャンス', dive:'ダイビングのチャンス', jumping:'ジャンプ中', diving:'ダイビング中',
+  })[this.cue()]);
+  private landingVelocity = {x:0,z:0};
 
   plays = signal<PlayRecord[]>([]);
   resultText = signal('');
@@ -187,7 +204,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   // ライフサイクル
   // ====================================================================
   ngOnInit(): void {
-    this.seoService.updateSEO({
+    if (!this.match) this.seoService.updateSEO({
       title: '守備キャッチ | 八戸西高校 野球部OB会',
       description: '打球の落下点を読んで走れ！奥行きのある外野守備でジャンピングキャッチ・ダイビングキャッチを決めろ。',
       keywords: '野球ゲーム,守備,外野,キャッチ,落下点,ミニゲーム',
@@ -210,13 +227,6 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
       if (this.gameState() === 'ready') this.drawReadyScreen();
     };
     atlas.src = FIELDER_ATLAS[this.uniform];
-    const skyline = new Image();
-    this.skyline = skyline;
-    skyline.decoding = 'async';
-    skyline.onload = () => {
-      if (this.gameState() === 'ready') this.drawReadyScreen();
-    };
-    skyline.src = SKYLINE;
     this.resizeCanvas();
     this.resizeHandler = () => this.resizeCanvas();
     window.addEventListener('resize', this.resizeHandler);
@@ -226,14 +236,18 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
       this.resizeObserver = new ResizeObserver(() => this.resizeCanvas());
       this.resizeObserver.observe(container);
     }
+    if (this.match) queueMicrotask(() => {
+      if (canvas.isConnected) this.startGame();
+    });
   }
 
   ngOnDestroy(): void {
+    this.park.destroy();
     if (this.animationId) cancelAnimationFrame(this.animationId);
     if (this.isBrowser && this.resizeHandler) window.removeEventListener('resize', this.resizeHandler);
     this.resizeObserver?.disconnect();
     if (this.fielderAtlas) this.fielderAtlas.onload = null;
-    if (this.skyline) this.skyline.onload = null;
+
     this.stopBgm();
     [this.hitSound, this.catchSound, this.missSound].forEach(sound => sound?.pause());
   }
@@ -241,10 +255,15 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   @HostListener('window:blur')
   @HostListener('document:visibilitychange')
   onAway(): void {
-    this.resetInput();
+    // Preserve the chosen run destination. A held key or finger cannot be
+    // assumed to remain down when returning from another app.
+    this.keys.clear();
+    this.activePointer = null;
     if (this.gameState() === 'flight' || this.gameState() === 'result') {
       this.paused.set(true);
+      if (this.animationId) cancelAnimationFrame(this.animationId);
       this.bgm?.pause();
+      [this.catchSound,this.hitSound,this.missSound].forEach(s => s?.pause());
     }
   }
 
@@ -265,7 +284,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   toggleSound(): void {
-    this.sound.update(v => !v);
+    this.settings.toggleSound();
     if (!this.sound()) {
       this.bgm?.pause();
       [this.catchSound, this.hitSound, this.missSound].forEach(s => s?.pause());
@@ -334,12 +353,14 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   jump(): void {
     if (this.gameState() !== 'flight' || this.paused()) return;
     if (this.jumpT >= 0 || this.diveT >= 0) return;
+    this.canvasRef.nativeElement.focus({preventScroll:true});
     this.jumpT = 0;
   }
 
   dive(): void {
     if (this.gameState() !== 'flight' || this.paused()) return;
     if (this.diveT >= 0 || this.jumpT >= 0) return;
+    this.canvasRef.nativeElement.focus({preventScroll:true});
     this.diveT = 0;
     // ダイブは現在の進行方向、止まっているならボールの方向へ
     const speed = Math.hypot(this.fvx, this.fvz);
@@ -347,9 +368,15 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
       this.diveDirX = this.fvx / speed;
       this.diveDirZ = this.fvz / speed;
     } else {
-      const dx = this.landingX - this.fx;
-      const dz = this.landingZ - this.fz;
-      const d = Math.hypot(dx, dz) || 1;
+      let dx = this.landingX - this.fx;
+      let dz = this.landingZ - this.fz;
+      // At the landing marker face the approaching ball. A zero direction
+      // would make both dot products zero for a dive anywhere on the field.
+      if (Math.hypot(dx,dz)<.05) {
+        dx=-Math.sin(this.ballSpray);
+        dz=-Math.cos(this.ballSpray);
+      }
+      const d = Math.hypot(dx,dz);
       this.diveDirX = dx / d;
       this.diveDirZ = dz / d;
     }
@@ -374,7 +401,8 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     this.rankingRunId=undefined;
     this.nicknameError.set(null);
     this.particles = [];
-    this.fx = 0; this.fz = 84; this.fvx = 0; this.fvz = 0;
+    const start=this.match?.pending()?.shot.start;
+    this.fx = start?.x ?? 0; this.fz = start?.z ?? 84; this.fvx = 0; this.fvz = 0;
     this.camX = 0; this.camZ = this.fz + this.CAM_BEHIND;
     this.paused.set(false);
     const canvas = this.canvasRef.nativeElement;
@@ -401,12 +429,14 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     this.resolved = false;
     this.jumpT = this.diveT = -1;
     this.ballTrail = [];
+    this.particles = [];
     this.resetInput();
     this.nextTrail = this.flightT = this.runDistance = 0;
     this.fvx = this.fvz = this.slowMotionT = this.screenShakeX = this.screenShakeY = 0;
     this.timeScale = 1;
 
-    const shot = planFly(this.ballNumber(), this.fx, this.fz);
+    const shot = this.match?.pending()?.shot ?? planFly(this.ballNumber(), this.fx, this.fz);
+    if(this.match) this.flightT=.205;
     this.windSpeed.set(Math.round(shot.wind * 10) / 10);
     this.windDirDeg.set(Math.round(shot.dir * 180 / Math.PI));
     this.windAx = shot.ax;
@@ -424,9 +454,11 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     this.currentHangTime.set(Math.round(shot.hangTime * 10) / 10);
     this.currentDistance.set(Math.round(shot.distance));
     this.gameState.set('flight');
-    this.setBallPosition(0);
+    this.setBallPosition(this.flightT);
+    this.nextTrail=this.flightT;
     this.updateCamera(0);
-    this.playSound(this.hitSound);
+    this.updateReadout();
+    if(!this.match) this.playSound(this.hitSound);
   }
 
   private startLoop(): void {
@@ -446,16 +478,29 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
       } else {
         this.resultClock += raw;
         if (this.resultClock >= 1.6) {
+          if(this.match) { this.match.next(); return; }
           this.nextBall();
           if (this.gameState() === 'gameover') return;
         }
       }
-      if (!this.resolved) this.updateCamera(raw);
+      if (!this.resolved) {
+        this.updateCamera(raw);
+        this.updateReadout();
+      }
       this.updateParticles(raw * this.timeScale);
       this.drawGame();
       this.animationId = requestAnimationFrame(loop);
     };
     this.animationId = requestAnimationFrame(loop);
+  }
+
+  private updateReadout() {
+    const gap = Math.hypot(this.landingX-this.fx,this.landingZ-this.fz);
+    const locked = this.targetX===this.landingX && this.targetZ===this.landingZ;
+    this.gapMetres.set(Math.round(gap*10)/10);
+    this.ballHeight.set(Math.round(Math.max(0,this.ballY)*10)/10);
+    this.cue.set(this.jumpT>=0 ? 'jumping' : this.diveT>=0 ? 'diving' :
+      fieldingCue(this.meetTime-this.flightT,gap,locked));
   }
 
   private updateFlight(dt: number): void {
@@ -468,12 +513,18 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     const kind = this.checkCatch();
     if (!kind && this.flightT < this.ballHangTime) return;
+    this.updateReadout();
     this.resolved = true;
     this.resultClock = 0;
     this.gameState.set('result');
     this.resetInput();
     if (kind) this.onCatch(kind);
     else this.onMiss();
+    if(this.match) {
+      const play=this.match.fieldResult(!!kind,this.flightT);
+      const runs=play.scored ? '　'+play.scored+'失点' : '';
+      this.resultSub.set(play.label+ runs +'　'+Math.round(this.runDistance)+'m走行');
+    }
   }
 
   /** 経過時間 t の打球位置を求める（飛距離方向 + 風による流れ） */
@@ -495,7 +546,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
       const forward = (this.ballX - this.fx) * this.diveDirX + (this.ballZ - this.fz) * this.diveDirZ;
       const lateral = Math.abs((this.ballX - this.fx) * this.diveDirZ - (this.ballZ - this.fz) * this.diveDirX);
       if (this.diveT > .075 && this.diveT < this.DIVE_DURATION * .72 && this.ballY < 1.55 &&
-          forward >= -.5 && forward <= 2.35 && lateral <= 1.2) return 'diving';
+          dist < 2.64 && forward >= -.5 && forward <= 2.35 && lateral <= 1.2) return 'diving';
       return null; // 着地・起き上がり中に通常捕球へ化けない
     }
 
@@ -558,7 +609,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     if (kind === 'diving' || kind === 'fence' || kind === 'jumping') {
       this.timeScale = 0.35;
       this.slowMotionT = 0.9;
-      this.screenShakeIntensity = 10;
+      this.screenShakeIntensity = 5;
     }
 
     this.addCatchParticles();
@@ -566,6 +617,12 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private onMiss(): void {
+    const last = this.ballPath.at(-1)!;
+    const speed = (last.d - samplePath(this.ballPath,last.t-.08).d)/.08;
+    this.landingVelocity = {
+      x: Math.sin(this.ballSpray)*speed + this.windAx*last.t,
+      z: Math.cos(this.ballSpray)*speed + this.windAz*last.t,
+    };
     this.missCount.update(v => v + 1);
     this.combo.set(0);
     this.playSound(this.missSound);
@@ -748,22 +805,38 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!this.ctx || this.canvasWidth <= 0) return;
     const ctx = this.ctx;
     ctx.save();
+    const caught = this.resolved && this.plays().at(-1)?.caught;
+    if (!this.reduced && caught) {
+      // Push in around the player as the glove closes, keeping the feet in frame.
+      const foot = this.project(this.fx,0,this.fz);
+      if (foot) {
+        const f = clamp(this.resultClock/.65,0,1);
+        const zoom = 1 + .26*f*f*(3-2*f);
+        ctx.translate(foot.x*(1-zoom),foot.y*(1-zoom));
+        ctx.scale(zoom,zoom);
+      }
+    }
     ctx.translate(this.screenShakeX, this.screenShakeY);
-
     this.drawField();
     this.drawLandingMarker();
     this.drawBallShadow();
     this.drawFielder();
-    this.drawBallTrail();
+    if (!this.reduced && !this.resolved) this.drawBallTrail();
     this.drawBall();
     this.drawParticles();
-    this.drawHud();
-
     ctx.restore();
+    this.drawHud();
+  }
+
+  refreshPark(): void {
+    if (this.gameState() === 'ready') this.drawReadyScreen();
+    else if (this.paused()) this.drawGame();
   }
 
   private drawField(): void {
-    paintPark(this.ctx, this.canvasWidth, this.canvasHeight, this.camX, this.camZ, this.project.bind(this), this.fielderAtlas, this.skyline, this.uniform);
+    const venue = this.settings.venue();
+    paintPark(this.ctx, this.canvasWidth, this.canvasHeight, this.camX, this.camZ, this.project.bind(this),
+      this.fielderAtlas, this.park.view(venue,'infield'), this.uniform, venue);
   }
 
   private drawLandingMarker(): void {
@@ -786,6 +859,12 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     ctx.fillStyle = color + '40'; ctx.fill();
     ctx.lineWidth = 5; ctx.strokeStyle = '#14392888'; ctx.stroke();
     ctx.lineWidth = 3; ctx.strokeStyle = color; ctx.stroke();
+    const leave = clamp((this.meetTime-this.flightT)/1.4,0,1);
+    if (!this.reduced && leave < 1) {
+      const outer = r*(1+leave*.78);
+      ctx.beginPath(); ctx.ellipse(p.x,p.y,outer,.43*outer,0,0,Math.PI*2);
+      ctx.strokeStyle = '#ecffffdc'; ctx.lineWidth = 2; ctx.stroke();
+    }
     if (gap > 1.4) {
       ctx.translate(p.x, p.y - r * .5 - (this.reduced ? 0 : 3 * Math.sin(this.flightT * 8)));
       ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(-8, -10); ctx.lineTo(8, -10); ctx.lineTo(0, 0); ctx.fill();
@@ -828,46 +907,25 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private drawBall(): void {
-    if (this.gameState() !== 'flight') return;
-    const p = this.project(this.ballX, this.ballY, this.ballZ);
+    if (this.resolved && this.plays().at(-1)?.caught) return;
+    const v = this.landingVelocity;
+    const ball = this.resolved ? looseBall(this.ballX,this.ballZ,v.x,v.z,this.resultClock) :
+      {x:this.ballX,y:this.ballY,z:this.ballZ};
+    const p = this.project(ball.x,ball.y,ball.z);
+    if (this.resolved && p) {
+      const ground = this.project(ball.x,0,ball.z);
+      if (ground) {
+        this.ctx.fillStyle='#04152a75';this.ctx.beginPath();
+        this.ctx.ellipse(ground.x,ground.y,7,2.6,0,0,2*Math.PI);this.ctx.fill();
+      }
+    }
     if (!p) return;
     const ctx = this.ctx;
     // 遠くても見えるようにボールは実寸より大きめに描く
     const r = clamp(5.4 + p.scale * .13, 5.8, 12);
 
-    ctx.save();
-    ctx.globalAlpha = .75;
-    ctx.fillStyle = '#243b54';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, r + 1.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-
     const light = BALLPARK_LIGHT.fielding;
-    const grad = ctx.createRadialGradient(p.x + light.keyX * r * .34, p.y - r * .34, .03 * r, p.x, p.y, r);
-    grad.addColorStop(0, light.ball[0]);
-    grad.addColorStop(.32, light.ball[1]);
-    grad.addColorStop(.63, light.ball[2]);
-    grad.addColorStop(.85, light.ball[3]);
-    grad.addColorStop(1, light.ball[4]);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (r > 6) {
-      ctx.translate(p.x, p.y);
-      ctx.rotate(this.reduced ? 0 : this.flightT * 11);
-      ctx.strokeStyle = '#ae403c';
-      ctx.lineWidth = Math.max(.8, r * .106);
-      for (const s of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(s * r * .62, -r * .7);
-        ctx.quadraticCurveTo(s * r * .02, 0, s * r * .62, r * .7);
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
+    stitchedBall(ctx,p.x,p.y,r,this.reduced ? 0 : this.flightT*11,light.ball,light.keyX,true);
   }
 
   private drawFielder(): void {
@@ -901,9 +959,11 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private drawHud(): void {
     if (this.gameState() !== 'flight') return;
-    const ctx = this.ctx, w = this.canvasWidth;
+    const ctx = this.ctx, scale = clamp(this.canvasWidth / 400,.89,1.42);
+    const w = this.canvasWidth/scale;
     const t = Math.max(0, this.meetTime - this.flightT);
     ctx.save();
+    ctx.scale(scale,scale);
     ctx.fillStyle = '#071b32db'; ctx.fillRect(0, 0, w, 36);
     ctx.fillStyle = '#ffcf72'; ctx.fillRect(0, 34, w * t / this.meetTime, 2);
     ctx.font = '700 12px sans-serif'; ctx.textBaseline = 'middle';
@@ -1021,6 +1081,8 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     const height = container.clientHeight;
     if (!width || !height) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (this.canvasWidth===width && this.canvasHeight===height &&
+        canvas.width===Math.trunc(width*dpr) && canvas.height===Math.trunc(height*dpr)) return;
     canvas.width = width * dpr;
     canvas.height = height * dpr;
     canvas.style.width = width + 'px';
@@ -1102,16 +1164,6 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
       case 'fence': return 'F';
       case 'running': return 'R';
       default: return '○';
-    }
-  }
-
-  playClass(play: PlayRecord): string {
-    if (!play.caught) return 'bg-gradient-to-br from-red-600 to-red-800 border-red-400 text-white';
-    switch (play.kind) {
-      case 'diving':
-      case 'fence': return 'bg-gradient-to-br from-yellow-400 to-orange-500 border-yellow-300 text-black';
-      case 'jumping': return 'bg-gradient-to-br from-sky-500 to-blue-700 border-sky-400 text-white';
-      default: return 'bg-gradient-to-br from-green-500 to-green-700 border-green-400 text-white';
     }
   }
 

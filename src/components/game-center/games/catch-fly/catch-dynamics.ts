@@ -63,6 +63,30 @@ function launch(x: number, z: number, angle: number, ax: number, az: number) {
   return { ev, path, angle, spray, hangTime, landing, meetTime, meet, distance: Math.hypot(landing.x, landing.z) };
 }
 
+/** Announce a bonus opportunity only while there is still time for the
+ * glove to arrive. Ordinary catches never require a second input. */
+export function fieldingCue(remaining: number, gap: number, locked: boolean) {
+  if (remaining < .055) return gap<1.8 ? 'catch' : 'stretch';
+  if (remaining <= .42 && gap <= 1.25) return 'jump';
+  if (remaining <= .31 && gap >= 2.15 && gap <= 3.55) return 'dive';
+  if (gap <= 1.25) return 'set';
+  return locked ? 'running' : 'aim';
+}
+
+/** The ball skips past on a miss. Rebound is damped by the grass and the wall. */
+export function looseBall(x:number,z:number,vx:number,vz:number,elapsed:number) {
+  const t = clamp(elapsed,0,1.6);
+  const slide = (1-Math.exp(-1.3*t))/1.3;
+  const nextX = x + vx * slide, nextZ = z + vz * slide;
+  const limit = fenceDistanceAt(Math.atan2(nextX,nextZ) * 180/Math.PI) - .18;
+  const distance = Math.hypot(nextX,nextZ);
+  const ratio = distance > limit ? (limit - (distance - limit)*.16)/distance : 1;
+  return {
+    x:nextX*ratio, z:nextZ*ratio,
+    y:.037 + Math.abs(Math.sin(6.8*t))*1.45*Math.exp(-2.3*t),
+  };
+}
+
 /** Twelve readable drills: two clean fly balls, a short drop, then line drives and deep routes. */
 export function planFly(n: number, fx: number, fz: number, random = Math.random) {
   const level = clamp((n - 1) / 11, 0, 1);

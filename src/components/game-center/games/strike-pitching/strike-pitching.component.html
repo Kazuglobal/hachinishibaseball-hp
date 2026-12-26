@@ -1,109 +1,167 @@
-<main [hidden]="gameState() === 'gameover'" class="mound" [attr.data-state]="gameState()">
+<main [hidden]="gameState() === 'gameover'" class="mound" [attr.data-state]="gameState()" [class.school]="settings.venue() === 'school'">
   <div class="shell">
-    <header class="top">
-      <a routerLink="/game" aria-label="ゲーム選択に戻る">‹ 戻る</a>
-      <h1>STRIKE PITCHING</h1>
-      <button type="button" (click)="toggleSound()" [attr.aria-pressed]="soundOn()">音 {{soundOn() ? 'ON' : 'OFF'}}</button>
-    </header>
+    <app-game-bar title="ストライクピッチング" (soundChange)="toggleSound()" />
     <div class="match">
-      <section aria-label="投球画面">
+      <section class="field" aria-label="投球画面">
         <div class="stats">
-          <div><small>打席</small><strong>{{currentBatter().name}}</strong></div>
-          <div><small>SCORE</small><strong>{{score() | number}}</strong></div>
+          <div><small>打席</small><strong class="batter-name">{{currentBatter().name}}</strong></div>
           <div><small>球数</small><strong>{{pitchCount()}}</strong></div>
-          <div><small>スタミナ</small><strong>{{stamina()}}%</strong>
+          <div class="stamina"><small>スタミナ</small><strong>{{stamina()}}%</strong>
             <span class="tank"><i [style.width.%]="stamina()" [class.low]="stamina()<35"></i></span>
           </div>
+          @if(match){
+            <div class="score"><small>アウト</small><strong>{{outs()}}</strong></div>
+          } @else {
+            <div class="score"><small>SCORE</small><strong>{{score() | number}}</strong></div>
+          }
         </div>
         <div class="screen">
-          <canvas #gameCanvas (pointerdown)="onCanvasPointer($event)"
+          <canvas #gameCanvas (pointerdown)="onCanvasPointer($event)" tabindex="0"
             aria-label="投手から見たストライクゾーン。下のボタンでもコースを選択できます。"></canvas>
           <span class="sr-only" aria-live="polite">ボール {{balls()}}、ストライク {{strikes()}}、アウト {{outs()}}、失点 {{runs()}}。
             {{bases()[0] ? '一塁' : ''}}{{bases()[1] ? '二塁' : ''}}{{bases()[2] ? '三塁' : ''}}</span>
-          @if (gameState()==='aiming') {
-            <div class="on-air">白い枠の内・外をタップ</div>
-          }
-          @if (gameState()==='result') {
-            <div class="on-air" [style.color]="judgeColor()">{{judgeText()}}</div>
+          @if (paused()) {
+            <div class="veil">
+              <b>PAUSED</b>
+              <app-flight-replay [clips]="match ? match.clips() : clips()" [latest]="true" />
+              <button type="button" class="launch" (click)="togglePause()">プレーを再開</button>
+            </div>
+          } @else if (gameState() === 'aiming') {
+            <div class="prompt">枠の内・外をタップ</div>
+          } @else if (showJudge()) {
+            <div class="call" [class.field-call]="ballInField" role="status"><strong [style.color]="judgeColor()">{{judgeText()}}</strong></div>
           }
         </div>
       </section>
       <section class="deck" aria-label="投球操作">
         @if (gameState() === 'ready') {
+          <div class="row meta"><div class="eyebrow">STRIKE PITCHING</div><div class="record">自己ベスト <b>{{highScore() | number}}</b></div></div>
           <div class="intro">
-            <div class="row"><small>1 INNING</small><span>自己ベスト {{highScore() | number}}</span></div>
-            <h2>無失点で、<br class="wide">締めくくれ。</h2>
-            <p>球種とコースを選び、球威と制球を２回のタップで決めよう。３アウトで交代。</p>
+            <h2>1イニングを無失点に。</h2>
+            <p>球種とコースを選び、<b>球威と制球</b>を2回のタップで決めよう。3アウトで終了。</p>
+          </div>
+          <div class="setup">
+            <div>
+              <h3 class="section-title">球場</h3>
+              <app-venue-picker (venueChange)="refreshPark()" />
+            </div>
             <app-handedness #handsControl mode="pitching" [pitcher]="hands().pitcher" [batter]="hands().batter"
               (pitcherChange)="setHand('pitcher', $event)" (batterChange)="setHand('batter', $event)" />
-            <button class="go" (click)="startGame()">START GAME <span aria-hidden="true">→</span></button>
+          </div>
+          <button type="button" class="launch start" (click)="startGame()">START GAME</button>
+        } @else if(gameState() !== 'gameover') {
+          <div class="row situation">
+            <div>
+              @switch (gameState()) {
+                @case ('selectType') { <h2>球種を選ぶ</h2> }
+                @case ('aiming') { <h2>コースを選ぶ</h2> }
+                @case ('power') { <h2>球威を決める</h2> }
+                @case ('control') { <h2>中央で止める</h2> }
+                @default { <h2>{{selectedPitchType().name}}</h2> }
+              }
+            </div>
+            <button class="pause" type="button" (click)="togglePause()" [disabled]="paused()">一時停止</button>
+          </div>
+          <div class="steps" aria-hidden="true">
+            @for (s of ['球種','コース','球威','制球']; track s) {
+              <span [class.active]="step() === $index" [class.done]="step() > $index">0{{$index + 1}} {{s}}</span>
+            }
           </div>
         }
         @if (gameState() === 'selectType') {
-          <div class="row"><h2>球種を選ぶ</h2><small>01 / 04</small></div>
           <div class="choices">
             @for (p of pitchTypes; track p.id) {
-              <button (click)="selectPitchType(p)" [style.--tone]="p.color">
+              <button type="button" (click)="selectPitchType(p)" [style.--tone]="p.color" [disabled]="paused()">
+                <svg aria-hidden="true" viewBox="0 0 38 42">
+                  <path d="M19 4V39" stroke="#b8d8ff5e" stroke-dasharray="3 3" />
+                  <path [attr.d]="breakPath(p)" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                  <circle [attr.cx]="breakX(p)" [attr.cy]="breakY(p)" r="4" fill="currentColor"/>
+                </svg>
                 <strong>{{p.name}}</strong>
                 <span>{{speedRangeLabel(p)}}</span>
                 <span>{{breakLabel(p)}}</span>
               </button>
             }
           </div>
-          <p class="tip">{{strikes() === 2 ? '追い込んだ。低めの変化球で空振りを誘おう。' :
-            balls() === 3 ? 'あと１球外すと四球。枠内を丁寧に狙おう。' : '真ん中は強打されやすい。四隅を使い分けよう。'}}</p>
+          <p class="tip">{{sequenceHint() || (balls() === 3 ? 'あと1球外すと四球。枠内を狙おう。' :
+            strikes() === 2 ? '追い込んだ。低めの変化球で空振りを誘おう。' :
+            '同じ球を続けると打者が慣れます。緩急と高低差を使おう。')}}</p>
         }
         @if (gameState() === 'aiming') {
-          <div class="row"><h2>コースを選ぶ</h2><small>02 / 04</small></div>
           <div class="targets">
             <div class="zones">
               @for (z of zones; track z) {
-                <button (click)="aimZone(z)" [attr.aria-label]="zoneNames[z-1]">{{['↖','↑','↗','←','◎','→','↙','↓','↘'][z-1]}}</button>
+                <button type="button" [disabled]="paused()" (click)="aimZone(z)" [attr.aria-label]="zoneNames[z-1]">{{['↖','↑','↗','←','◎','→','↙','↓','↘'][z-1]}}</button>
               }
             </div>
             <div>
               <strong>{{selectedPitchType().name}}</strong>
-              <p>９分割から選ぶか、画面をタップ。枠外にも投げられます。</p>
-              <button class="undo" (click)="gameState.set('selectType')">球種を選び直す</button>
+              <p class="tip">9分割から選ぶか、画面をタップ。枠外も狙えます。</p>
+              <button class="undo" type="button" [disabled]="paused()" (click)="gameState.set('selectType')">球種を選び直す</button>
             </div>
           </div>
         }
         @if (gameState() === 'power' || gameState() === 'control') {
           @let power = gameState() === 'power';
-          <div class="row"><h2>{{power ? '球威を決める' : '中央で止める'}}</h2><small>{{power ? '03' : '04'}} / 04</small></div>
-          <div class="row values">
-            <span>{{power ? '球威メーター' : '制球メーター'}}</span>
-            <strong>{{meter() | number:'1.0-0'}}</strong>
+          <div class="meter-area">
+            <div class="row values">
+              <span>{{power ? '球威メーター' : '制球メーター'}}</span>
+              <strong>{{meter() | number:'1.0-0'}}</strong>
+            </div>
+            <div class="gauge" [class.power]="power"><i [style.left.%]="meter()"></i></div>
+            <div class="row scale">
+              <span>{{power ? '緩く' : hands().pitcher === 'left' ? '右高め' : '左高め'}}</span>
+              <span>{{power ? '' : '狙い通り'}}</span>
+              <span>{{power ? '全力' : hands().pitcher === 'left' ? '左低め' : '右低め'}}</span>
+            </div>
           </div>
-          <div class="gauge" [class.power]="power">
-            <i [style.left.%]="meter()"></i>
-          </div>
-          <div class="row scale">
-            <span>{{power ? '緩く' : hands().pitcher === 'left' ? '右高め' : '左高め'}}</span>
-            <span>{{power ? '' : '狙い通り'}}</span>
-            <span>{{power ? '全力' : hands().pitcher === 'left' ? '左低め' : '右低め'}}</span>
-          </div>
-          <button class="go meter-stop" [class.release]="!power"
+          <button type="button" class="launch meter-stop" [class.release]="!power" [disabled]="paused()"
             (pointerdown)="$event.isPrimary && $event.button === 0 && stopMeterAndAdvance()"
-            (click)="$event.detail === 0 && stopMeterAndAdvance()">STOP <span>{{power ? '球威' : '制球'}}</span></button>
-          <p class="tip">{{power ? '強く投げるほど、次の制球が難しくなる。' : '緑がベスト。タップかスペースキーで投球。'}}</p>
+            (click)="$event.detail === 0 && stopMeterAndAdvance()">STOP <small>{{power ? '球威' : '制球'}}</small></button>
+          <p class="tip">{{power ? '強く投げるほど、次の制球が難しくなります。' : '中央の緑を狙い、タップかスペースキーで投球。'}}</p>
         }
         @if (gameState() === 'throwing' || gameState() === 'result') {
-          <div class="row"><h2>{{selectedPitchType().name}}</h2><small>PITCH {{pitchCount()}}</small></div>
           <div class="reading">
             <strong>{{currentSpeed()}} <small>km/h</small></strong>
-            <span>{{showJudge() ? '狙いとの差 ' + distanceFromAim() + ' cm' : '投球中'}}</span>
+            <span>{{showJudge() ? '狙いとの差 ' + distanceFromAim() + ' cm' : inPlay() ? 'インプレー' : '投球中'}}</span>
           </div>
           <div class="verdict" aria-live="polite">
             @if (showJudge()) {
               <strong [style.color]="judgeColor()">{{judgeText()}}</strong>
               <p>{{judgeSub() || 'カウントを確認して、次の一球へ。'}}</p>
+              @if(sequenceHint()){<p>{{sequenceHint()}}</p>}
+            } @else {
+              <p>球威 {{powerValue()}}　制球 {{controlAccuracy()}}</p>
             }
+          </div>
+        }
+        @if (gameState() !== 'ready' && gameState() !== 'gameover') {
+          <div class="opponent">
+            <div class="row">
+              <h3 class="section-title">対戦打者　{{currentBatter().name}}</h3>
+              <span>打率 {{currentBatter().average.toFixed(3).slice(1)}}</span>
+            </div>
+            <div class="skills">
+              @for (item of ratings(); track item.label) {
+                <div>{{item.label}} <b>{{item.value}}</b><span class="tank"><i [style.width.%]="item.value"></i></span></div>
+              }
+            </div>
           </div>
         }
       </section>
     </div>
+    <div class="keys">
+      <span><kbd>Space</kbd>メーター停止</span><span><kbd>Esc</kbd>一時停止</span>
+    </div>
+    @if (gameState() === 'ready' || paused()) {
+      <details class="explain">
+        <summary>操作とルール</summary>
+        <p>球種を選んだら、画面上の好きな位置をタップ。1回目は球威、2回目は中央で止めると狙った位置に投げられます。</p>
+        <p>スタミナが下がると球速と制球が落ちます。球速や高さを変えて空振りを誘いましょう。</p>
+      </details>
+    }
 
+    @if(match){ <app-line-score class="plate-log" /> }
     @if (pitchLog().length > 0) {
       <section class="history" aria-label="配球チャート">
         <div class="chart">
@@ -124,10 +182,6 @@
         </div>
       </section>
     }
-    <!-- ゲームオーバー -->
-
-
-
   </div>
 </main>
 
@@ -139,6 +193,7 @@
     stripLabel="投球数" [stripValue]="pitchCount()" stripUnit="球"
     [(nickname)]="nickname" [saving]="rankingSaving()" [saved]="scoreSaved()"
     [rank]="savedRank()" [error]="nicknameError()" (registerScore)="saveScore()" (restart)="startGame()">
+    <app-flight-replay highlight [clips]="clips()" />
     <p summary>与四球 {{walksAllowed()}} ／ ストライク率 {{strikePercentage()}}%</p>
     <button summary class="result-hands" type="button" [disabled]="rankingSaving()"
       (click)="changeHandsAfterGame()">左右設定を変える</button>

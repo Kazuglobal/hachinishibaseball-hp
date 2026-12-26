@@ -5,6 +5,8 @@ import { GameScoreService, GameType } from '../../services/game-score.service';
 import { SEOService } from '../../services/seo.service';
 import { UNIFORMS, readUniformPreference, saveUniformPreference, type UniformId } from './shared/uniform-preference';
 import { CLASSIC_PINSTRIPE_MARK } from './shared/photo-uniform-mark';
+import { GameSettings } from './shared/game-settings';
+import { VenuePickerComponent } from './shared/venue-picker.component';
 import { RankingBoardComponent } from './shared/ranking-board/ranking-board.component';
 
 interface GameInfo {
@@ -23,7 +25,7 @@ interface GameInfo {
 @Component({
   selector: 'app-game-center',
   standalone: true,
-  imports: [CommonModule, RouterLink, RankingBoardComponent],
+  imports: [CommonModule, RouterLink, RankingBoardComponent, VenuePickerComponent],
   templateUrl: './game-center.component.html',
   styleUrl: './game-center.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -33,6 +35,7 @@ export class GameCenterComponent implements OnInit {
   gameScoreService = inject(GameScoreService);
 
   selectedRankingGame = signal<GameType>('homerun');
+  readonly settings = inject(GameSettings);
   readonly uniforms = UNIFORMS;
   readonly photoUniformMark = CLASSIC_PINSTRIPE_MARK;
   readonly selectedUniform = signal<UniformId>(readUniformPreference());
@@ -48,43 +51,43 @@ export class GameCenterComponent implements OnInit {
       type: 'homerun',
       title: 'ホームランチャレンジ',
       subtitle: 'HOMERUN CHALLENGE',
-      description: '球速と曲がりを見極め、芯でとらえる。5打席で柵越えを狙おう。',
-      thumbnail: 'assets/images/homerun-card.webp',
+      description: '球を見極め、スタンドへ運べ。',
+      thumbnail: 'assets/images/game/hitter.webp',
       route: '/game/homerun',
       color: 'batting',
       role: '打撃',
-      instructions: '球を見てスイング'
+      instructions: '5打席'
     },
     {
       id: 'pitching',
       type: 'pitching',
       title: 'ストライクピッチング',
       subtitle: 'STRIKE PITCHING',
-      description: '球種とコースを組み合わせ、打者を打ち取る。',
-      thumbnail: 'assets/images/piching-card.webp',
+      description: '6つの球種で、無失点を狙え。',
+      thumbnail: 'assets/images/game/pitcher.webp',
       route: '/game/pitching',
       color: 'pitching',
       role: '投球',
-      instructions: 'コースを選んで投球'
+      instructions: '1イニング'
     },
     {
       id: 'catch',
       type: 'catch',
       title: '守備キャッチ',
       subtitle: 'CATCH FLY',
-      description: '打球を追い、グラブに収める。外野手の一歩目が勝負。',
-      thumbnail: 'assets/images/catch-card.webp',
+      description: '落下点を読んで、好捕を決めろ。',
+      thumbnail: 'assets/images/game/fielder.webp',
       route: '/game/catch',
       color: 'fielding',
       role: '守備',
-      instructions: '落下点まで走って捕球'
+      instructions: '12球'
     }
   ];
 
   ngOnInit(): void {
     this.seoService.updateSEO({
       title: 'ゲームセンター | 八戸西高校 野球部OB会',
-      description: '八戸西高校野球部OB会公式サイトの野球ミニゲーム集。実際の野球の物理とルールを再現したホームランチャレンジ、ストライクピッチング、守備キャッチの3種類で遊ぼう！',
+      description: '八戸西を操作して1回・3回・9回の対CPU戦をプレー。打撃・投球・外野守備の3つのミニゲームも、ナイターと学校グラウンドで楽しめます。',
       keywords: '八戸西高校,野球部,OB会,野球ゲーム,ミニゲーム,ホームラン,ピッチング',
       url: 'https://hachinohenishibaseball.com/game'
     });

@@ -1,49 +1,70 @@
-:host { background:#081324; display:block; color:#f2f7ff; }
-main { background:radial-gradient(ellipse at 50% 0,#192f4b,#081324 76%); padding:0 12px 28px; min-height:100svh; scroll-margin-top:0; }
-.shell { max-width:860px; margin:auto; }
-.topbar,.board,.ticker,.save { display:flex; justify-content:space-between; align-items:center; gap:6px; }
-.topbar,.ticker { font-size:13px; color:#e3ecfc; font-weight:700; }
-.topbar button,.ticker button,.topbar a { min-height:44px; display:grid; place-items:center; min-width:46px; }
-h1,h2,.launch,.board b,.final strong { font-family:Oswald,Impact,'Arial Narrow',sans-serif; font-weight:800; }
-h1 { color:#ffda80; letter-spacing:.045em; font-size:clamp(14px,4.35vw,23px); }
-.board { border-block:1px solid #ffffff2b; padding:7px 4px; color:#b9cbe0; font-size:clamp(10px,2.85vw,13px); font-weight:bold; margin-bottom:10px; }
-.board b { color:#fff; font-size:clamp(17px,4.7vw,25px); line-height:1.2; margin-inline:2px; }
-.board span:last-child b { color:#ffcc63; }
-.pitch-view { position:relative; height:clamp(180px,min(84vw, 50svh),490px); overflow:hidden; border-radius:12px; background:#123246; }
-canvas { touch-action:none; display:block; cursor:crosshair; outline-offset:-3px; }
-.veil,.call { position:absolute; display:grid; place-items:center; }
-.veil { inset:0; background:#061124bf; padding:20px; }
-.call { pointer-events:none; inset:auto 0 0; min-height:31%; padding:20px 0 8px; color:#fff; background:linear-gradient(transparent,#081526df 24%,#081526); text-align:center; font-size:clamp(12px,3.2vw,16px); }
-.call strong { color:#ffda76; font-size:clamp(19px,5vw,30px); font-weight:900; line-height:1.2; }
-.launch { touch-action:manipulation; display:block; width:100%; font-size:clamp(21px,5vw,28px); letter-spacing:.07em; color:#101c30; padding:10px; background:linear-gradient(#ffdf7d,#f9af39); border-radius:10px; box-shadow:0 4px 0 #b96d22; }
-.launch:active { box-shadow:none; transform:translateY(3px); }
-.launch:disabled { background:#314665; color:#dde6f3; box-shadow:0 4px 0 #152a45; }
-.note { text-align:center; color:#dfe9f5; font-weight:600; font-size:clamp(12px,3.2vw,15px); margin:13px 0; }
-.instructions,.final { background:#12243d; border:1px solid #ffffff22; border-radius:12px; padding:16px; font-size:14px; color:#cedbed; }
-.instructions p { margin-top:7px; }
-.instructions b,.final strong { color:#ffd575; }
-.final { text-align:center; }
-.final h2 { font-size:24px; }
-.final strong { font-size:40px; }
-.final .launch,.final a { display:block; margin-top:17px; }
-.final .replay { padding:16px 8px; color:#ffdc8a; display:block; margin:auto; }
-.save { margin-top:7px; justify-content:center; }
-.save input { border-radius:7px; color:#12233a; min-width:0; max-width:48%; padding:10px; font-size:16px; }
-.save button { padding:12px 8px; background:#355783; border-radius:7px; }
-@media(max-height:685px) {
-  .pitch-view { height:min(77vw,42svh); }
-  .note { margin:9px 0 }
-  .launch { padding:7px; }
+:host {--accent:var(--gold)}
+.pitch-view {aspect-ratio:1.48}
+.stats .count {gap:5px}
+.count span {display:grid;grid-template-columns:repeat(4,10px);align-items:center;gap:4px;font:bold 12px/1 var(--mono);text-align:center}
+.count i {width:9px;height:9px;border-radius:50%;background:#07162d;box-shadow:0 0 0 1px #ffffff33}
+.count .on {background:#54f2c0;box-shadow:0 0 5px #54f2c050}
+.count span+span .on {background:var(--gold);box-shadow:0 0 5px #f2cb5750}
+.live {font-size:clamp(12px,3.55vw,15px);font-weight:750}
+.pitch {border-left:3px solid var(--tone);padding-left:9px;font-size:13px}
+.pitch b {font:italic 900 20px var(--mono)}
+.forms {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.forms button {border:1px solid #91bfe74a;min-height:46px;border-radius:5px;font-size:16px;letter-spacing:.025em;font-weight:800;color:#c9dbed;background:#08172c}
+.forms button[aria-pressed=true] {background:linear-gradient(#22548b,#123359);color:white;border-color:#69c0ff;box-shadow:inset 0 1px #ffffff47}
+.forms button:last-child[aria-pressed=true] {background:linear-gradient(#983935,#652823);border-color:#ffac6e}
+.forms small {font-size:11px;margin-left:4px;opacity:.8}
+.bat-controls{display:grid;grid-template-columns:36% minmax(0,1fr);gap:7px}
+.precise{touch-action:none;-webkit-touch-callout:none;user-select:none;display:flex;gap:6px;align-items:center;justify-content:center;
+  background:linear-gradient(#166085,#0c3154);color:#f2fbff;border-radius:6px;border:1px solid #5bbee3;
+  box-shadow:0 3px #0b4265;font-size:clamp(13px,3.4vw,15px);font-weight:850;line-height:1.25;cursor:move}
+.precise span,.precise svg{pointer-events:none}
+.precise svg {width:20px;fill:none;stroke:#8ef8ff;stroke-width:2}
+.precise small{display:block;color:#b7e7f5;font-size:10px;font-weight:650;margin-top:3px}
+.precise.hold{border-color:#9efcff;box-shadow:inset 0 0 16px #00b6f2a8;transform:none}
+.precise:disabled{opacity:.6}
+.advance{min-height:clamp(54px,8svh,82px);font-size:19px;background:linear-gradient(#2c5684,#1a3c68);border-color:#75bbe9;box-shadow:0 3px #0c2c4a;color:white}
+.advance span{font-size:27px;color:#a3eaff}
+@media(max-width:365px){.precise{gap:3px}.precise svg{width:16px}.precise small{font-size:9px}}
+.swing {font-size:clamp(21px,5vw,28px);min-height:clamp(54px,8svh,82px)}
+.swing.power{background:linear-gradient(#ffb873,#ff734b);border-color:#ffbe8d;box-shadow:inset 0 1px #ffe4c6,0 3px #a33920}
+.track {height:10px;border-radius:4px;background:linear-gradient(90deg,#4987b7,#8ce6ff 37%,#fad688 46%,#ffb135 50%,#fad688 54%,#8ce6ff 63%,#4987b7);margin-block:8px;position:relative}
+.track:before,.track i {height:20px;width:2px;position:absolute;top:-5px;left:50%;background:#07182b70;content:""}
+.track i {width:5px;transform:translateX(-50%);background:white;box-shadow:0 0 0 2px #092042}
+.timing{margin-block:auto}
+.batter-row {display:flex;align-items:baseline;justify-content:space-between;color:#bccfe8;font-size:clamp(10px,2.9vw,12px);font-weight:650}
+.batter-row b {font-size:1.14em;color:#88ddfe}
+.batter-row strong {font:bold italic 1.36em/1 Arial;color:white}
+.timing span,.timing small {font-weight:700;font-size:11px;color:#b3cde9}
+.timing span {font-size:12px;color:var(--gold)}
+.timing h3 {margin:0}
+.scorebook {display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:6px}
+.scorebook div{display:grid;justify-items:center;gap:2px;padding:6px 0;border:1px solid #85a9d344;background:#04142888;color:#91abc5;border-radius:4px;font:italic 900 18px var(--mono)}
+.scorebook small {font:700 10px var(--mono)}
+.scorebook .current {border-color:#82d6ff;color:#95e3ff}
+.scorebook div[data-outcome]{color:#fff;background:#16514d}
+.scorebook div[data-outcome=homerun] {color:#172034;background:#ffd276}
+.scorebook div[data-outcome=out],.scorebook div[data-outcome=strikeout]{background:#3f465c}
+.chart .zone {inset:22.2%}
+@media (max-width:859px) and (min-height:521px) {
+  .pitch-view {aspect-ratio:1.10}
+  .swing {min-height:54px}
 }
-@media(max-height:500px) and (orientation:landscape) {
-  main { scroll-margin-top:0 }
-  .pitch-view { height:50svh; }
-  .board { padding:3px; margin-bottom:4px; }
-  .launch { padding:3px; }
+@media (max-width:859px) and (max-height:739px) {.pitch-view{aspect-ratio:1.23}}
+@media(max-width:859px) and (max-height:638px) {.pitch-view{aspect-ratio:1.31}}
+@media(max-height:520px) and (orientation:landscape) {
+  .pitch-view {aspect-ratio:1.44}
+  .scorebook {margin-top:3px}
+  .scorebook div {padding:3px 0}
+  .timing {margin-block:4px}
+   .swing,.advance {min-height:47px}
 }
-
-main[hidden] { display: none !important; }
-
-.setup-again {color:#b6dce9; text-decoration:underline; text-underline-offset:.22em; min-height:44px; padding-inline:1rem}
-.setup-again:focus-visible {outline:2px solid #ffd879; outline-offset:2px}
-.setup-again:disabled {opacity:.55}
+@media(max-width:859px) and (min-height:521px) {
+  main[data-state=ready] .pitch-view {width:100%;max-height:clamp(208px,100svh - 420px,410px)}
+}
+@media(max-width:859px) and (min-height:740px) {
+  main[data-state=ready] .pitch-view {max-height:max(250px,100svh - 507px)}
+}
+@media(min-width:560px) and (max-width:859px) and (min-height:740px) {
+  main[data-state=ready] .pitch-view {max-height:max(264px,100svh - 540px)}
+}
+@media(max-width:355px) {.pitch {font-size:11px}.pitch b{font-size:16px}.count span{gap:2px}.forms button{font-size:14px}}

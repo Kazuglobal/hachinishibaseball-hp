@@ -1,3 +1,5 @@
+import { drawInfield, stands, vignette } from '../../shared/stadium';
+import type { Venue } from '../../shared/game-settings';
 import { clamp, fenceDistanceAt, FIELD } from '../../shared/baseball-physics';
 import type { UniformId } from '../../shared/uniform-preference';
 import { CATCH } from './catch-dynamics';
@@ -78,21 +80,37 @@ function soilDetail(c: Pen, w: number, h: number, camX: number, camZ: number, pr
 /** Only use the distant fence and skyline, never a second photographed
  * mound or bases. Camera tilt can reveal more sky without moving the field. */
 export function paintPark(c: Pen, w: number, h: number, camX: number,
-  camZ: number, project: Project, atlas?: HTMLImageElement, skyline?: HTMLImageElement, uniform: UniformId = 'classic') {
+  camZ: number, project: Project, atlas?: HTMLImageElement, skyline?: HTMLImageElement, uniform: UniformId = 'classic', venue: Venue = 'school') {
   const plate = project(0, 0, 0)!;
   const base = plate.y;
   c.save();
   c.fillStyle = ramp(c, 0, base, '#819fc7', light.sky, '#eedfc3', '#5e6a51');
   c.fillRect(-8, -8, w + 16, base + 10);
-  if (skyline?.naturalWidth) {
+  const night = venue === 'night';
+  if (night) {
+    stands(c,skyline,w,base,'infield',camX/70);
+  } else if (skyline?.naturalWidth) {
     const fit = Math.max((w + 16) * 1.14 / skyline.naturalWidth, (base + 8) / skyline.naturalHeight);
     const sw = (w + 16) / fit, sh = (base + 8) / fit;
     const crop = (skyline.naturalWidth - sw) * .5;
     c.drawImage(skyline, crop + clamp(camX * .0016 * sw, -crop, crop),
       skyline.naturalHeight - sh, sw, sh, -8, -8, w + 16, base + 9);
   }
-  c.fillStyle = ramp(c, base, h, ...light.clay);
+  c.fillStyle = night ? ramp(c,base,h, '#628d46','#4d8e40','#458346','#2e6338') : ramp(c, base, h, ...light.clay);
   c.fillRect(-8, base, w + 16, h - base + 10);
+  if (night) {
+    // The grass stripes stay anchored while the camera tracks left and right.
+    const near = Math.max(0, camZ-1.25);
+    for (const sign of [1, -1]) {
+      for (let n=-224; n<224; n+=16) {
+        const a=project(n,0,0)!, b=project(n+8,0,0)!;
+        const d=project(n+sign*near,0,near)!, e=project(n+8+sign*near,0,near)!;
+        if (Math.max(b.x,e.x)<-8 || Math.min(a.x,d.x)>w+8) continue;
+        polygon(c, sign>0 ? '#d3d9751c' : '#123a3220',a.x,a.y,b.x,b.y,e.x,e.y,d.x,d.y);
+      }
+    }
+    drawInfield(c,(x,z) => project(x,0,z)!,true);
+  }
   soilDetail(c, w, h, camX, camZ, project);
   const sideLight = c.createLinearGradient(0, base, w, h);
   sideLight.addColorStop(0, '#fff5d323'); sideLight.addColorStop(.5, '#fff2d408');
@@ -101,7 +119,7 @@ export function paintPark(c: Pen, w: number, h: number, camX: number,
   const step = FIELD.BASE_PATH / Math.sqrt(2);
   const bases = [[0, 0], [step, step], [0, 2 * step], [-step, step]].map(([x,z]) => project(x, 0, z)!);
   const mound = project(0, 0, FIELD.MOUND_TO_PLATE)!;
-  oval(c, light.clay[1], mound.x, mound.y, 3 * mound.scale, Math.max(1, .51 * mound.scale));
+  if (!night) oval(c, light.clay[1], mound.x, mound.y, 3 * mound.scale, Math.max(1, .51 * mound.scale));
   for (const side of [-1, 1]) {
     const end = Math.min(camZ - 1.3, FIELD.FENCE_LINE / Math.sqrt(2));
     const to = project(side * end, 0, end)!;
@@ -135,7 +153,8 @@ export function paintPark(c: Pen, w: number, h: number, camX: number,
       c.moveTo(a1.x, a1.y); c.lineTo(a2.x, a2.y); c.lineTo(b2.x, b2.y); c.lineTo(b1.x, b1.y); c.closePath();
     }
   }
-  c.fillStyle = light.clay[2]; c.fill();
+  c.fillStyle = night ? '#a16643' : light.clay[2]; c.fill();
+  if (night) vignette(c,w,h);
   c.restore();
 }
 

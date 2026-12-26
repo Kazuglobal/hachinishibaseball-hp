@@ -1,109 +1,106 @@
-<main [hidden]="gameState() === 'gameover'" class="min-h-screen bg-[#081728] text-white">
-  <header class="border-b border-white/10 bg-[#0d2238]">
-    <div class="mx-auto flex max-w-4xl items-center justify-between px-3 py-2">
-      <a routerLink="/game" class="inline-flex items-center gap-1 min-h-11 text-slate-200 text-sm">
-        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
-        </svg>戻る
-      </a>
-      <h1 class="font-oswald text-lg tracking-wider font-bold">CATCH FLY</h1>
-      <button (click)="toggleSound()" [attr.aria-pressed]="sound()" class="min-h-11 px-2 text-sm text-amber-200">
-        音 {{sound() ? 'ON' : 'OFF'}}
-      </button>
-    </div>
-  </header>
-  <div class="catch-frame mx-auto max-w-4xl px-3 pb-8">
-    <div class="flex items-center justify-between gap-3 py-3">
-      <div><span class="block text-[11px] text-slate-300">打球</span>
-        <b>{{ballNumber()}}</b><span class="text-sm text-slate-400"> / {{totalBalls}}</span>
-      </div>
-      <div><span class="block text-[11px] text-slate-300">捕球</span>
-        <b class="text-emerald-300">{{catchCount()}}</b><span class="text-sm text-slate-400"> / {{plays().length}}</span>
-      </div>
-      <div><span class="block text-[11px] text-slate-300">スコア</span>
-        <b class="text-amber-200">{{score() | number}}</b>
-      </div>
-      @if (gameState() === 'flight' || gameState() === 'result') {
-        <button class="border border-white/25 rounded-lg px-3 min-h-11 text-sm" (click)="togglePause()">{{paused() ? '再開' : '一時停止'}}</button>
-      } @else {
-        <div class="text-right"><span class="block text-[11px] text-slate-300">自己ベスト</span><b>{{highScore() | number}}</b></div>
-      }
-    </div>
-
-    <div class="relative bg-[#184c42] rounded-xl overflow-hidden aspect-square sm:aspect-[16/11]">
-      <canvas #gameCanvas class="block cursor-crosshair touch-none" tabindex="0" aria-label="外野守備。タップまたは矢印キーで移動"
-        (pointerdown)="onCanvasPointer($event)" (pointermove)="onCanvasPointer($event)"
-        (pointerup)="releasePointer($event)" (pointercancel)="releasePointer($event)" (lostpointercapture)="releasePointer($event)"></canvas>
-      @if (gameState() === 'ready') {
-        <div class="absolute inset-x-0 top-0 bg-gradient-to-b from-[#021325aa] to-transparent px-4 pt-4 sm:px-8 sm:pt-7 pb-10 pointer-events-none">
-          <p class="text-xs font-bold text-amber-200 tracking-widest">CENTER FIELD　/　12球</p>
-          <h2 class="text-3xl sm:text-5xl mt-1 font-black tracking-tight drop-shadow-md">守備キャッチ</h2>
+<main [hidden]="gameState() === 'gameover'" [attr.data-state]="gameState()" [class.school]="settings.venue() === 'school'">
+  <div class="shell">
+    <app-game-bar title="守備キャッチ" (soundChange)="toggleSound()" />
+    <div class="match">
+      <section class="field" aria-label="センターからの守備">
+        <div class="stats">
+          @if(match) {
+            <div><small>守備位置</small><b>{{match.fieldName()}}</b></div>
+            <div><small>打球</small><b>{{currentBattedLabel()}}</b></div>
+            <div><small>アウト</small><strong>{{match.state().outs}}</strong></div>
+            <div class="score"><small>球数</small><strong>{{match.offense().pitches + (showResult() ? 0 : (match.pending()?.pitches ?? 0))}}</strong></div>
+          } @else {
+          <div><small>打球</small><div class="num"><strong>{{ballNumber() || 1}}</strong><span>/ {{totalBalls}}</span></div></div>
+          <div><small>捕球</small><strong>{{catchCount()}}</strong></div>
+          <div><small>連続</small><strong class="combo">{{combo()}}</strong></div>
+          <div class="score"><small>SCORE</small><strong>{{score() | number}}</strong></div>
+          }
         </div>
-      }
-      @if (showResult()) {
-        <div class="absolute inset-x-0 top-0 text-center bg-gradient-to-b from-[#04152fe6] via-[#04152fbd] to-transparent pt-4 pb-8 pointer-events-none" role="status">
-          <p class="text-2xl sm:text-4xl font-black animate-scale-in" [style.color]="resultColor()">{{resultText()}}</p>
-          <p class="mt-1 text-sm">{{resultSub()}}</p>
+        <div class="screen">
+          <canvas #gameCanvas tabindex="0" aria-label="外野守備。タップまたは矢印キーで移動"
+            (pointerdown)="onCanvasPointer($event)" (pointermove)="onCanvasPointer($event)"
+            (pointerup)="releasePointer($event)" (pointercancel)="releasePointer($event)" (lostpointercapture)="releasePointer($event)"></canvas>
+          @if (paused()) {
+            <div class="veil">
+              <b>PAUSED</b>
+              <button type="button" class="launch" (click)="togglePause()">プレーを再開</button>
+            </div>
+          } @else if(showResult()) {
+            <div class="call" role="status">
+              <strong [style.color]="resultColor()">{{resultText()}}</strong>
+              <span>{{resultSub()}}</span>
+            </div>
+          }
         </div>
-      }
-      @if (paused()) {
-        <div class="absolute inset-0 bg-[#021326be] flex items-center justify-center">
-          <button class="bg-amber-300 text-slate-900 px-7 py-4 rounded-xl font-bold" (click)="togglePause()">プレーを再開</button>
-        </div>
-      }
-    </div>
-
-    @if (gameState() === 'ready') {
-      <div class="max-w-xl mx-auto py-4">
-        <p class="text-center font-bold mb-3"><span class="text-amber-200">黄色い輪</span>をタップ。走って、自動で捕球。</p>
-        <button (click)="startGame()" class="bg-amber-300 text-[#07192f] w-full py-4 rounded-xl font-black text-lg active:translate-y-0.5 hover:bg-amber-200">
-          守備を始める <span class="text-sm font-oswald ml-2">START GAME</span>
-        </button>
-        <p class="text-slate-300 text-sm mt-4 leading-relaxed">
-          風で流れた打球を、グラブの高さで迎える位置が輪の中心。連続捕球や、ジャンプ・ダイビングの好捕で得点アップ。
-        </p>
-      </div>
-    }
-    @if (gameState() === 'flight' || gameState() === 'result') {
-      <div class="grid grid-cols-2 gap-3 mt-3">
-        <button (click)="jump()" [disabled]="paused() || showResult()"
-          class="bg-sky-700 text-white text-lg font-bold py-4 rounded-xl active:translate-y-0.5 touch-manipulation disabled:opacity-50">
-          ジャンプ
-        </button>
-        <button (click)="dive()" [disabled]="paused() || showResult()"
-          class="bg-amber-300 text-slate-950 text-lg font-black py-4 rounded-xl active:translate-y-0.5 touch-manipulation disabled:opacity-50">
-          ダイビング
-        </button>
-      </div>
-      <p class="text-center text-sm mt-3 text-slate-300">
-        輪をタップして走る。水色になれば捕球コース。
-        <span class="hidden sm:block mt-1">矢印 / WASD で移動・Space でジャンプ・X でダイビング・Esc で一時停止</span>
-      </p>
-    }
-    <!-- 守備記録 -->
-    @if (plays().length > 0) {
-    <div class="mt-4 bg-gradient-to-b from-[#12241a] to-[#0b1610] rounded-xl p-4 border border-white/10">
-      <h3 class="text-white/50 text-xs font-bold mb-3 uppercase tracking-wider flex items-center gap-2">
-        <span class="w-1 h-3 bg-green-500 rounded-full"></span>
-        守備記録
-      </h3>
-      <div class="flex flex-wrap gap-2 mb-3">
-        @for (play of plays(); track $index) {
-        <div class="w-10 h-10 rounded-lg flex items-center justify-center text-sm font-bold shadow-md border"
-          [class]="playClass(play)" [title]="playTitle(play)">
-          {{playMark(play)}}
-        </div>
+      </section>
+      <section class="deck" aria-label="守備操作">
+        @if (gameState() === 'ready') {
+          <div class="row meta"><div class="eyebrow">CATCH FLY</div><div class="record">自己ベスト <b>{{highScore() | number}}</b></div></div>
+          <div class="intro">
+            <h2>12球、落とさずに捕れ。</h2>
+            <p><b>黄色い輪</b>をタップすると走り出し、追いつけば自動で捕球します。</p>
+          </div>
+          <div class="setup">
+            <div>
+              <h3 class="section-title">球場</h3>
+              <app-venue-picker (venueChange)="refreshPark()" />
+            </div>
+            <div class="guide">
+              <div><i class="guide-ring"></i><p>輪が水色になれば捕球コース。<br>連続で捕ると得点アップ。</p></div>
+              <div><i class="guide-arc"></i><p>高い球にはジャンプ。<br>あと一歩の低い球はダイビング。</p></div>
+            </div>
+          </div>
+          <button type="button" class="launch start" (click)="startGame()">守備を始める <small>START GAME</small></button>
+        } @else if(gameState() !== 'gameover') {
+          <div class="row live">
+            <h2 [class.chance]="cue() === 'jump' || cue() === 'dive'">
+              {{showResult() ? (match ? (match.state().phase === 'live' ? '次の打者へ' : match.state().phase === 'final' ? '試合終了' : '攻守交代') : (ballNumber() === totalBalls ? '全12球終了' : '次の打球に備えよう')) : cueText()}}
+            </h2>
+            <button class="pause" type="button" (click)="togglePause()" [disabled]="paused()">一時停止</button>
+          </div>
+          <div class="actions">
+            <button type="button" (click)="jump()" [disabled]="paused() || showResult()" [class.now]="cue() === 'jump'">
+              <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 22V4m-9 9 9-9 9 9M4 25h20"/></svg>ジャンプ
+            </button>
+            <button type="button" (click)="dive()" [disabled]="paused() || showResult()" [class.now]="cue() === 'dive'">
+              <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 17Q13 2 24 17m-1-9 1 9-9-1M3 23h22"/></svg>ダイビング
+            </button>
+          </div>
+          <p class="tip">{{cue() === 'dive' ? '低い打球に飛び込んで好捕を狙おう。' :
+            '水色の輪で待つと自動で捕球。白い輪が重なる直前にジャンプで好捕を狙えます。'}}</p>
+          <div class="tracking">
+            <div><small>捕球位置まで</small><strong>{{gapMetres() | number:'1.1-1'}}</strong> m</div>
+            <div><small>ボールの高さ</small><strong>{{ballHeight() | number:'1.1-1'}}</strong> m</div>
+            <div><small>打球距離</small><strong>{{currentDistance()}}</strong> m</div>
+          </div>
+          @if(match) {
+            <app-line-score />
+          } @else {
+          <div class="book">
+            <div class="row"><h3 class="section-title">守備記録</h3><span class="record">好捕 <b>{{spectacularCatches()}}</b></span></div>
+            <div class="slots">
+              @for (s of playSlots; track s) {
+                @let play = plays()[s];
+                <span [attr.data-kind]="play ? (play.kind ?? 'miss') : null" [title]="play ? playTitle(play) : ''"
+                  [class.current]="!play && ballNumber() === s+1">{{play ? playMark(play) : s+1}}</span>
+              }
+            </div>
+            <p>○ 捕球　R 走りながら　J ジャンプ　D ダイブ　F フェンス際　× 落球</p>
+          </div>
+          }
         }
-      </div>
-      <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-white/40">
-        <span>○ 捕球</span>
-        <span>R ランニング</span>
-        <span>J ジャンピング</span>
-        <span>D ダイビング</span>
-        <span>F フェンス際</span>
-        <span>× 落球</span>
-      </div>
+      </section>
     </div>
+    <div class="keys">
+      <span><kbd>← ↑ ↓ →</kbd><kbd>WASD</kbd>移動</span>
+      <span><kbd>Space</kbd>ジャンプ</span><span><kbd>X</kbd>ダイビング</span><span><kbd>Esc</kbd>一時停止</span>
+    </div>
+    @if (gameState() === 'ready' || paused()) {
+      <details class="explain">
+        <summary>操作とルール</summary>
+        <p>黄色い輪は風で流れたボールをグラブの高さで迎える位置です。輪をタップして走り、ドラッグで目標を変えられます。画面上の秒数は捕球までの残り時間です。</p>
+        @if(!match) {<p>連続捕球で得点が最大2倍。ジャンプで200点、ダイビングで320点、フェンス際の好捕で400点を倍率の計算前に加算します。</p>}
+      </details>
     }
   </div>
 </main>
@@ -116,35 +113,5 @@
     stripLabel="走行距離" [stripValue]="totalRunDistance()" stripUnit="m"
     [(nickname)]="nickname" [saving]="rankingSaving()" [saved]="scoreSaved()"
     [rank]="savedRank()" [error]="nicknameError()" (registerScore)="saveScore()" (restart)="startGame()">
-
   </app-game-result>
 }
-
-
-<style>
-  @media (min-width: 640px) {
-    .catch-frame { max-width: clamp(540px, calc((100svh - 265px) * 1.45), 896px); }
-  }
-
-  @keyframes scale-in {
-    0% {
-      transform: scale(0.5);
-      opacity: 0;
-    }
-
-    50% {
-      transform: scale(1.1);
-    }
-
-    100% {
-      transform: scale(1);
-      opacity: 1;
-    }
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-  .animate-scale-in {
-    animation: scale-in 0.35s ease-out forwards;
-  }
-  }
-</style>

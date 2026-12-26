@@ -4,7 +4,7 @@ import {
   simulateBattedBall, fenceDistanceAt, pitchFlightTime, SWING_WINDOW_MS,
 } from '../src/components/game-center/shared/baseball-physics';
 import {
-  BATTING, choosePitch, flightClock, flightPoint, randomStream,
+  BATTING, swingClock, choosePitch, flightClock, flightPoint, randomStream,
 } from '../src/components/game-center/games/homerun-challenge/batting';
 
 const neutral = () => .5;
@@ -58,5 +58,20 @@ test('pitch replay, samples, and simulated elapsed time are independent of rende
     expect(points[0].d).toBe(0);
     expect(points.at(-1)).toEqual(flightPoint(arc, flightClock(1000 + BATTING.presentationMs, arc).time));
     expect(points.every((p, i) => i === 0 || p.d > points[i - 1].d)).toBeTruthy();
+  }
+});
+
+test('リフレッシュレートにかかわらずジャストミートの静止中はバットと打球が同じ時刻になる',()=>{
+  const start=73;
+  const impact=start+BATTING.swingLagMs;
+  expect(swingClock(start,start,null,0)).toBe(-BATTING.swingLagMs);
+  expect(swingClock(impact,start,null,0)).toBe(0);
+  for(const fps of [24,30,50,60,90,120,144]){
+    const frame=Math.ceil(impact*fps/1000)*1000/fps;
+    for(const hold of [0,24,58]){
+      expect(swingClock(frame,start,frame,hold)).toBe(0);
+      expect(swingClock(frame+hold,start,frame,hold)).toBeCloseTo(0,5);
+      expect(swingClock(frame+hold+45,start,frame,hold)).toBeCloseTo(45,5);
+    }
   }
 });

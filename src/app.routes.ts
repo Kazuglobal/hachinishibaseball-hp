@@ -26,6 +26,7 @@ export const routes: Routes = [
     { path: 'alumni-voice/:id', component: AlumniVoiceDetailComponent },
     { path: 'privacy-policy', component: PrivacyPolicyComponent },
     { path: 'game', loadComponent: () => import('./components/game-center/game-center.component').then(m => m.GameCenterComponent) },
+    { path: 'game/match', data: { immersiveGame: true }, loadComponent: () => import('./components/game-center/games/match/match.component').then(m => m.MatchComponent) },
     { path: 'game/homerun', data: { immersiveGame: true }, loadComponent: () => import('./components/game-center/games/homerun-challenge/homerun-challenge.component').then(m => m.HomerunChallengeComponent) },
     { path: 'game/pitching', data: { immersiveGame: true }, loadComponent: () => import('./components/game-center/games/strike-pitching/strike-pitching.component').then(m => m.StrikePitchingComponent) },
     { path: 'game/catch', data: { immersiveGame: true }, loadComponent: () => import('./components/game-center/games/catch-fly/catch-fly.component').then(m => m.CatchFlyComponent) },

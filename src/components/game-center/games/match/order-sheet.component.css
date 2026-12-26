@@ -1,0 +1,33 @@
+:host{display:block}
+button{min-height:42px;text-align:center;font-weight:800;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #ffcd6c;outline-offset:-3px}
+.open {width:100%;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid #74ccfc78;border-radius:5px;
+  color:#f6faff;background:linear-gradient(#214974,#133050);font-size:clamp(12px,3vw,14px)}
+.open svg{width:1.2em;fill:none;stroke:#8de2ff;stroke-width:2.6}
+dialog {box-sizing:border-box;color:#f3f9ff;background:linear-gradient(135deg,#16365b,#081730 68%);
+  border-radius:12px;border:1px solid #79baea9e;padding:0;width:min(510px,95vw);max-width:none;max-height:95svh;
+  margin:auto;box-shadow:0 30px 120px #000a;overflow:hidden}
+dialog::backdrop{background:#000919d9;backdrop-filter:blur(6px)}
+.card {display:flex;flex-direction:column;padding:clamp(11px,3vw,22px);max-height:94svh}
+.head,.actions {display:flex;justify-content:space-between;align-items:center;gap:12px}
+h2 {font-weight:900;font-size:clamp(17px,5vw,23px);transform:skewX(-6deg)}
+.cancel,.reset {color:#c9daeb;font-size:12px}
+.help {color:#92e0ff;font-size:clamp(11px,3.1vw,14px);font-weight:700;margin-block:4px 8px}
+.row {display:grid;width:100%;grid-template-columns:14% 32% 18% 18% 18%;place-items:center;
+  border-bottom:1px solid #84a9d12c;background:#071b31;font-size:clamp(12px,3.2vw,15px);min-height:clamp(42px,6.3svh,54px)}
+.label{background:#18375b;min-height:29px;color:#c5d8eb;font-size:clamp(10px,2.8vw,12px);font-weight:700}
+.players{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.players .row:nth-child(2n){background:#0a233f}
+.row[aria-pressed=true]{box-shadow:inset 0 0 0 2px #ffaa4e;background:#543a2a!important}
+.row b,.row span:nth-child(2){justify-self:start}
+em {font-style:normal;color:#acd2f3}
+small {display:inline-block;color:#c9e4fe;font:italic 800 1em Arial;margin-right:3px}
+strong {font:italic 900 1.16em Arial;color:#bacee7;position:relative;width:68%;padding-block:2px}
+strong.star {color:#81daff}
+strong.hot {color:#ffcf72}
+strong i {position:absolute;left:0;bottom:-3px;height:3px;background:currentColor;border-radius:2px}
+.actions {padding-top:12px}
+.reset {padding-inline:10px}
+.save {flex:1;background:linear-gradient(#ffe292,#ffb64a);border-radius:6px;color:#071528;font-size:15px}
+@media(hover:hover){button:hover{filter:brightness(1.25)}}
+@media(max-height:615px){.card{padding:6px 10px}.head button{min-height:36px}.actions{padding-top:7px}.row:not(.label){min-height:40px}}

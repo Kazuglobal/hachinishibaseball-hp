@@ -32,6 +32,7 @@ const STATIC_ROUTES = [
   '/alumni-activities',
   '/privacy-policy',
   '/game',
+  '/game/match',
   '/game/homerun',
   '/game/pitching',
   '/game/catch',

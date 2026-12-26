@@ -1,116 +1,172 @@
-<main [hidden]="gameState() === 'gameover'">
+<main [hidden]="gameState() === 'gameover'" [attr.data-state]="gameState()" [class.school]="settings.venue() === 'school'">
   <div class="shell">
-    <div class="topbar">
-      <a routerLink="/game" aria-label="ゲーム選択に戻る">‹ 戻る</a>
-      <h1>HOMERUN CHALLENGE</h1>
-      <button type="button" (click)="toggleSound()" [attr.aria-pressed]="!muted()">音 {{ muted() ? 'OFF' : 'ON' }}</button>
-    </div>
-    <div class="board">
-      <span>打席 <b>{{atBat() || 1}}</b>/{{totalAtBats}}</span>
-      <span>B <b>{{balls()}}</b>　S <b>{{strikes()}}</b></span>
-      <span>HR <b>{{homerunCount()}}</b></span>
-      <span>SCORE <b>{{score() | number}}</b></span>
-    </div>
-    <div class="pitch-view" [hidden]="gameState() === 'gameover'">
-      <canvas #gameCanvas tabindex="0" aria-label="打席。狙うコースをタップ。矢印キーで移動、スペースでスイング。"
-        (pointerdown)="onCanvasPointer($event)"></canvas>
-      @if (paused()) {
-        <div class="veil">
-          <button class="launch" type="button" (click)="togglePause()">再開する</button>
-        </div>
-      } @else if (showResultMessage()) {
-        <div class="call" role="status">
-          <strong>{{lastOutcomeLabel()}}</strong>
-          <span>{{lastOutcomeSub()}} {{tip()}}</span>
-          @if (lastPlay(); as play) {
-            <span>{{play.barrel ? 'BARREL · ' : ''}}{{play.exitVelocityKmh}} km/h　{{play.launchAngleDeg}}°　{{play.distance}} m</span>
-          }
-        </div>
-      }
-    </div>
-
-    @if (gameState() === 'ready') {
-      <app-handedness mode="homerun" [pitcher]="handedness().pitcher" [batter]="handedness().batter"
-        (pitcherChange)="setHand('pitcher',$event)" (batterChange)="setHand('batter',$event)" />
-      <p class="note">白い輪が黄色の輪に重なる瞬間にスイング。</p>
-      <button class="launch" type="button" (click)="startGame()">START GAME</button>
-      <p class="note">5打席で何本打てる？　自己ベスト {{highScore() | number}} 点</p>
-    } @else if (gameState() !== 'gameover') {
-      <div class="ticker">
-        <span aria-live="polite">
-          @if (revealPitch() && currentPitchType(); as p) {
-            {{p.name}}　{{currentPitchSpeed()}} km/h
+    <app-game-bar title="ホームランチャレンジ" (soundChange)="toggleSound()" />
+    <div class="match">
+      <section class="field" aria-label="打席">
+        <div class="stats">
+          @if(match) {
+            <div><small>{{hitter()?.position}}</small><strong>{{atBat() || 1}}番</strong></div>
           } @else {
-            {{pitchLog().length ? '枠の外に来たら見送ろう' : '初球はど真ん中の直球'}}
+            <div><small>打席</small><div class="num"><strong>{{atBat() || 1}}</strong><span>/ {{totalAtBats}}</span></div></div>
           }
-        </span>
-        <button type="button" [disabled]="paused()" (click)="togglePause()">Ⅱ 一時停止</button>
-      </div>
-      <button class="launch swing" type="button"
-        [disabled]="paused() || showResultMessage() || gameState() === 'flying'"
-        (pointerdown)="$event.isPrimary && $event.button === 0 && swing()"
-        (click)="$event.detail === 0 && swing()">
-        {{gameState() === 'flying' ? '打球を追跡中' : 'SWING!'}}
-      </button>
-      <p class="note">
-        @if (paused()) { 一時停止中 }
-        @else if (gameState() === 'flying') { {{battedTypeLabel()}}　{{lastPlay()?.barrel ? 'バレル！' : tip()}} }
-        @else if (showResultMessage()) { {{gameState() === 'result' ? (atBat() === totalAtBats ? '全打席終了' : '次の打席へ') : '次の投球へ'}} }
-        @else { 白い輪が黄色の輪と重なる瞬間を狙おう。 }
-      </p>
-    }
-
-    @if(gameState() === 'ready' || paused()) {
-      <div class="instructions">
-        <b>遊び方</b>
-        <p>SWING! はコースを自動で補正。打席を直接タップすると、その位置を狙って振れます。</p>
-        <p>枠の外はボール。見送って4球で出塁、3ストライクで三振です。</p>
-        <p>パソコンでは矢印キーで狙い、スペースキーで振ります。</p>
-      </div>
-    }
-
-    @if (atBatResults().length > 0 || pitchLog().length > 0) {
-    <div class="mt-4 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4">
-      @if (atBatResults().length > 0) {
-      <div class="bg-gradient-to-b from-[#1a1a2e] to-[#0f0f1e] rounded-xl p-4 border border-white/10">
-        <h3 class="text-white/80 text-xs font-bold mb-3 uppercase tracking-wider flex items-center gap-2">
-          <span class="w-1 h-3 bg-yellow-500 rounded-full"></span>
-          打席結果
-        </h3>
-        <div class="flex flex-wrap gap-2">
-          @for (result of atBatResults(); track $index) {
-          <div
-            class="min-w-10 h-10 px-2 rounded-lg flex items-center justify-center text-sm font-bold shadow-md border"
-            [class]="outcomeClass(result.outcome)"
-            [title]="outcomeLabel(result.outcome) + (result.distance > 0 ? ' / ' + result.distance + 'm / ' + result.exitVelocityKmh + 'km/h' : '')">
-            {{outcomeMark(result.outcome)}}
+          <div class="count" [attr.aria-label]="balls() + 'ボール ' + strikes() + 'ストライク'">
+            <span>B @for (v of [1,2,3]; track v) {<i [class.on]="balls() >= v"></i>}</span>
+            <span>S @for (v of [1,2]; track v) {<i [class.on]="strikes() >= v"></i>}</span>
+          </div>
+          @if(match) {
+            <div><small>アウト</small><strong>{{match.state().outs}}</strong></div>
+            <div><app-bases /></div>
+          } @else {
+            <div><small>HR</small><strong>{{homerunCount()}}</strong></div>
+            <div class="score"><small>SCORE</small><strong>{{score() | number}}</strong></div>
+          }
+        </div>
+        <div class="screen pitch-view">
+          <canvas #gameCanvas tabindex="0" aria-label="打席。狙うコースをタップ。矢印キーで移動、スペースでスイング。"
+            (pointerdown)="onCanvasPointer($event)"></canvas>
+          @if (paused()) {
+            <div class="veil">
+              <b>PAUSED</b>
+              <app-flight-replay [clips]="match ? match.clips() : clips()" [latest]="true" />
+              <button type="button" class="launch" (click)="togglePause()">プレーを再開</button>
+            </div>
+          } @else if (showResultMessage()) {
+            <div class="call" [class.field-call]="lastPlay()?.trajectory && lastPlay()?.outcome !== 'foul'" role="status">
+              <strong>{{lastOutcomeLabel()}}</strong>
+              <span>{{lastOutcomeSub()}} {{tip()}}</span>
+              @if (lastPlay(); as play) {
+                <span class="metrics">{{play.barrel ? 'BARREL · ' : ''}}{{play.exitVelocityKmh}} km/h　{{play.launchAngleDeg}}°　{{play.distance}} m</span>
+              }
+            </div>
+          }
+        </div>
+      </section>
+      <section class="deck" aria-label="打撃操作">
+        @if (gameState() === 'ready') {
+          <div class="row meta"><div class="eyebrow">HOMERUN CHALLENGE</div><div class="record">自己ベスト <b>{{highScore() | number}}</b></div></div>
+          <div class="intro">
+            <h2>5打席で、柵越えを狙え。</h2>
+            <p>白い輪が<b>黄色の輪</b>に重なる瞬間に振ろう。枠の外の球は見送ってもOK。</p>
+          </div>
+          <div class="setup">
+            <div>
+              <h3 class="section-title">球場</h3>
+              <app-venue-picker (venueChange)="refreshPark()" />
+            </div>
+            <app-handedness mode="homerun" [pitcher]="handedness().pitcher" [batter]="handedness().batter"
+              (pitcherChange)="setHand('pitcher',$event)" (batterChange)="setHand('batter',$event)" />
+          </div>
+          <button class="launch start" type="button" (click)="startGame()">START GAME</button>
+        } @else if (gameState() !== 'gameover') {
+          <div class="row live">
+            <div aria-live="polite">
+              @if (revealPitch() && currentPitchType(); as p) {
+                <span class="pitch" [style.--tone]="p.color">{{p.name}} <b>{{currentPitchSpeed()}}</b> km/h</span>
+              } @else {
+                {{initialPitch() ? '初球はど真ん中の直球' : '枠を外れたら見送ろう'}}
+              }
+            </div>
+            <button class="pause" type="button" (click)="togglePause()" [disabled]="paused()">一時停止</button>
+          </div>
+          <div class="forms" role="group" aria-label="打ち方">
+            <button type="button" [attr.aria-pressed]="!powerSwing()" (click)="setPower(false)" [disabled]="paused() || swingLocked()">ミート <small>広い</small></button>
+            <button type="button" [attr.aria-pressed]="powerSwing()" (click)="setPower(true)" [disabled]="paused() || swingLocked()">強振 <small>長打</small></button>
+          </div>
+          @if(showResultMessage()) {
+            <button class="launch advance" type="button" [disabled]="paused()" (click)="advanceResult()">
+              {{gameState() !== 'result' ? '次の投球へ' : match ?
+                (match.state().phase === 'live' ? '次の打席へ' : match.state().phase === 'final' ? '試合結果へ' : '攻守交代') :
+                (atBat() === totalAtBats ? '打撃結果へ' : '次の打席へ')}}
+              <span aria-hidden="true">»</span>
+            </button>
+          } @else {
+            <div class="bat-controls">
+              <button class="precise" type="button" [class.hold]="aiming()" [disabled]="paused() || swingLocked()"
+                aria-label="狙い打ち。押したままスライドし、離して振る"
+                (pointerdown)="startAim($event)" (pointermove)="moveAim($event)"
+                (pointerup)="finishAim($event)" (pointercancel)="cancelAim($event)"
+                (lostpointercapture)="cancelAim($event)" (click)="$event.detail===0 && swing()">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/>
+                </svg>
+                <span>狙い打ち<small>{{aiming()?'離すと振る':'長押しで狙う'}}</small></span>
+              </button>
+              <button class="launch swing" type="button" [class.power]="powerSwing()"
+                [disabled]="paused() || swingLocked() || aiming()"
+                (pointerdown)="$event.isPrimary && $event.button === 0 && swing()"
+                (click)="$event.detail === 0 && swing()">
+                @if (gameState()==='flying') {打球を追跡中}
+                @else if(aiming()) {離して振る}
+                @else { SWING! }
+              </button>
+            </div>
+          }
+          <div class="timing">
+            <div class="row"><h3 class="section-title">タイミング</h3><span>{{aiming() ? '輪が重なったら離す' : tip() || '輪が重なったら振る'}}</span></div>
+            <div class="track">@if(timingMs() !== null) {<i [style.left.%]="timingPosition()"></i>}</div>
+            <div class="row"><small>早い</small><small>ジャスト</small><small>遅い</small></div>
+          </div>
+          @if(match) {
+            @if (hitter(); as player) {
+              <div class="batter-row">
+                <b>#{{player.number}} {{player.position}}</b>
+                <span>ミート <strong>{{player.contact}}</strong></span>
+                <span>長打 <strong>{{player.power}}</strong></span>
+                <span>走力 <strong>{{player.speed}}</strong></span>
+              </div>
+            }
+            <app-line-score />
+          } @else {
+          <div>
+            <div class="row"><h3 class="section-title">打席結果</h3><span class="record">最長 <b>{{maxDistance()}} m</b></span></div>
+            <div class="scorebook">
+              @for (s of scoreSlots; track s) {
+                @let r = atBatResults()[s];
+                <div [attr.data-outcome]="r?.outcome ?? null" [class.current]="s+1 === atBat() && !r" [title]="r ? outcomeLabel(r.outcome) + ' ' + r.distance + 'm' : ''">
+                  <small>{{s+1}}</small>{{r ? outcomeMark(r.outcome) : '–'}}
+                </div>
+              }
+            </div>
           </div>
           }
-        </div>
-      </div>
-      }
-
-      <!-- 配球チャート（実際のスコアラーが付ける投球位置の記録） -->
-      @if (pitchLog().length > 0) {
-      <div class="bg-gradient-to-b from-[#1a1a2e] to-[#0f0f1e] rounded-xl p-4 border border-white/10">
-        <h3 class="text-white/80 text-xs font-bold mb-3 uppercase tracking-wider flex items-center gap-2">
-          <span class="w-1 h-3 bg-sky-500 rounded-full"></span>
-          配球チャート
-        </h3>
-        <div class="relative w-[132px] h-[132px] mx-auto bg-black/40 rounded">
-          <!-- ストライクゾーン枠（中央 約55%） -->
-          <div class="absolute border border-white/40 border-dashed"
-            style="left:22.2%;top:22.2%;width:55.6%;height:55.6%"></div>
-          @for (rec of pitchLog(); track $index) {
-          <span class="absolute w-2.5 h-2.5 rounded-full -translate-x-1/2 -translate-y-1/2 border border-black/50"
-            [style.left.%]="chartX(rec.location)" [style.top.%]="chartY(rec.location)"
-            [style.background-color]="rec.pitch.color" [title]="rec.pitch.name + ' ' + rec.speedKmh + 'km/h'"></span>
+          <p class="tip">
+            @if (lastPlay(); as p) { {{battedTypeLabel()}}　{{p.barrel ? 'バレル！' : ''}} {{p.exitVelocityKmh}} km/h　{{p.launchAngleDeg}}° }
+            @else if (showResultMessage()) { 白球は本塁の通過点。黄色の輪はゾーン内、水色の輪はゾーン外です。 }
+            @else { {{powerSwing() ? '強振は芯が小さめ。狙いを絞って長打へ。' : 'SWING! は自動補正。狙い打ちは指を動かして離すと振ります。'}} }
+          </p>
+        }
+      </section>
+    </div>
+    <div class="keys">
+      <span><kbd>Space</kbd>振る</span><span><kbd>← ↑ ↓ →</kbd>狙う</span>
+      <span><kbd>Shift</kbd>ミート / 強振</span><span><kbd>Esc</kbd>一時停止</span>
+    </div>
+    @if (gameState() === 'ready' || paused()) {
+      <details class="explain">
+        <summary>操作とルール</summary>
+        <p>狙い打ちは押したまま指を動かして水色の照準を合わせ、離すと振ります。SWING! はコースを自動で補正します。打席をタップすると、その位置を狙って振ります。強振はタイミングと芯の判定が厳しくなり、打球速度が上がります。</p>
+        <p>4ボールで出塁、3ストライクで三振。2ストライクからはファウルで粘れます。@if (!match) {高い打球速度と角度を両立したバレルは300点加算。}</p>
+      </details>
+    }
+    @if (pitchLog().length) {
+      <section class="history" aria-label="配球チャート">
+        <div class="chart">
+          <div class="zone"></div>
+          @for (rec of pitchLog(); track rec) {
+            <span [class.recent]="$last" [style.left.%]="chartX(rec.location)" [style.top.%]="chartY(rec.location)"
+              [style.background]="rec.pitch.color" [title]="rec.pitch.name + ' ' + rec.speedKmh + 'km/h'"></span>
           }
         </div>
-        <p class="text-white/80 text-[10px] text-center mt-2">捕手目線・色は球種</p>
-      </div>
-      }
-    </div>
+        <div class="log">
+          <h3>配球チャート <small>捕手目線・最新順</small></h3>
+          <ol>
+            @for (rec of lastPitches(); track rec; let i = $index) {
+              <li><span>{{pitchLog().length - i}}</span><span>{{rec.pitch.name}}</span>
+                <span>{{rec.speedKmh}} km/h</span><span>{{rec.called === 'swing' ? 'スイング' : rec.called === 'strike' ? '見逃し' : 'ボール'}}</span></li>
+            }
+          </ol>
+        </div>
+      </section>
     }
   </div>
 </main>
@@ -124,6 +180,7 @@
     [(nickname)]="nickname" [saving]="rankingSaving()" [saved]="scoreSaved()"
     [rank]="savedRank()" [error]="nicknameError()" (registerScore)="saveScore()"
     (restart)="startGame()" [replay]="true" (repeat)="startGame(true)">
+    <app-flight-replay highlight [clips]="clips()" />
     <p summary>最速打球 {{maxExitVelocity()}} km/h</p>
     <p summary><button type="button" class="setup-again" [disabled]="rankingSaving()" (click)="returnToSetup()">左右設定を変える</button></p>
   </app-game-result>

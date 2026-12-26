@@ -5,23 +5,30 @@ Pack: python3 scripts/pack-catch-fielder.py
 For alternate kits export CATCH_UNIFORM=pinstripe, gray-red, or classic-pinstripe
 before all three commands. Omit CATCH_RENDER_OUT for both passes: the kit
 and tile size select their own paths to prevent mixing the atlases.
+For the infield broadcast set CATCH_SEQUENCE=diamond and run once per
+CATCH_UNIFORM (classic, gray-red, classic-pinstripe), then pack-diamond.mjs.
 All geometry, animation and materials below are original. No input assets needed.
 """
-import bpy, math, os
+import bpy, math, os, json, tempfile
 from mathutils import Vector as V, Matrix
 from math import sin, cos, pi
 
-TILE=int(os.environ.get("CATCH_RENDER_TILE", "224"))
+DIAMOND=os.environ.get('CATCH_SEQUENCE')=='diamond'
+TILE=160 if DIAMOND else int(os.environ.get("CATCH_RENDER_TILE", "224"))
 UNIFORM = os.environ.get('CATCH_UNIFORM', 'classic')
 assert UNIFORM in ('classic', 'pinstripe', 'gray-red', 'classic-pinstripe')
 SUFFIX = '' if UNIFORM == 'classic' else '-' + UNIFORM
 OUT=os.environ.get('CATCH_RENDER_OUT', ('/tmp/catch-poster' if TILE > 256 else '/tmp/catch-bake') + SUFFIX)
+if DIAMOND:
+    OUT=os.path.join(os.environ.get('CATCH_RENDER_OUT',os.path.join(tempfile.gettempdir(),'diamond')),UNIFORM)
 os.makedirs(OUT, exist_ok=True)
 scene=bpy.context.scene
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
 scene.render.engine='CYCLES'
 scene.cycles.samples=64 if TILE > 256 else 24
+if DIAMOND:
+    scene.cycles.samples=int(os.environ.get("DIAMOND_SAMPLES","20"))
 scene.cycles.use_denoising=False
 scene.cycles.seed=195
 scene.cycles.max_bounces=4
@@ -138,9 +145,13 @@ elif UNIFORM=='gray-red':
     capSeam=mat('Red thread',(.57,.03,.05),.79)
     braid=white
     piping=pants
+if DIAMOND:
+    helmet = mat('Batting shell',(.007,.021,.048),.24)
 idfont=None
-try: idfont=bpy.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
-except RuntimeError: pass
+font_path='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+if os.path.isfile(font_path):
+    try: idfont=bpy.data.fonts.load(font_path)
+    except RuntimeError: pass
 
 def finish(obj, color):
     for c in list(obj.users_collection): c.objects.unlink(obj)
@@ -297,7 +308,13 @@ DIVE = [
 def render(i, group, t, orientation=0):
     for obj in list(hero.objects):
         bpy.data.objects.remove(obj,do_unlink=True)
-    run = group == 'run'
+    runner = group in ('dash','lead')
+    run = group in ('run','dash')
+    scoop = group == 'scoop'
+    receive = group == 'stretch'
+    throwing = group == 'throw'
+    if DIAMOND: # Reserve the shirt number for the actual fielder or hitter in this play.
+        from bpy_extras.object_utils import world_to_camera_view
     jump = group == 'jump'
     dive = group == 'dive'
     caught = group == 'secure'
@@ -327,6 +344,30 @@ def render(i, group, t, orientation=0):
         roll, shift = .075*sin(beat-.32), .034*cos(beat-.66)
         gaze = .257 + .025*cos(2*beat-.5)
         turn = max(-.92,min(.92,-orientation*.37)) - twist*.81
+    if DIAMOND:
+        gaze = tilt-.04
+        turn = -twist
+        if group=='lead':
+            body_z, tilt, gaze, turn = .76,.57,.5,-.35
+        if group=='set':
+            gaze,turn=.42+.08*reach,-.06
+        if scoop:
+            sink = ease(t,0,.96)
+            body_z, tilt, twist, gaze, turn = .79-.232*sink,.36+.7*sink,-.08,.18+.12*sink,.1
+            roll = -.07*sink
+        if receive:
+            stretch=ease(t,0,1)
+            body_z,tilt,twist,turn=.838-.157*stretch,.27+.13*stretch,-.23,.22
+            gaze,roll=tilt+.02,-.1*stretch
+        if throwing:
+            # Gather, put the stride foot down, rotate the hips and then release.
+            body_z,tilt,twist,hip_twist,turn,gaze=sample(t,[
+                (0,.679,.62,-.05,-.1,.1,.20),
+                (.32,.853,.24,-.84,-.69,.78,.23),
+                (.54,.81,.08,-.94,-.38,.91,.11),
+                (.77,.798,.31,.12,.21,-.15,.27),
+                (1,.783,.62,.76,.47,-.71,.54)])
+            roll=-.19*sin(pi*t)
     if jump:
         body_z, tilt, reach, roll = sample(t, [
             (0,.756,.32,.19,-.05), (.13,.886,.112,.68,-.11),
@@ -380,7 +421,20 @@ def render(i, group, t, orientation=0):
     oval('Buckle',(0,.127,.027),(.029,.009,.017),buckle if UNIFORM=='classic-pinstripe' else laces,belt)
     for z,y in [(1.043,.119),(1.153,.124),(1.245,.133),(1.355,.120),(1.45,.094)]:
         oval('Buttons',(0,y,z),(.004,.003,.004),white,torso)
-    text('8',torso,(0,-.13,1.237),.39,ink,-1)
+    if DIAMOND:
+        # Store an affine transform of the back panel in cropped atlas pixels.
+        bpy.context.view_layer.update()
+        def panel(x,z):
+            point=world_to_camera_view(scene,cam,torso((x,-.13,z)))
+            return V((TILE*point.x-16,TILE*(1-point.y)-8))
+        centre=panel(0,1.25)
+        u=panel(.24,1.25)-centre
+        v=panel(0,1.01)-centre
+        glyph=[round(k,2) for k in (*u,*v,*centre)] if u.x*v.y-u.y*v.x>47 else None
+        with open(f'{OUT}/{i:03}.json','w') as meta:
+            json.dump(glyph,meta)
+    else:
+        text('8',torso,(0,-.13,1.237),.39,ink,-1)
     if UNIFORM=='classic-pinstripe':
         # +X is the fielder's right looking from behind; wearer-left is -X.
         crest(torso, -.097, 1.309, .0119, crest_ink, shirt_rings, .0047)
@@ -414,7 +468,13 @@ def render(i, group, t, orientation=0):
     cap_rings=[(0,-.004,1.669,.094,.104),(0,0,1.687,.100,.106),
         (0,-.004,1.72,.101,.104),(0,-.008,1.759,.092,.095),(0,-.01,1.791,.067,.07),
         (0,-.01,1.81,.023,.024)]
-    loft('Six panel cap',cap_rings,capM,head,24)
+    if runner:
+        loft('Helmet',cap_rings,helmet,head,24)
+        for side in (-1,1):
+            oval('Ear guard',(side*.092,.0,1.64),(.019,.067,.083),helmet,head)
+            oval('Vent',(side*.111,.003,1.624),(.003,.017,.019),hair,head)
+    else:
+        loft('Six panel cap',cap_rings,capM,head,24)
     oval('Button',(0,-.01,1.813),(.012,.012,.008),ink,head)
     if UNIFORM=='classic-pinstripe':
         crest(head, 0, 1.731, .0042, white, cap_rings, .0038)
@@ -445,6 +505,18 @@ def render(i, group, t, orientation=0):
             foot_y, foot_z, pitch = sample(phase,RUN_FOOT)
             ankle = V((side*(.089+.022*sin(2*pi*phase)),foot_y,foot_z))
             splay = -.073*side
+        if scoop:
+            ankle=V((side*(.25+.095*sink),-.08*side,.073))
+        if receive:
+            ankle=V((side*.15,-side*(.119+.289*stretch),.073))
+        if throwing:
+            step=ease(t,.11,.52)
+            ankle=V((side*(.217-.107*step),-.11*side-side*.246*step,.073))
+            if side>0:
+                follow=ease(t,.75,1)
+                ankle.y+=follow*.299
+                ankle.z+=follow*.201
+                pitch=-follow*.82
         if jump:
             lift = sin(pi*t)**1.4
             ankle.y += lift*(-.224 if side < 0 else .126)
@@ -486,7 +558,7 @@ def render(i, group, t, orientation=0):
                 oval('Spike',(x,j,-.068),(.01,.013,.008),seam,foot)
 
     for side in [-1,1]:
-        glove = side<0
+        glove = side<0 and not runner
         shoulder = trunk((side*.191,.004,1.405))
         # Offsets are measured from the shoulder blade, not the hip. The
         # bare hand first balances the body, then covers the ball.
@@ -507,6 +579,19 @@ def render(i, group, t, orientation=0):
             if not glove:
                 brace = ease(t,.39,.54)*(1-ease(t,.73,.92))
                 offset = offset.lerp(V((.104,.045,max(-.48,.087-shoulder.z))),brace)
+        if scoop:
+            # Left glove down between the feet, right hand poised over the pocket.
+            goal=V((-.045,.64,.225)) if glove else V((.051,.585,.341))
+            offset = balance.lerp(goal-shoulder,sink)
+        if receive:
+            goal=V((-.064,.533,.056)) if glove else V((.204,-.202,-.319))
+            offset = balance.lerp(goal,stretch)
+        if throwing:
+            keys = [(0,.1,.35,-.36),(.35,.073,.339,-.092),(.56,.044,.451,-.06),
+                    (.77,.147,.20,-.215),(1,.131,.14,-.32)] if glove else [
+                    (0,-.158,.344,-.295),(.32,-.097,.36,-.013),(.55,.385,-.172,.251),
+                    (.69,.247,-.054,.462),(.8,.11,.423,.285),(1,-.208,.353,-.29)]
+            offset=V(sample(t,keys))
         wrist = shoulder + offset
         pole = V((side*.94,-.51,-.57))
         if run:
@@ -543,7 +628,11 @@ def render(i, group, t, orientation=0):
             if dive:
                 to = to.lerp(V((-.03,1,.085)),extend)
             n = n.lerp(to,.73*max(reach, extend if dive else 0, 1 if poster else 0)).normalized()
-        if not run and not dive and not jump and not poster and not caught and glove:
+        if scoop and glove:
+            n=n.lerp(V((-.08,.25,-.96)),sink).normalized()
+        elif receive and glove:
+            n=n.lerp(V((-.34,.47,.82)),stretch).normalized()
+        elif not run and not dive and not jump and not poster and not caught and not throwing and glove:
             n = n.lerp(V((-.62,.16,-.73)),.82*(1-reach)).normalized()
         lateral = V((1,0,0))
         lateral = (lateral-n*lateral.dot(n)).normalized()
@@ -601,6 +690,17 @@ poses = ([('load',k/7,0) for k in range(8)] +
          [('dive',k/15,yaw) for yaw in (-pi/2,pi/2) for k in range(16)])
 if TILE > 256:
     poses = [('ready',0,-.555)]
+if DIAMOND:
+    # Use eight headings for infield coverage. Base paths need the diagonals only.
+    directions=[(-j if j<=4 else 8-j)*pi/4 for j in range(8)]
+    poses=([('wait',0,yaw) for yaw in directions] +
+           [('run',k/12,yaw) for yaw in directions for k in range(12)] +
+           [('dash',k/12,yaw) for yaw in directions[1::2] for k in range(12)] +
+           [('lead',0,yaw) for yaw in directions[1::2]] +
+           [('scoop',k/7,pi) for k in range(8)] +
+           [('throw',k/7,yaw) for yaw in directions for k in range(8)] +
+           [('stretch',k/3,yaw) for yaw in directions for k in range(4)] +
+           [('set',k/7,pi) for k in range(8)])
 selection=os.environ.get('CATCH_RENDER_POSES')
 for i,(pose,t,yaw) in enumerate(poses):
     if selection and i not in [int(v) for v in selection.split(',')]:continue

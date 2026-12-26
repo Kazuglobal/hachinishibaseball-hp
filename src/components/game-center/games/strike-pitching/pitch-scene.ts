@@ -1,3 +1,5 @@
+import { infieldClay, stands, turfGrain, wash } from '../../shared/stadium';
+import type { Venue } from '../../shared/game-settings';
 import { PITCHER_CAMERA_FIT } from './pitch-model';
 import { handSign, type Hand } from '../../shared/handedness';
 import type { UniformId } from '../../shared/uniform-preference';
@@ -16,7 +18,7 @@ const ease = (t: number) => (1 - Math.cos(Math.PI * clamp(t, 0, 1))) / 2;
 
 /** 放送カメラの絵作り。描画座標は 480×360 を基準に拡縮。 */
 export class PitchScene {
-  constructor(private c: Surface, private uniform: UniformId = 'classic') {}
+  constructor(private c: Surface, private uniform: UniformId = 'classic', private crew?: HTMLImageElement) {}
 
   private oval(x: number, y: number, rx: number, ry: number, color: Paint, angle = 0): void {
     const c = this.c;
@@ -54,12 +56,34 @@ export class PitchScene {
 
   /** Reverse camera, not a mirrored view of the outfield. The wall, clay,
    * chalk powder and lighting are composited once on the DPR-sized cache. */
-  stadium(backstop?: HTMLImageElement): void {
+  stadium(backstop?: HTMLImageElement, venue: Venue = 'school', clay?: HTMLImageElement): void {
     const c = this.c;
     let seed = 107;
     const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     c.save();
-    if (backstop) {
+    if (venue === 'night') {
+      stands(c, backstop, 480, 209, 'backstop');
+      c.fillStyle = wash(c, 209, 360, '#335d32', '#54934c', '#397740');
+      c.fillRect(0, 209, 480, 151);
+      // The plate and the near mound have separate dirt cutouts in the turf.
+      c.save();
+      c.beginPath();
+      c.ellipse(240, 265, 389, 34, 0, 0, TAU);
+      // The planted lead toe is at y=315 in either handedness.
+      c.ellipse(240, 377, 405, 70, 0, 0, TAU);
+      c.clip();
+      infieldClay(c,clay,480,226,360);
+      c.fillStyle=this.gradient(307,360,'#35190852','#fcce9614','#4a211d1d');
+      c.fillRect(0,307,480,53);
+      c.restore();
+      turfGrain(c,480,210,360,.63);
+      c.textAlign = 'center';
+      c.font = 'italic 900 13px Arial';
+      c.fillStyle = '#d7e7dc99';
+      c.fillText('HACHINOHE', 62, 178);
+      c.fillText('NISHI', 422, 178);
+      c.fillStyle = '#071b2f19'; c.fillRect(0,0,480,209);
+    } else if (backstop?.naturalWidth) {
       // Build from skyline + lower clay separately: no photographed plate
       // appears between the player and the actual projected plate.
       const nw=backstop.naturalWidth, nh=backstop.naturalHeight;
@@ -89,7 +113,7 @@ export class PitchScene {
 
     c.font = 'italic 900 11px Arial'; c.textAlign = 'center';
     c.fillStyle = light.rim + '87';
-    if (!backstop) c.fillText('HACHINOHE NISHI', 122, 174);
+    if (venue === 'school' && !backstop) c.fillText('HACHINOHE NISHI', 122, 174);
 
     // Uneven clay under the cleats and soft grains of chalk along the lines.
     for (const side of [-1, 1]) {
@@ -216,13 +240,9 @@ export class PitchScene {
     c.restore();
   }
 
-  /** 捕球時は肩を引き、ミットを閉じる。球審はレシーバーの肩越しに見る。 */
-  battery(x: number,y: number,recoil: number,idle: number,close: number,called: boolean): void {
+  /** Draw while the transparent atlas decodes, or on older devices. */
+  private vectorCrew(x:number,lean:number,squat:number,call:number,idle:number,recoil:number) {
     const c=this.c;
-    const lean=clamp((x-240)*.22,-13,13), squat = idle + recoil * .45;
-    const call = called ? ease((close-.38)/.38) : 0;
-    c.save(); c.lineCap=c.lineJoin='round';
-    this.batteryShadow(lean);
     this.ribbon([219,184,16],[195,198,16],[186,254,7],['#586375','#343e4f','#202937']);
     this.ribbon([240,182,17],[267,200,15],[275,254,7],['#556269','#323c4e','#1b2634']);
     this.cleat(186,258,-1,0,.74); this.cleat(275,257,1,0,.74);
@@ -308,6 +328,30 @@ export class PitchScene {
     this.stroke(light.rim,.9,24,149,14,151,4,158);
     this.stroke('#ddb874',1.3,-4,161,0,163,4,161);
     this.mask(lean*.19,135+recoil*.13,true,(x-240)*.025); c.restore();
+  }
+
+  /** 捕球時は肩を引き、ミットを閉じる。球審はレシーバーの肩越しに見る。 */
+  battery(x: number,y: number,recoil: number,idle: number,close: number,callProgress: number): void {
+    const c=this.c;
+    const lean=clamp((x-240)*.22,-13,13), squat = idle + recoil * .45;
+    const call = ease(callProgress);
+    c.save(); c.lineCap=c.lineJoin='round';
+    this.batteryShadow(lean);
+    const art = this.crew?.naturalWidth===2400 ? this.crew : undefined;
+    if (art) {
+      // Layer origins are fixed to the feet. The glove and elbow are driven
+      // continuously by the same target the pitch is travelling towards.
+      for(const side of [-1,1]){
+        this.oval(233+53*side,257,17,2.6,'#1c161763');
+        this.oval(240+45*side,267,18,2.7,'#150d1594');
+      }
+      const pose=Math.round(clamp(lean/5.5,-2,2))+2;
+      const signal=Math.round(call*4);
+      c.drawImage(art,480*signal,0,480,624,160,56,160,208);
+      c.drawImage(art,432*pose,624,432,492,168,108+squat*.34,144,164);
+    } else {
+      this.vectorCrew(x,lean,squat,call,idle,recoil);
+    }
     const gx=x+recoil*.3, gy=y+recoil;
     // Shoulder, elbow and mitt remain visibly linked, even at outside corners.
     const elbowX=273+lean+(gx-240)*.21, elbowY=183+squat+(gy-175)*.55;
@@ -319,6 +363,12 @@ export class PitchScene {
     this.stroke('#a0b1b7',.8,elbowX+2,elbowY+3,(elbowX+gx)/2,(elbowY+gy)/2+7);
     c.translate(gx,gy);
     c.rotate((gx-243)/120-.27+close*.40);
+    if (art) {
+      const squeeze=Math.round(ease(close)*4);
+      c.drawImage(art,144*squeeze,1116,144,144,-24,-24,48,48);
+      c.restore();
+      return;
+    }
     c.scale(1-close*.25,1-close*.30);
     const leather = this.gradient(-18,18,'#cc965c','#a36c42','#5f3d2c','#382a26');
     this.shape(leather,p=>{
@@ -338,13 +388,35 @@ export class PitchScene {
   }
 
   /** バットの芯が接触時刻で投球地点を通る。 */
-  batter(t:number,tx:number,ty:number,swing:boolean,missed:boolean,idle:number,hand:Hand,centerX:number):void {
+  batter(t:number,tx:number,ty:number,swing:boolean,missed:boolean,idle:number,hand:Hand,centerX:number,jersey=8):void {
     const c = this.c, left = hand === 'left';
     // Transform the hitter and inverse-transform the contact point, not the field or the zone.
     const p = awayBatterPose(t,left ? 2 * centerX - tx : tx,ty,swing,missed,idle);
     c.save();
     if (left) { c.translate(2 * centerX,0); c.scale(handSign(hand),1); }
-    paintBatter(c,p,true,false,swing && t>115 && t<535,'classic',left);
+    paintBatter(c,p,true,false,swing && t>115 && t<535,this.uniform,left,jersey);
+    c.restore();
+  }
+
+  /** Coordinates in the pitcher's local rig. The rubber remains fixed as
+   * the pivot foot lifts. Mirror the cleat marks together with the stance. */
+  private mound():void {
+    const c=this.c;
+    c.save();
+    this.oval(58,493,91,11,'#49281535');
+    this.poly('#603c27',-11,495,125,495,126,501,-12,501);
+    this.poly(this.gradient(489,498,'#c2ab8a','#e3d7bb','#c6b196'),
+      -10,490,124,490,125,497,-11,497);
+    this.stroke('#e9ddc6ad',1.3,-10,490,124,490);
+    this.oval(56,490,43,4,'#7d4a2d99',-.032);
+    this.oval(150,446,43,6,'#5426124d',.025);
+    this.stroke('#562d1666',2.4,126,443,155,447,186,445);
+    this.stroke('#dfac8099',1.4,117,448,153,450,193,447);
+    // A few isolated clumps of clay help ground the shoe during the kick.
+    for(const [x,y] of [[5,493],[32,496],[79,494],[104,490],[118,441],[113,448],[149,452],[177,443],[186,448]]) {
+      this.oval(x,y,3.6,1.3,'#663b25bc',.13);
+      this.oval(x+1,y-.7,2.7,.8,'#cf9971be',.13);
+    }
     c.restore();
   }
 
@@ -356,6 +428,7 @@ export class PitchScene {
     if (left) { c.translate(2 * centerX,0); c.scale(handSign(hand),1); }
     c.translate(rigX*(1-fit),releaseY*(1-fit));
     c.scale(fit,fit);
+    this.mound();
     paintPitcher(c,referenceRearPitcherPose(ms,rigX,releaseY,idle),ms<0,true,this.uniform,left);
     c.restore();
   }

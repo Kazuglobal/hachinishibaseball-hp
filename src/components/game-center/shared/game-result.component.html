@@ -53,6 +53,7 @@
     </div>
   }
   <div class="result-actions">
+    <ng-content select="[highlight]" />
     @if(!saved) {
       <form (submit)="submit($event)">
         <label for="result-nickname">

@@ -1,6 +1,6 @@
 import {
   PITCH_TYPES, type PitchTypeId, type ZonePoint, rollPitchSpeed,
-  clamp, type BattedBallTrajectory, type ContactInput, computeContact, lerp,
+  clamp, type BattedBallTrajectory, type ContactInput, computeContact,
 } from '../../shared/baseball-physics';
 import { handSign, type Hand } from '../../shared/handedness';
 
@@ -31,6 +31,25 @@ export const BATTING = {
   // 狙いを定める余裕を持たせる。ボールが手から離れてからのみ補助する。
   guideDelayMs: 68, buttonAssist: 0.88, tapAssist: 0.37,
 } as const;
+
+/** The contact frame can arrive partway through a display refresh. Once a
+ * hit is scored both the bat and the outgoing ball start on that frame. */
+export function swingClock(now:number,swingStart:number,contactFrame:number|null,holdMs:number) {
+  return contactFrame===null ? now-swingStart-BATTING.swingLagMs :
+    Math.max(0,now-contactFrame-holdMs);
+}
+
+/** Power adds bat speed at the cost of a smaller sweet spot and a shorter window. */
+export function swingProfile(power: boolean, touch: boolean) {
+  const miss = touch ? .68 : 1;
+  return {
+    power: power ? 1.10 : 1.025,
+    timingPenalty: miss * (power ? 1.21 : 1),
+    aimPenalty: miss * (power ? 1.26 : 1),
+    autoAssist: power ? .75 : BATTING.buttonAssist,
+    tapAssist: power ? .26 : BATTING.tapAssist,
+  };
+}
 
 // 打席ごとに系列を分ける。パーティクル・音や前の打席の長さが次の打席を変えない。
 export function randomStream(seed: number) {
@@ -80,28 +99,14 @@ export function choosePitch(atBat: number, b: number, s: number, random: () => n
 }
 
 /** 実時間とは別に、中継用の時間を計算。短い打球は最後の転がりまで見せる。 */
-export function flightClock(elapsedMs: number, trajectory: BattedBallTrajectory) {
+export function flightClock(elapsedMs: number, trajectory: BattedBallTrajectory, sequence = trajectory.hangTime) {
   const hang = trajectory.hangTime;
-  const duration = clamp(0.6 + hang * 0.49, 1.25, 3.8);
+  const duration = clamp(0.6 + sequence * 0.49, 1.25, 3.8);
   const fraction = clamp((elapsedMs - BATTING.presentationMs) / (duration * 1000), 0, 1);
   return { fraction, time: hang * fraction };
 }
 
-/** 30Hzの物理サンプル間を描画時刻に合わせて補間する。 */
-export function flightPoint(traj: BattedBallTrajectory, time: number) {
-  const points = traj.path;
-  if (time <= 0) return points[0];
-  if (time >= traj.hangTime) return points[points.length - 1];
-  let lo = 0, hi = points.length - 1;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >>> 1;
-    if (points[mid].t > time) hi = mid;
-    else lo = mid;
-  }
-  const a = points[lo], b = points[hi];
-  const f = (time - a.t) / (b.t - a.t);
-  return { d: lerp(a.d, b.d, f), h: lerp(a.h, b.h, f), t: time };
-}
+export { flightPoint } from '../../shared/field-defense';
 
 /** Release and break mirror for the thrower; the selected target stays in world coordinates. */
 export function pitchFlightX(rightRelease: number, target: number, rightBreak: number,

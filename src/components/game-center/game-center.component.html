@@ -1,19 +1,47 @@
-<main class="clubhouse">
+<main class="clubhouse" [class.school]="settings.venue() === 'school'">
   <div class="clubhouse-shell">
     <header class="clubhouse-hero" aria-labelledby="game-center-title">
       <div class="hero-copy">
-        <p class="kicker"><span></span> HACHINOHE NISHI BASEBALL</p>
+        <p class="kicker">HACHINOHE NISHI <span>BASEBALL</span></p>
         <h1 id="game-center-title">グラウンドへ。</h1>
-        <p class="hero-caption">打つ。投げる。捕る。<br class="mobile-only"> 次は、あなたの番。</p>
       </div>
-      <svg class="field-marking" viewBox="0 0 360 250" aria-hidden="true">
-        <path d="M36 41 Q180 -34 324 41 L180 217 Z M95 110 Q180 56 265 110 M94 110 L180 26 L266 110 L180 196 Z" fill="none" stroke="currentColor" stroke-width="2"/>
-        <path d="M174 21h12v12h-12z M88 103h12v12H88z M260 103h12v12h-12z M173 187h14v8l-7 5-7-5z" fill="currentColor"/>
-        <circle cx="180" cy="111" r="16" fill="none" stroke="currentColor" stroke-width="2"/>
-        <path d="M175 110h10" stroke="currentColor" stroke-width="3"/>
-      </svg>
+      <div class="park-control">
+        <app-venue-picker />
+      </div>
     </header>
 
+    <a routerLink="/game/match" class="match-link" aria-label="対CPU戦　八戸西対港クラブ　試合へ">
+      <img src="assets/images/game/matchup.webp" width="1680" height="560" alt="" fetchpriority="high">
+      <div>
+        <p>EXHIBITION GAME</p>
+        <h2>対CPU戦</h2>
+        <span>八戸西 <i>VS</i> 港クラブ</span>
+        <strong>試合へ <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m3 3 6 7-6 7M10 3l6 7-6 7"/></svg></strong>
+      </div>
+    </a>
+
+    <section aria-label="種目を選ぶ" class="game-grid">
+      @for (game of games; track game.id) {
+        <a [routerLink]="game.route" class="game-card" [ngClass]="game.color">
+          <div class="game-image">
+            <img [src]="game.thumbnail" alt="" width="832" height="832" decoding="async">
+          </div>
+          <div class="game-copy">
+            <p class="role">{{game.role}} <span>{{game.instructions}}</span></p>
+            <p class="game-english" aria-hidden="true">{{game.subtitle}}</p>
+            <h2>{{game.title}}</h2>
+            <p class="game-description">{{game.description}}</p>
+            <div class="game-footer">
+              <p>自己ベスト <strong>{{ gameScoreService.getBestScore(game.type) | number }}</strong></p>
+              <span class="game-play">プレイ
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m3 3 6 7-6 7M10 3l6 7-6 7"/></svg>
+              </span>
+            </div>
+          </div>
+        </a>
+      }
+    </section>
+    <div class="clubhouse-lower">
     <fieldset class="uniform-picker">
       <legend>ユニフォーム</legend>
       <div class="uniform-options">
@@ -36,32 +64,6 @@
       </div>
     </fieldset>
 
-    <section aria-labelledby="pick-title" class="game-section">
-      <div class="section-label">
-        <h2 id="pick-title">種目を選ぶ</h2><span>01 — 03 / PLAY</span>
-      </div>
-      <div class="game-grid">
-        @for (game of games; track game.id; let i = $index) {
-          <a [routerLink]="game.route" class="game-card" [ngClass]="game.color">
-            <div class="game-image">
-              <img [src]="game.thumbnail" alt="" width="640" height="360" [attr.loading]="i === 0 ? 'eager' : 'lazy'" decoding="async">
-              <span class="game-number">0{{ i + 1 }} / {{ game.role }}</span>
-            </div>
-            <div class="game-card-body">
-              <p class="game-english">{{ game.subtitle }}</p>
-              <h3>{{ game.title }}</h3>
-              <p class="game-description">{{ game.description }}</p>
-              <p class="game-instructions">{{ game.instructions }}</p>
-              <div class="game-footer">
-                <p class="best">自己ベスト <strong>{{ gameScoreService.getBestScore(game.type) | number }}</strong></p>
-                <span class="game-play">プレイ <span aria-hidden="true">→</span></span>
-              </div>
-            </div>
-          </a>
-        }
-      </div>
-    </section>
-
     <section class="club-ranking" aria-labelledby="ranking-title">
       <div class="section-label"><h2 id="ranking-title">ランキング</h2><span>種目別スコア</span></div>
       <div class="rank-filters" role="group" aria-label="ランキングの種目">
@@ -72,6 +74,7 @@
       <app-ranking-board [gameType]="selectedRankingGame()"></app-ranking-board>
     </section>
 
+    </div>
     <a routerLink="/" class="return-link">← OB会サイトに戻る</a>
   </div>
 </main>

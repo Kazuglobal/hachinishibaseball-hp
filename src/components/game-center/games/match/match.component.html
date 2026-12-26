@@ -1,0 +1,164 @@
+@switch(game.screen()) {
+  @case('batting') { <app-homerun-challenge /> }
+  @case('pitching') { <app-strike-pitching /> }
+  @case('fielding') { <app-catch-fly /> }
+  @default {
+    @let state=game.state();
+    @let setup=game.screen()==='lobby';
+    @let final=game.screen()==='result';
+    <main tabindex="-1" #stage [class.school]="settings.venue()==='school'" [attr.data-scene]="game.screen()">
+      <div class="wrap">
+        <app-game-bar [title]="setup ? '対CPU戦' : final ? '試合結果' : '攻守交代'" (soundChange)="settings.toggleSound()" />
+        <div class="layout">
+          <div class="feature">
+            <section class="matchup" aria-label="八戸西 対 港クラブ">
+              <img src="assets/images/game/matchup.webp" alt="" fetchpriority="high">
+              <div class="center">
+                <p>{{setup?'EXHIBITION GAME':final?'FINAL SCORE':game.inningLabel()+' 終了'}}</p>
+                @if (setup) { <strong>VS</strong> }
+                @else { <strong>{{ours().runs}} <small>–</small> {{other().runs}}</strong> }
+                <div class="names"><span>八戸西</span><span>港クラブ</span></div>
+              </div>
+            </section>
+            @if (setup) {
+              <div class="brief">
+                <h2>攻守をつなぐ、真剣勝負。</h2>
+                <p>八戸西を率いて「港クラブ」と対戦。3アウトで攻守交代。最終回が同点なら引き分けです。</p>
+              </div>
+            } @else {
+              <section class="summary">
+                <div class="round">
+                  <h2>{{final ? outcome() : game.team(state.half)+'の攻撃'}}</h2>
+                  <b>{{final ? state.inning+'回'+(state.half===0?'表':'裏')+' 終了' : roundRuns()+' 得点'}}</b>
+                </div>
+                <app-line-score [details]="false" />
+                <div class="box">
+                  <p>安打 <b>{{ours().hits}}</b></p>
+                  <p>本塁打 <b>{{ours().homers}}</b></p>
+                  <p>奪三振 <b>{{other().strikeouts}}</b></p>
+                  <p>投球数 <b>{{other().pitches}}</b></p>
+                </div>
+              </section>
+            }
+          </div>
+
+          <section class="card" aria-label="試合設定と進行">
+            @if (setup) {
+              @if(game.resumePoint(); as saved) {
+                <button class="resume" type="button" (click)="game.resume()">
+                  <span>試合を再開</span><small>{{saved.inning}}回{{saved.half===0?'表':'裏'}}　{{saved.teams[0].runs}} – {{saved.teams[1].runs}}</small>
+                </button>
+              }
+              <div class="options">
+              <fieldset>
+                <legend>イニング</legend>
+                <div class="pick">
+                  @for (length of [1,3,9]; track length) {
+                    <button type="button" [attr.aria-pressed]="options().innings===length"
+                      (click)="update({innings:length===9?9:length===3?3:1})">{{length}}回</button>
+                  }
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>攻撃順</legend>
+                <div class="pick">
+                  <button type="button" (click)="update({userSide:0})" [attr.aria-pressed]="options().userSide===0">先攻 <small>打撃から</small></button>
+                  <button type="button" (click)="update({userSide:1})" [attr.aria-pressed]="options().userSide===1">後攻 <small>投球から</small></button>
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>難易度</legend>
+                <div class="pick">
+                  @for (level of levels;track level.id) {
+                    <button type="button" [attr.aria-pressed]="options().level===level.id" (click)="update({level:level.id})">{{level.label}}</button>
+                  }
+                </div>
+                <p class="help">{{levelInfo().hint}}</p>
+              </fieldset>
+              <fieldset>
+                <legend>外野守備</legend>
+                <div class="pick">
+                  <button type="button" (click)="update({fielding:'manual'})" [attr.aria-pressed]="options().fielding==='manual'">自分で操作</button>
+                  <button type="button" (click)="update({fielding:'auto'})" [attr.aria-pressed]="options().fielding==='auto'">おまかせ</button>
+                </div>
+                <p class="help">{{options().fielding==='manual'?'追いつける外野フライは黄色い輪をタップして捕球。':'守備は自動で進みます。打撃と投球に集中できます。'}}</p>
+              </fieldset>
+              </div>
+              <div class="adjust">
+                <app-order-sheet [order]="options().order" (selected)="update({order:$event})" />
+                <details>
+                <summary>球場・投打の設定</summary>
+                <p class="help">3アウトで交代。最終回が同点なら引き分けです。</p>
+                <app-venue-picker />
+                <app-handedness mode="match" [pitcher]="options().pitcher ?? 'right'" [batter]="options().batter ?? 'right'"
+                  (pitcherChange)="setHand('pitcher',$event)" (batterChange)="setHand('batter',$event)" />
+                </details>
+              </div>
+              <button type="button" class="launch" (click)="game.start(options())">
+                {{game.resumePoint()?'新しい試合を開始':'試合開始'}} <span>PLAY BALL</span>
+              </button>
+              <p class="save-info">{{!game.savingAvailable() ? 'この端末では途中経過を保存できません。' : game.resumePoint()?'新しく始めると、前の試合の記録を上書きします。':'打席ごとにこの端末に途中経過を保存します。'}}</p>
+            } @else {
+              @if (final) {
+                <h2>試合を振り返る</h2>
+                <app-flight-replay [clips]="game.clips()" />
+                <button type="button" class="launch" (click)="game.start(state.options)">同じ設定でもう一度</button>
+                <div class="pick">
+                  <button type="button" (click)="lobby()">設定を変更</button>
+                  <a routerLink="/game">ゲーム選択</a>
+                </div>
+              } @else {
+                <p class="kicker">CHANGE SIDES</p>
+                <h2>{{game.playerBatting()?'マウンドへ。':'打席へ。'}}</h2>
+                <p class="copy">{{game.playerBatting()?'球種とコースを選んで、球威と制球を順に止めよう。':'白い輪が重なる瞬間に振ろう。ボール球は見送れます。'}}</p>
+                <button type="button" class="launch" (click)="game.change()">
+                  {{state.inning+state.half}}回{{state.half===0?'裏':'表'}}　{{game.playerBatting()?'守備へ':'攻撃へ'}}
+                </button>
+                <app-flight-replay [clips]="game.clips()" />
+                <a class="return" routerLink="/game">{{game.savingAvailable()?'中断してゲーム選択へ':'試合を終了してゲーム選択へ'}}</a>
+              }
+            }
+          </section>
+        </div>
+        @if (!setup) {
+          <details class="history scorecard" [open]="final">
+            <summary>個人成績 <small>打者別</small></summary>
+            <div class="switch">
+              @for (team of [0,1];track team) {
+                <button type="button" [attr.aria-pressed]="(cardSide() ?? state.options.userSide)===team"
+                  (click)="cardSide.set(team===0?0:1)">{{game.team(team===0?0:1)}}</button>
+              }
+            </div>
+            <table aria-label="打者別の成績">
+              <thead><tr>
+                <th>打順・守備</th><th>打数</th><th>安打</th><th>本塁打</th><th>打点</th><th>四球</th><th>三振</th>
+              </tr></thead>
+              <tbody>
+                @for (r of box();track r.order){
+                  <tr [class.played]="r.appearances">
+                    <th scope="row">{{r.order}}番 {{r.player.position}}</th>
+                    <td>{{r.atBats}}</td><td [class.hot]="r.hits">{{r.hits}}</td>
+                    <td [class.hot]="r.homers">{{r.homers}}</td><td [class.hot]="r.rbi">{{r.rbi}}</td>
+                    <td>{{r.walks}}</td><td>{{r.strikeouts}}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </details>
+          <section class="history">
+            <h3>試合経過 <small>最新順</small></h3>
+            @for (event of history(); track $index) {
+              <div class="event" [class.run]="event.scored">
+                <span>{{event.inning}}回{{event.side===0?'表':'裏'}}</span>
+                <span>{{game.team(event.side)}}</span>
+                <span>{{event.order}}番</span>
+                <b>{{event.label}}</b>
+                <strong>{{event.scored?'+'+event.scored:'–'}}</strong>
+              </div>
+            }
+          </section>
+        }
+      </div>
+    </main>
+  }
+}
