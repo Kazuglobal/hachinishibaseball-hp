@@ -253,8 +253,17 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   @HostListener('window:blur')
+  onBlur(): void {
+    // Mobile browsers can briefly lose focus during a touch gesture.
+    this.keys.clear();
+  }
+
   @HostListener('document:visibilitychange')
-  onAway(): void {
+  onVisibilityChange(): void {
+    if (document.hidden) this.pauseGame();
+  }
+
+  private pauseGame(): void {
     // Preserve the chosen run destination. A held key or finger cannot be
     // assumed to remain down when returning from another app.
     this.keys.clear();
@@ -280,7 +289,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
       this.canvasRef.nativeElement.focus({ preventScroll: true });
       this.playBgm();
       this.startLoop();
-    } else this.onAway();
+    } else this.pauseGame();
   }
 
   toggleSound(): void {

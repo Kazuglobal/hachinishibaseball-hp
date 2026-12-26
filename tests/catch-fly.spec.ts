@@ -57,6 +57,34 @@ test('画面端で走者と捕球点が一致する', () => {
   expect({ out, misses, behind }).toEqual({ out: 0, misses: 0, behind: 0 });
 });
 
+test('画面表示中はタッチ時にフォーカスが外れても続行し、非表示時だけ自動停止する', async ({ page }) => {
+  await page.goto('/game/catch', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /守備を始める/ }).tap();
+  const canvas = page.locator('app-catch-fly canvas');
+  const resume = page.getByRole('button', { name: 'プレーを再開' });
+  // Simulate transient browser focus changes during mobile touch input.
+  await canvas.evaluate(c => c.addEventListener('pointerdown', () => {
+    window.dispatchEvent(new Event('blur'));
+  }, { once: true }));
+  await canvas.tap();
+  const nextPaint = () => page.evaluate(() => new Promise<void>(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await nextPaint();
+  await expect(resume).toHaveCount(0);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await nextPaint();
+  await expect(resume).toHaveCount(0);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Reflect.deleteProperty(document, 'hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(resume).toBeVisible();
+  await resume.tap();
+  await expect(resume).toHaveCount(0);
+});
+
 test('一時停止・再開後、最初の輪をタップすると自動で捕球する', async ({ page }) => {
   await page.goto('/game/catch', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /守備を始める/ }).click();
