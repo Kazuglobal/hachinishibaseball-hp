@@ -17,12 +17,12 @@
       </div>
     </header>
 
-    <a routerLink="/game/match" class="match-link" aria-label="対CPU戦　八戸西対港クラブ　試合へ">
+    <a routerLink="/game/match" class="match-link" aria-label="対CPU戦　八戸西の対戦相手を選んで試合へ">
       <app-game-photo shot="matchup" />
       <div>
         <p>EXHIBITION GAME</p>
         <h2>対CPU戦</h2>
-        <span>八戸西 <i>VS</i> 港クラブ</span>
+        <span>八戸西 <i>VS</i> 選べる3チーム</span>
         <strong>試合へ <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m3 3 6 7-6 7M10 3l6 7-6 7"/></svg></strong>
       </div>
     </a>
@@ -61,27 +61,7 @@
             <input type="radio" name="baseball-uniform" [value]="kit.id"
               [checked]="selectedUniform() === kit.id" (change)="selectUniform(kit.id)"
               [attr.aria-label]="kit.name">
-            <svg aria-hidden="true" class="kit-swatch" [attr.data-kit]="kit.id" viewBox="0 0 86 76" focusable="false">
-              <path fill="currentColor" d="m18 22 11 5-14 28-11-5zm50 0-11 5 14 28 11-5z"/>
-              <path class="fabric" d="M34 3H52L67 8 85 30 70 41 64 34V72Q43 76 22 72V34L16 41 1 30 19 8Z"/>
-              <path fill="#001931" opacity=".14" d="M22 34 19 12 26 30 30 71 22 72V34L16 41 3 31ZM64 34 67 12 60 30 56 71 64 72V34L70 41 83 31Z"/>
-              @if (kit.id === 'classic-pinstripe') {
-                <path stroke="currentColor" stroke-width=".95" opacity=".7"
-                  d="M7 24V34M12 18V37M17 11V39M22 7V72M27 6V73M32 4V73M37 4V73M42 4V73M47 4V73M52 3V73M57 5V73M62 6V72M67 8V37M72 14V39M77 20V36M82 27V32"/>
-                <path [attr.d]="photoUniformMark" fill="currentColor" transform="translate(53 30) scale(1.28)"/>
-              } @else if (kit.id === 'gray-red') {
-                <path stroke="currentColor" stroke-width="3" d="M4 27 18 38M82 27 68 38"/>
-                <g fill="currentColor" stroke="#fff" stroke-width=".85" paint-order="stroke" transform="translate(24.2 25)">
-                  @for (letter of letters; track letter.x) {
-                    <path [attr.d]="letter.d" [attr.transform]="'translate(' + letter.x + ' ' + letter.y + ')'"/>
-                  }
-                </g>
-              } @else {
-                <text x="43" y="49" fill="currentColor" text-anchor="middle" font-size="30" font-weight="900">{{kit.mark}}</text>
-              }
-              <path fill="currentColor" d="M33 3Q43 0 53 3Q54 9 43 15Q32 9 33 3"/>
-              <path fill="none" stroke="currentColor" stroke-width="1.1" opacity=".28" d="M45 14V22M45 38V74"/>
-            </svg>
+            <app-uniform-shirt class="kit-swatch" [kit]="kit.id" />
             <span class="kit-name">{{kit.name}}</span>
             <span class="kit-detail">{{kit.description}}</span>
           </label>

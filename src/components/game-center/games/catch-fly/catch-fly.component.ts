@@ -70,7 +70,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   private nextTrail = 0;
   private reduced = false;
   private hitSound?: HTMLAudioElement;
-  private readonly uniform = readUniformPreference();
+  private readonly uniform = this.match?.userKit ?? readUniformPreference();
   private fielderAtlas?: HTMLImageElement;
 
 

@@ -44,7 +44,7 @@ layout(location=1) in vec4 normalWeight;
 layout(location=2) in vec4 bones;
 layout(location=3) in vec2 tex;
 uniform mat4 pose[21];
-uniform vec4 dye[34];
+uniform vec4 dye[35];
 uniform bool stripe;
 uniform float shadow;
 out vec3 world;
@@ -104,7 +104,7 @@ layout(location=2) in vec4 bones;
 uniform mat4 lens;
 uniform mat4 pose[21];
 uniform mat4 before[21];
-uniform vec4 dye[34];
+uniform vec4 dye[35];
 uniform vec3 lightDir;
 out vec4 sampleColor;
 void main() {
@@ -146,6 +146,7 @@ uniform sampler2D complexion;
 uniform vec3 eyes;
 uniform bool stripe;
 uniform bool redKit;
+uniform int rival;
 uniform sampler2D insignia;
 out vec4 color;
 ${projection}
@@ -195,7 +196,7 @@ void main() {
   float fresnel=pow(clamp(1.-dot(n,v),0.,1.),3.);
   float edge=secondary*fresnel;
   vec3 surface=base*(ambient+mainLight*key*exposure+secondary*vec3(.145,.148,.169));
-  float hardness=kind==13||kind==12?82.:26.;
+  float hardness=kind==13||kind==12||kind==34?82.:26.;
   float hot=pow(max(0.,dot(n,normalize(lightDir+v))),hardness);
   float fill=pow(max(0.,dot(n,normalize(other+v))),hardness*.61);
   float spec=gloss*(hot*exposure+.64*fill+.24*fresnel);
@@ -210,7 +211,7 @@ void main() {
     surface+=vec3(.077,.033,.012)*max(0.,.66-abs(facing));
     if(face)surface+=base*vec3(.137,.099,.077)*(1.-.79*key);
   }
-  if(kind==13||kind==12) {
+  if(kind==13||kind==12||kind==34) {
     vec3 ray=reflect(-v,n);
     float strip=smoothstep(.0,.73,ray.y)*.082;
     float lights=pow(max(0.,1.-abs(ray.y-.437)),43.)*smoothstep(.33,.43,abs(ray.x));

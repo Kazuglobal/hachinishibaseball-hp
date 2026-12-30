@@ -79,11 +79,11 @@ function fieldGrain() {
 
 /** Prepare the first cut while the player is choosing a pitch or batting
  * stance. The call is idempotent inside a match and never gates input. */
-export function prepareFlight(ctx:Ctx,images:ParkImages,uniform:UniformId) {
+export function prepareFlight(ctx:Ctx,images:ParkImages,uniform:UniformId,other:UniformId=opposingUniform(uniform)) {
   flightPaint();
   if(ctx.canvas.dataset.renderer==='canvas') {
     outfieldAtlas(images,uniform);
-    outfieldAtlas(images,opposingUniform(uniform));
+    outfieldAtlas(images,other);
     fieldGrain();
   }
   ctx.save();

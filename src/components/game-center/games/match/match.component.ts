@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, signal, ViewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SEOService } from '../../../../services/seo.service';
 import { FlightReplayComponent } from '../../shared/flight-replay.component';
 import { GameBarComponent } from '../../shared/game-bar.component';
@@ -7,6 +7,8 @@ import { GamePhotoComponent } from '../../shared/game-photo.component';
 import { GameSettings } from '../../shared/game-settings';
 import { HandednessComponent } from '../../shared/handedness.component';
 import { readHandedness, type Hand } from '../../shared/handedness';
+import { KitViewerComponent } from '../../shared/kit-viewer.component';
+import { UniformShirtComponent } from '../../shared/uniform-shirt.component';
 import { VenuePickerComponent } from '../../shared/venue-picker.component';
 import { CatchFlyComponent } from '../catch-fly/catch-fly.component';
 import { HomerunChallengeComponent } from '../homerun-challenge/homerun-challenge.component';
@@ -15,13 +17,14 @@ import { MatchSession } from './match-session';
 import { LineScoreComponent } from './line-score.component';
 import type { MatchOptions, Side } from './match-rules';
 import { OrderSheetComponent } from './order-sheet.component';
+import { isOpponent, opponentFor, opponentUniform, OPPONENTS, type OpponentId } from './opponents';
 import { boxScore } from './lineup';
 
 @Component({
   standalone:true,
   selector:'app-baseball-match',
   providers:[MatchSession],
-  imports:[OrderSheetComponent, GameBarComponent, GamePhotoComponent, VenuePickerComponent, HandednessComponent, LineScoreComponent,
+  imports:[KitViewerComponent, UniformShirtComponent, OrderSheetComponent, GameBarComponent, GamePhotoComponent, VenuePickerComponent, HandednessComponent, LineScoreComponent,
     FlightReplayComponent, RouterLink, HomerunChallengeComponent, StrikePitchingComponent, CatchFlyComponent],
   templateUrl:'./match.component.html',
   styleUrl:'./match.component.css',
@@ -31,11 +34,20 @@ export class MatchComponent {
   @ViewChild('stage') private stage?:ElementRef<HTMLElement>;
   readonly game=inject(MatchSession);
   readonly settings=inject(GameSettings);
+  private readonly route=inject(ActivatedRoute);
+  private readonly router=inject(Router);
   readonly options=signal<MatchOptions>({
     ...this.game.state().options,
     pitcher:readHandedness('pitching').pitcher, batter:readHandedness('homerun').batter,
     ...(this.game.resumePoint()?.options ?? {}),
   });
+  readonly opponents=OPPONENTS.map(team=>({...team,kit:opponentUniform(team.id,this.game.userKit)}));
+  readonly opponent=computed(()=>{
+    const options=this.game.screen()==='lobby'?this.options():this.game.state().options;
+    return this.opponents.find(team=>team.id===options.opponent) ?? this.opponents[0];
+  });
+  readonly savedOpponent=computed(()=>opponentFor(this.game.resumePoint()?.options.opponent).name);
+  readonly previewOpen=signal(false);
   readonly levels=[
     {id:'casual',label:'やさしい',hint:'打撃の判定は広め。投球メーターもゆっくり。'},
     {id:'standard',label:'標準',hint:'打撃と配球の両方が勝負。初球は直球。'},
@@ -62,9 +74,15 @@ export class MatchComponent {
   });
 
   constructor() {
+    const params=this.route.snapshot.queryParamMap;
+    const requested=params.get('opponent');
+    if(isOpponent(requested)) this.update({opponent:requested});
+    const venue=params.get('venue');
+    if(venue==='koshien' || venue==='school') this.settings.venue.set(venue);
+
     inject(SEOService).updateSEO({
       title:'対CPU戦 | 八戸西高校 野球部OB会',
-      description:'八戸西で打撃・投球・外野守備をつないで遊ぶ野球ゲーム。1回、3回、9回の試合を選べます。',
+      description:'八戸西を率いて港クラブ、青森丸田、光丸と対戦。相手と球場を選び、打撃・投球・外野守備で1回、3回、9回の試合を楽しめます。',
       keywords:'野球ゲーム,八戸西,対戦,打撃,投球,守備',
       url:'https://hachinohenishibaseball.com/game/match',
     });
@@ -90,6 +108,18 @@ export class MatchComponent {
 
   update(change:Partial<MatchOptions>) {
     this.options.update(options=>({...options,...change}));
+  }
+
+  selectOpponent(opponent:OpponentId) {
+    this.update({opponent});
+    this.clearLink('opponent');
+  }
+
+  clearLink(key:'opponent'|'venue') {
+    if(this.route.snapshot.queryParamMap.has(key)) {
+      void this.router.navigate([], {relativeTo:this.route,queryParams:{[key]:null},
+        queryParamsHandling:'merge',replaceUrl:true,preserveFragment:true});
+    }
   }
 
   setHand(role:'pitcher'|'batter',hand:Hand) {

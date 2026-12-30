@@ -4,7 +4,7 @@ import {
 } from '@angular/core';
 import { GameSettings } from './game-settings';
 import { ParkImages } from './stadium';
-import { UNIFORMS, type UniformId } from './uniform-preference';
+import { UNIFORMS, type HomeUniform, type UniformId } from './uniform-preference';
 import { kitView, type Subject, type Detail } from './three-d/kit-view';
 import { releaseStage, renderStage } from './three-d/stage';
 import { KOSHIEN_VIEWS, koshienView, type KoshienView } from './three-d/koshien-view';
@@ -19,13 +19,14 @@ import { wrapDegrees } from './three-d/camera';
 })
 export class KitViewerComponent implements AfterViewInit, OnDestroy {
   readonly kit=input.required<UniformId>();
-  readonly picked=output<UniformId>();
+  readonly picked=output<HomeUniform>();
   readonly venue=inject(GameSettings).venue;
   readonly uniforms=UNIFORMS;
   readonly views=[
     ['pitcher','投手'],['batter','打者'],['park','グラウンド'],
   ] as const;
   readonly startPark=input(false);
+  readonly opponentView=input(false);
   readonly stadiumViews=KOSHIEN_VIEWS;
   readonly stadiumView=signal<KoshienView>('本塁');
   readonly corners=[[-44,'左翼'],[0,'中堅'],[44,'右翼']] as const;

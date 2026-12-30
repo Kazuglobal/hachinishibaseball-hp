@@ -2,7 +2,8 @@ import { computed, Injectable, signal } from '@angular/core';
 import { type PlayOutcome, type PlayResult } from '../../shared/baseball-physics';
 import { type FlightClip } from '../../shared/flight-replay.component';
 import { ParkCache } from '../../shared/stadium';
-import { opposingUniform, readUniformPreference } from '../../shared/uniform-preference';
+import { opponentUniform } from './opponents';
+import { readUniformPreference } from '../../shared/uniform-preference';
 import {
   advanceHalf, appearance, completePlate, createMatch, matchSnapshot, playerAtBat,
   restoreMatch, teamName, type MatchOptions, type MatchState, type Side,
@@ -35,7 +36,7 @@ export class MatchSession {
   readonly difficulty=computed(()=>this.state().options.level);
   readonly images=new ParkCache();
   readonly userKit=readUniformPreference();
-  readonly opponentKit=opposingUniform(this.userKit);
+  get opponentKit() { return opponentUniform(this.state().options.opponent,this.userKit); }
   readonly pitchRead=computed(()=>({casual:-.21,standard:0,expert:.27})[this.difficulty()]);
   readonly meterSpeed=computed(()=>({casual:1.32,standard:1,expert:.84})[this.difficulty()]);
   readonly missPenalty=computed(()=>({casual:.76,standard:1,expert:1.18})[this.difficulty()]);
@@ -104,9 +105,11 @@ export class MatchSession {
 
   private clip(play:PlayResult,state:MatchState):FlightClip {
     const batting=playerAtBat(state);
-    const label=state.inning+'回'+(state.half ? '裏' : '表')+' '+state.teams[state.half].next+'番';
-    return {play,label,uniform:batting ? this.opponentKit : this.userKit,
-      battingKit:batting ? this.userKit : this.opponentKit};
+    const label=state.inning+'回'+(state.half ? '裏' : '表')+' '+teamName(state,state.half)+' '+state.teams[state.half].next+'番';
+    // During resume the saved plays are rebuilt before the live signal is replaced.
+    const away=opponentUniform(state.options.opponent,this.userKit);
+    return {play,label,uniform:batting ? away : this.userKit,
+      battingKit:batting ? this.userKit : away};
   }
 
   record(outcome:PlayOutcome,pitches:number,play?:PlayResult|null) {

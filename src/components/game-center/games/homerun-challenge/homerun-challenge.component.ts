@@ -108,8 +108,8 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
   private seed = 0;
   private pitchRandom = randomStream(0);
   private contactRandom = randomStream(0);
-  private readonly uniform = readUniformPreference();
-  private readonly defenseKit = opposingUniform(this.uniform);
+  private readonly uniform = this.match?.userKit ?? readUniformPreference();
+  private readonly defenseKit = this.match?.opponentKit ?? opposingUniform(this.uniform);
   private atBatStart = 0;
   readonly initialPitch = computed(() => this.pitchLog().length === 0 &&
     (!this.match || (this.match.offense().pitches===0 && this.match.difficulty()!=='expert')));
@@ -272,7 +272,7 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
     this.ctx = canvas.getContext('2d',{alpha:false})!;
     this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.resizeCanvas();
-    prepareFlight(this.ctx,this.park,this.uniform);
+    prepareFlight(this.ctx,this.park,this.uniform,this.defenseKit);
     this.resizeHandler = () => this.resizeCanvas();
     window.addEventListener('resize', this.resizeHandler);
 

@@ -7,6 +7,7 @@ before all three commands. Omit CATCH_RENDER_OUT for both passes: the kit
 and tile size select their own paths to prevent mixing the atlases.
 For the infield broadcast set CATCH_SEQUENCE=diamond and run once per
 CATCH_UNIFORM (classic, gray-red, classic-pinstripe), then pack-diamond.mjs.
+For CPU uniforms render maruta and komaru and run pack-diamond.mjs --rivals.
 All geometry, animation and materials below are original. No input assets needed.
 """
 import bpy, math, os, json, tempfile
@@ -16,7 +17,8 @@ from math import sin, cos, pi
 DIAMOND=os.environ.get('CATCH_SEQUENCE')=='diamond'
 TILE=160 if DIAMOND else int(os.environ.get("CATCH_RENDER_TILE", "224"))
 UNIFORM = os.environ.get('CATCH_UNIFORM', 'classic')
-assert UNIFORM in ('classic', 'pinstripe', 'gray-red', 'classic-pinstripe')
+RIVAL = UNIFORM in ('maruta', 'komaru')
+assert UNIFORM in ('classic', 'pinstripe', 'gray-red', 'classic-pinstripe') or (DIAMOND and RIVAL)
 SUFFIX = '' if UNIFORM == 'classic' else '-' + UNIFORM
 OUT=os.environ.get('CATCH_RENDER_OUT', ('/tmp/catch-poster' if TILE > 256 else '/tmp/catch-bake') + SUFFIX)
 if DIAMOND:
@@ -145,6 +147,18 @@ elif UNIFORM=='gray-red':
     capSeam=mat('Red thread',(.57,.03,.05),.79)
     braid=white
     piping=pants
+elif RIVAL:
+    silver = UNIFORM=='maruta'
+    twill = (.50,.555,.63) if silver else (.91,.849,.704)
+    sleeve=jersey=mat('Road shirt',twill,.83,.005)
+    piping=pants=mat('Road trousers',twill,.88,.003)
+    ink=mat('Midnight undershirt',(.014,.024,.072) if silver else (.012,.014,.043),.86)
+    capM=mat('Navy crown',(.015,.025,.055),.88,.006)
+    capSeam=mat('Navy thread',(.026,.037,.075),.87)
+    wine=mat('Cardinal thread',(.48,.018,.049) if silver else (.22,.009,.031),.8)
+    brim=capM if silver else wine
+    leather=mat('Oxide glove',(.32,.044,.016) if silver else (.26,.024,.025),.71,.005)
+    shoe=mat('Light cleats',(.79,.8,.78),.49)
 if DIAMOND:
     helmet = mat('Batting shell',(.007,.021,.048),.24)
 idfont=None
@@ -438,6 +452,11 @@ def render(i, group, t, orientation=0):
     if UNIFORM=='classic-pinstripe':
         # +X is the fielder's right looking from behind; wearer-left is -X.
         crest(torso, -.097, 1.309, .0119, crest_ink, shirt_rings, .0047)
+    elif UNIFORM=='maruta':
+        text('A',torso,(-.095,.119,1.345),.13,ink,1)
+        text('YAMADA',torso,(-.095,.125,1.268),.04,ink,1)
+    elif UNIFORM=='komaru':
+        text('KOSEI',torso,(0,.135,1.304),.115,ink,1)
     elif UNIFORM=='pinstripe':
         text('N',torso,(-.084,.122,1.304),.165,ink,1)
     else:
@@ -478,6 +497,8 @@ def render(i, group, t, orientation=0):
     oval('Button',(0,-.01,1.813),(.012,.012,.008),ink,head)
     if UNIFORM=='classic-pinstripe':
         crest(head, 0, 1.731, .0042, white, cap_rings, .0038)
+    elif RIVAL:
+        text('A' if silver else 'K',head,(0,.106,1.733),.082,accent,1)
     else:
         text('N',head,(0,.106,1.734),.082,white,1)
     for a in [0,1.04,-1.04,2.09,-2.09]:
@@ -493,7 +514,7 @@ def render(i, group, t, orientation=0):
     for k in range(12):
         for j in (0,26): F.append((j+k,j+k+1,j+k+14,j+k+13))
         F.append((13+k,14+k,40+k,39+k))
-    mesh('Curved brim',P,F,brim)
+    mesh('Curved brim',P,F,helmet if RIVAL and runner else brim)
     for side in [-1,1]:
         phase = (t + (.5 if side < 0 else 0)) % 1
         hip = pelvis + hips @ V((side*.088,0,-.03))
@@ -533,15 +554,22 @@ def render(i, group, t, orientation=0):
             knee.z = max(.074,knee.z)
         thigh = hip.lerp(knee,.48)
         upper_calf = knee.lerp(ankle,.36)
-        cuff = knee.lerp(ankle,.61)
+        cuff = knee.lerp(ankle,.39 if RIVAL else .61)
         tube('Twill',[(hip,.105,.112),(hip.lerp(knee,.23),.107,.103),(thigh,.094,.097),
             (hip.lerp(knee,.81),.077,.078),(knee,.071,.076),(knee.lerp(ankle,.084),.073,.071),
-            (upper_calf,.072,.074),(knee.lerp(ankle,.51),.066,.067),(cuff,.059,.06)],pants,T,20)
-        if UNIFORM!='classic-pinstripe':
+            (upper_calf,.072,.074),(knee.lerp(ankle,.38 if RIVAL else .51),.066,.067),(cuff,.059,.06)],pants,T,20)
+        if UNIFORM!='classic-pinstripe' and not RIVAL:
             tube('Side piping',[(p+V((side*r,0,.0)),.006,.006) for p,r in
                 [(hip,.104),(thigh,.093),(knee,.071),(upper_calf,.071),(cuff,.059)]],piping,T,8)
         tube('Stocking',[(upper_calf,.066,.063),(cuff,.057,.056),
             (cuff.lerp(ankle,.65),.042,.042),(ankle,.042,.044)],ink,T)
+        if RIVAL:
+            stripes = [(.3,.54,wine),(.34,.37,white),(.42,.45,white),(.50,.53,accent),(.66,1,white)] if silver else [(.72,1,wine)]
+            for a,b,thread in stripes:
+                def band(u):
+                    r=max(.043,.058-.023*u)
+                    return (cuff.lerp(ankle,u),r,r+.0006)
+                tube('Sock band',[band(a),band(b)],thread,T)
         # Local foot roll keeps heel, toe box, laces and sole together.
         foot_basis = rotate(splay,'Z') @ rotate(pitch,'X')
         def foot(p):
@@ -610,7 +638,7 @@ def render(i, group, t, orientation=0):
         tube('Sleeve',[(shoulder,.099,.098),(shoulder.lerp(elbow,.33),.098,.088),
             (shoulder.lerp(elbow,.66),.082,.078),(shoulder.lerp(elbow,.78),.08,.077)],sleeve,T,18)
         bands = [(.744,.781,braid)] if UNIFORM=='classic-pinstripe' else [(.65,.68,ink),(.69,.716,braid),(.72,.79,ink)]
-        for a,b,color in bands:
+        for a,b,color in ([] if RIVAL else bands):
             tube('Sleeve bands',[(shoulder.lerp(elbow,u),.083,.079) for u in (a,b)],color,T,18)
         tube('Undershirt',[(shoulder.lerp(elbow,.65),.064,.063),
             (elbow,.059,.054),(elbow.lerp(wrist,.28),.057,.05),

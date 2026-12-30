@@ -191,7 +191,7 @@ function distantPlayer(runner:boolean) {
     m.lathe(shin,M.Socks,[[0,.039],[.58,.063],[.81,.056]],{count:6});
     m.lathe(thigh,M.Pants,[[.68,.066],[.848,.082],[1,.08],[1.388,.089],[1.83,.11],[2.16,.092]],
       {count:7,bind:y=>({id:shin,other:thigh,weight:Math.max(0,Math.min(1,(y-.82)/.36)),otherStart:1})});
-    m.oval(side?J.ShoeL:J.ShoeR,M.Boot,[0,-.027,.056],[.059,.067,.156],1,undefined,6,4);
+    m.oval(side?J.ShoeL:J.ShoeR,M.Cleat,[0,-.027,.056],[.059,.067,.156],1,undefined,6,4);
     m.lathe(arm,M.Sleeve,[[0,.03],[.74,.052],[1,.048],[1.53,.06]],
       {count:6,bind:y=>({id:arm,other:top,weight:y>1 ? 1 : y===1 ? .48 : 0,otherStart:1})});
     m.lathe(top,M.Uniform,[[.34,.076],[.878,.094],[1.195,.072],[1.27,.008]],{count:7});

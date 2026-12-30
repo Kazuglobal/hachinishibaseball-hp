@@ -2,7 +2,7 @@ import { infieldClay, stands } from '../../shared/stadium';
 import type { Venue } from '../../shared/game-settings';
 import { PITCHER_CAMERA_FIT } from './pitch-model';
 import { handSign, type Hand } from '../../shared/handedness';
-import type { UniformId } from '../../shared/uniform-preference';
+import { opposingUniform, type UniformId } from '../../shared/uniform-preference';
 import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
 import { awayBatterPose } from '../../shared/player-motion';
 import { referenceRearPitcherPose } from './reference-pitch-motion';
@@ -25,7 +25,8 @@ export function mittFollow(progress: number, sinceHitMs?: number): number {
 
 /** 放送カメラの絵作り。描画座標は 480×360 を基準に拡縮。 */
 export class PitchScene {
-  constructor(private c: Surface, private uniform: UniformId = 'classic', private crew?: HTMLImageElement) {}
+  constructor(private c: Surface, private uniform: UniformId = 'classic', private crew?: HTMLImageElement,
+    private battingKit: UniformId = opposingUniform(uniform)) {}
 
   private oval(x: number, y: number, rx: number, ry: number, color: Paint, angle = 0): void {
     const c = this.c;
@@ -384,7 +385,7 @@ export class PitchScene {
     const p = awayBatterPose(t,left ? 2 * centerX - tx : tx,ty,swing,missed,idle);
     c.save();
     if (left) { c.translate(2 * centerX,0); c.scale(handSign(hand),1); }
-    paintBatter(c,p,true,this.uniform,left,jersey,reducedMotion);
+    paintBatter(c,p,true,this.battingKit,left,jersey,reducedMotion);
     c.restore();
   }
 

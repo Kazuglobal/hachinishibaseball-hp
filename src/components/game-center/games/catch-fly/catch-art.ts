@@ -1,7 +1,7 @@
 import { drawInfield, stands } from '../../shared/stadium';
 import type { Venue } from '../../shared/game-settings';
 import { clamp, fenceDistanceAt, FIELD } from '../../shared/baseball-physics';
-import type { UniformId } from '../../shared/uniform-preference';
+import type { HomeUniform, UniformId } from '../../shared/uniform-preference';
 import { CATCH } from './catch-dynamics';
 import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
 
@@ -224,7 +224,7 @@ export function paintPlayer(c: Pen, x: number, y: number, height: number, speed:
 
 // Load only one pre-lit atlas for the whole team. All kits use identical
 // frame origins and timing, including the high-resolution ready pose.
-export const FIELDER_ATLAS: Record<UniformId, string> = {
+export const FIELDER_ATLAS: Record<HomeUniform, string> = {
   classic: 'assets/images/game/catch-fielder.webp',
   'gray-red': 'assets/images/game/catch-fielder-gray-red.webp',
   'classic-pinstripe': 'assets/images/game/catch-fielder-classic-pinstripe.webp',

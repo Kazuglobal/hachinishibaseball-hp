@@ -77,7 +77,7 @@ export class PlateReplay {
     } else {
       // This rig is authored at 480x360. A single transform keeps the grip
       // and release aligned with the ball even in a narrow landscape dialog.
-      const pitch=new PitchScene(c,clip.uniform,park.image('plate-crew'));
+      const pitch=new PitchScene(c,clip.uniform,park.image('plate-crew'),clip.battingKit);
       const unitX=w/480, unitY=h/360;
       const aim=plateTarget(d.aim);
       const target=camera.project(aim.x,aim.y,camera.plateDepth);

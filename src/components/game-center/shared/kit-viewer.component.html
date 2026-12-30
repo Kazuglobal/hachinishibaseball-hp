@@ -1,8 +1,10 @@
 @if (!unavailable()) {
   <div class="tabs" role="group" aria-label="表示する対象">
     @for (view of views; track view[0]) {
-      <button type="button" [attr.aria-pressed]="subject() === view[0]"
-        (click)="focus(view[0])">{{ view[1] }}</button>
+      @if (!opponentView() || view[0] !== 'park') {
+        <button type="button" [attr.aria-pressed]="subject() === view[0]"
+          (click)="focus(view[0])">{{ view[1] }}</button>
+      }
     }
   </div>
 }
@@ -49,12 +51,16 @@
         {{ subject() === 'pitcher' ? '帽子' : 'ヘルメット' }}
       </button>
     </div>
-    <div class="options kits" role="group" aria-label="試合のユニフォーム">
-      @for (option of uniforms; track option.id) {
-        <button type="button" [attr.aria-pressed]="kit() === option.id" (click)="picked.emit(option.id)">
-          <i aria-hidden="true" [attr.data-kit]="option.id"></i>{{ option.name }}
-        </button>
-      }
-    </div>
+    @if (opponentView()) {
+      <ng-content />
+    } @else {
+      <div class="options kits" role="group" aria-label="試合のユニフォーム">
+        @for (option of uniforms; track option.id) {
+          <button type="button" [attr.aria-pressed]="kit() === option.id" (click)="picked.emit(option.id)">
+            <i aria-hidden="true" [attr.data-kit]="option.id"></i>{{ option.name }}
+          </button>
+        }
+      </div>
+    }
   }
 }

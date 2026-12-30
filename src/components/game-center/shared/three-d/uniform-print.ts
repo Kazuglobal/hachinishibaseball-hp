@@ -1,4 +1,5 @@
 import { CLASSIC_PINSTRIPE_MARK, RED_CAP_MARK, NISHI_GLYPHS, NISHI_OFFSETS } from '../photo-uniform-mark';
+import { rivalCap, rivalChest, rivalSleeve } from '../rival-uniform';
 import type { UniformId } from '../uniform-preference';
 
 const navy='#152847';
@@ -20,11 +21,10 @@ function stitch(g:Paint,path:Path2D,thread:string,edge:string,width:number) {
   g.fill(path);
 }
 
-/** A single atlas is shared by the entire roster. The four upper tiles
- * hold the two kinds of embroidery, the old red cap and the classic cap.
- * The lower tiles hold wearer-left sleeve badges, then the right roundel. */
+/** Four columns of 256px patches. Rows contain home caps, sleeve patches,
+ * then both CPU caps and their left sleeves. See badge() in kit-shader. */
 export function insignia() {
-  const g=canvas(1024,512);
+  const g=canvas(1024,768);
   for(let j=0;j<4;j++) {
     g.save();
     g.translate(128+256*j,128);
@@ -78,6 +78,11 @@ export function insignia() {
   circle(640,384,85,navy);circle(640,384,76,'#f3f5fa');circle(640,384,69,navy);
   g.save();g.translate(640,384);g.scale(7,7);
   g.fillStyle='#f3f5fa';g.fill(new Path2D(CLASSIC_PINSTRIPE_MARK));g.restore();
+  for(const [i,id] of (['maruta','komaru'] as const).entries()) {
+    g.save();g.translate(128+i*256,640);rivalCap(g,id);g.restore();
+    g.save();g.translate(640+i*256,640);rivalSleeve(g,id,true);g.restore();
+  }
+  g.save();g.translate(896,384);rivalSleeve(g,'komaru',false);g.restore();
   return g.canvas;
 }
 
@@ -117,6 +122,12 @@ export function jerseyInk(kit:UniformId,number:number) {
   if(kit==='classic-pinstripe') {
     g.save();g.translate(348,186);g.scale(9.35,9.58);
     stitch(g,new Path2D(CLASSIC_PINSTRIPE_MARK),navy,'#081631',.12);
+    g.restore();
+  } else if(kit==='maruta'||kit==='komaru') {
+    g.save();
+    g.translate(kit==='maruta'?340:256,175);
+    if(kit==='komaru')g.scale(1.07,1.14);
+    rivalChest(g,kit);
     g.restore();
   } else if(kit==='gray-red')chestLetters(g);
   else label('NISHI',256,183,'900 86px Georgia, serif',312,6);

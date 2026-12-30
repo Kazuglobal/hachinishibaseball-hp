@@ -6,7 +6,7 @@ vec3 applique(vec3 clothColor,vec4 thread) {
 }
 vec4 badge(vec2 local,vec2 tile,float level) {
   if(any(greaterThan(abs(local-.5),vec2(.49))))return vec4(0.);
-  vec2 st=(tile+local)*vec2(.25,.5);
+  vec2 st=(tile+local)/vec2(4.,3.);
   return textureLod(insignia,st,clamp(level,0.,4.));
 }
 float stroke(float offset,float halfWidth,float px) {
@@ -65,7 +65,8 @@ void headwear(inout vec3 base,inout float gloss,float ppm) {
   bool school=helmet||stripe;
   float tile=school?(helmet?1.:0.):(redKit?2.:3.);
   vec2 local=vec2(.5-x/(helmet?.096:.086),.5+((helmet?.081:.08)-y)/(helmet?.084:.078));
-  vec4 threadColor=badge(local,vec2(tile,0.),log2(2750./ppm));
+  vec2 patchId=rival>0?vec2(float(rival-1),2.):vec2(tile,0.);
+  vec4 threadColor=badge(local,patchId,log2(2750./ppm));
   base=applique(base,threadColor);
   gloss=mix(gloss,.068,threadColor.a);
 }
@@ -90,12 +91,17 @@ void dress(inout vec3 base,inout float gloss,float ppm,vec2 w) {
   if(kind==32) {
     if(stripe)base=pinstripe(base,15.,w.x);
     float y=uv.y;
-    if(!stripe) {
+    if(!stripe && rival==0) {
       float hem=band(y,.117,.13,px*.62);
       base=mix(base,redKit?vec3(.705,.087,.17):vec3(.067,.145,.264),hem);
       if(!redKit)base=mix(base,vec3(.91,.72,.29),band(y,.14,.144,px*.62));
     }
     base*=1.-.093*stroke(y-.14,.0012,px)+.052*stroke(y-.143,.0009,px);
+    if(sleeve.z>.034 && (rival==2 || (rival==1 && sleeve.x<0.))) {
+      vec2 local=vec2(.5+sleeve.y/.116,.5+(.22-y)/.123);
+      vec2 patchId=sleeve.x<0.?vec2(float(rival+1),2.):vec2(3.,1.);
+      base=applique(base,badge(local,patchId,log2(2120./ppm)));
+    }
     if(sleeve.z>.034 && (stripe || (redKit && sleeve.x<0.))) {
       vec2 local=vec2(.5+sleeve.y/.115,.5+(.208-y)/.132);
       float tile=sleeve.x<0.?(redKit?1.:0.):2.;
@@ -104,8 +110,22 @@ void dress(inout vec3 base,inout float gloss,float ppm,vec2 w) {
     base*=knit(uv*vec2(214.,408.),ppm);
   }
   if(kind==18 && !stripe && !redKit) {
-    base=mix(base,vec3(.96),band(uv.y,.259,.269,px*.5));
-    base=mix(base,vec3(.91,.72,.29),band(uv.y,.277,.287,px*.5));
+    if(rival==1) {
+      // Three fine bands with a gold edge, above a white ankle.
+      float y=uv.y;
+      base=mix(base,vec3(.93,.94,.96),1.-smoothstep(.076-px*.5,.076+px*.5,y));
+      base=mix(base,vec3(.94,.71,.29),band(y,.1,.108,px*.5));
+      for(int i=0;i<3;i++){
+        float t=y-float(i)*.019;
+        base=mix(base,vec3(.79,.121,.208),band(t,.108,.121,px*.53));
+        if(i<2)base=mix(base,vec3(.94,.87,.8),band(t,.121,.127,px*.53));
+      }
+    } else if(rival==2) {
+      base=mix(base,vec3(.52,.073,.161),1.-smoothstep(.098-px*.5,.098+px*.5,uv.y));
+    } else {
+      base=mix(base,vec3(.96),band(uv.y,.259,.269,px*.5));
+      base=mix(base,vec3(.91,.72,.29),band(uv.y,.277,.287,px*.5));
+    }
   }
   if((kind==13||kind==30) && uv.x>1.2)headwear(base,gloss,ppm);
   if(kind==2 && uv.y>=2.) {

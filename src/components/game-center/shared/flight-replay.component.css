@@ -40,6 +40,7 @@ button[aria-pressed=true] {background:#154b7e;color:white;border-color:#82cafd}
 .roll {display:flex;gap:6px;margin:12px 0 0;overflow-x:auto;padding:3px;scrollbar-width:thin}
 .roll button {flex:none;font-size:12px;padding-inline:12px}
 button:focus-visible,input:focus-visible {outline:3px solid #ffe189;outline-offset:2px}
+input:focus-visible {outline-offset:-3px}
 @media(orientation:landscape) and (max-height:600px) {
   dialog {width:min(94vw, 144svh);display:none}
   dialog[open] {display:grid;grid-template-columns:1.14fr 1fr;align-items:center}

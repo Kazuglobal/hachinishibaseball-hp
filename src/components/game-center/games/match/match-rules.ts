@@ -1,4 +1,5 @@
 import { recordPlay, validReplay, type ReplayRecord } from './replay-record';
+import { isOpponent, opponentFor, type OpponentId } from './opponents';
 import { runningSpeeds, validOrder } from './lineup';
 import { doublePlayChance, canTakeExtra } from '../../shared/relay';
 import { OUTCOME_LABEL, type BattedBallType, type PlayOutcome, type PlayResult } from '../../shared/baseball-physics';
@@ -9,6 +10,7 @@ export type Length = 1 | 3 | 9;
 export type Level = 'casual' | 'standard' | 'expert';
 export interface MatchOptions {
   innings: Length;
+  opponent?: OpponentId;
   order?: readonly number[];
   userSide: Side;
   fielding: 'manual' | 'auto';
@@ -59,7 +61,7 @@ export function createMatch(options: MatchOptions):MatchState {
 }
 
 export const playerAtBat = (s:MatchState) => s.half === s.options.userSide;
-export const teamName = (s:MatchState, team:Side) => team === s.options.userSide ? '八戸西' : '港クラブ';
+export const teamName = (s:MatchState, team:Side) => team === s.options.userSide ? '八戸西' : opponentFor(s.options.opponent).name;
 
 export function appearance(outcome:PlayOutcome,pitches:number,play?:PlayResult|null,fielded=false):Appearance {
   if (outcome === 'foul') throw new Error('A foul does not end a plate appearance');
@@ -189,6 +191,7 @@ export function restoreMatch(raw:string | null):MatchState | null {
   try {
     const {options,plays,change}=JSON.parse(raw);
     if (![1,3,9].includes(options.innings) || ![0,1].includes(options.userSide)
+      || (options.opponent!==undefined && !isOpponent(options.opponent))
       || (options.order!==undefined && !validOrder(options.order))
       || !['casual','standard','expert'].includes(options.level) || !['manual','auto'].includes(options.fielding)
       || ![undefined,'left','right'].includes(options.pitcher) || ![undefined,'left','right'].includes(options.batter)

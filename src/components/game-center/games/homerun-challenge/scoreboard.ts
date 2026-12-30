@@ -3,7 +3,7 @@ import { BAGS, DEFENSE } from '../../shared/field-defense';
 import { DIAMOND_WIDTH, drawAthlete } from '../../shared/diamond-art';
 import { positionNumbers } from '../../shared/diamond-poses';
 import { standLayout } from '../../shared/stadium';
-import type { MatchState } from '../match/match-rules';
+import { teamName, type MatchState } from '../match/match-rules';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -27,8 +27,7 @@ export function scoreboard(state:MatchState|undefined,balls:number,strikes:numbe
   const white='#dbf0e3',yellow='#ffcf6f';
   if(state) {
     for(let side=0;side<2;side++){
-      const home=side===state.options.userSide;
-      label(home?'NISHI':'MINATO',side?423:67,43,white,27);
+      label(teamName(state,side===0?0:1),side?423:67,43,white,27);
       label(String(state.teams[side].runs),side?302:184,44,yellow,45,60);
     }
     label(String(state.inning)+(state.half?' ▼':' ▲'),243,43,'#9acad8',20,49);

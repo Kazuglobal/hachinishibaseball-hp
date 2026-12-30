@@ -11,20 +11,62 @@
         <app-game-bar [title]="setup ? '対CPU戦' : final ? '試合結果' : '攻守交代'" (soundChange)="settings.toggleSound()" />
         <div class="layout">
           <div class="feature">
-            <section class="matchup" aria-label="八戸西 対 港クラブ">
+            <section class="matchup" [attr.aria-label]="'八戸西 対 '+opponent().name">
               <app-game-photo shot="matchup" />
+              @if (opponent().id!=='minato') {
+                <img class="rival" [src]="'assets/images/game/rival-'+opponent().id+'.webp'" width="840" height="672" alt="">
+              }
               <div class="center">
                 <p>{{setup?'EXHIBITION GAME':final?'FINAL SCORE':game.inningLabel()+' 終了'}}</p>
                 @if (setup) { <strong>VS</strong> }
                 @else { <strong>{{ours().runs}} <small>–</small> {{other().runs}}</strong> }
-                <div class="names"><span>八戸西</span><span>港クラブ</span></div>
+                <div class="names"><span>八戸西</span><span>{{opponent().name}}</span></div>
               </div>
             </section>
             @if (setup) {
-              <div class="brief">
-                <h2>攻守をつなぐ、真剣勝負。</h2>
-                <p>八戸西を率いて「港クラブ」と対戦。3アウトで攻守交代。最終回が同点なら引き分けです。</p>
-              </div>
+              <section class="opponents" aria-labelledby="opponents-title">
+                <div class="controls">
+                  <h2 id="opponents-title">対戦相手</h2>
+                  <button type="button" class="inspect" aria-haspopup="dialog" aria-label="ユニフォームを3Dで見る"
+                    (click)="preview.showModal();previewOpen.set(true)">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>
+                    ユニフォームを3Dで見る
+                  </button>
+                </div>
+                <div class="teams">
+                  @for (team of opponents;track team.id) {
+                    <button type="button" [attr.aria-pressed]="opponent().id===team.id" (click)="selectOpponent(team.id)">
+                      <app-uniform-shirt [kit]="team.kit" />
+                      <span>{{team.name}}</span>
+                    </button>
+                  }
+                </div>
+                <p>3アウトで攻守交代。最終回が同点なら引き分けです。</p>
+              </section>
+              <dialog #preview aria-labelledby="uniform-title" (close)="previewOpen.set(false)">
+                <header>
+                  <h2 id="uniform-title">{{opponent().name}}のユニフォーム</h2>
+                  <button type="button" aria-label="閉じる" (click)="preview.close()">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg>
+                  </button>
+                </header>
+                @defer (when previewOpen()) {
+                  @if (previewOpen()) {
+                    <app-kit-viewer [opponentView]="true" [kit]="opponent().kit">
+                      <div class="pick" role="group" aria-label="対戦相手">
+                        @for (team of opponents;track team.id) {
+                          <button type="button" [attr.aria-pressed]="opponent().id===team.id"
+                            (click)="selectOpponent(team.id)">{{team.name}}</button>
+                        }
+                      </div>
+                    </app-kit-viewer>
+                  }
+                } @loading {
+                  <p role="status">3Dモデルを読み込んでいます…</p>
+                } @error {
+                  <p role="status">3Dモデルを読み込めませんでした。ページを再読み込みしてください。</p>
+                }
+              </dialog>
             } @else {
               <section class="summary">
                 <div class="round">
@@ -46,7 +88,7 @@
             @if (setup) {
               @if(game.resumePoint(); as saved) {
                 <button class="resume" type="button" (click)="game.resume()">
-                  <span>試合を再開</span><small>{{saved.inning}}回{{saved.half===0?'表':'裏'}}　{{saved.teams[0].runs}} – {{saved.teams[1].runs}}</small>
+                  <span>試合を再開</span><small>対 {{savedOpponent()}}　{{saved.inning}}回{{saved.half===0?'表':'裏'}}　{{saved.teams[0].runs}} – {{saved.teams[1].runs}}</small>
                 </button>
               }
               <div class="options">
@@ -89,7 +131,7 @@
                 <details>
                 <summary>球場・投打の設定</summary>
                 <p class="help">3アウトで交代。最終回が同点なら引き分けです。</p>
-                <app-venue-picker />
+                <app-venue-picker (venueChange)="clearLink('venue')" />
                 <app-handedness mode="match" [pitcher]="options().pitcher ?? 'right'" [batter]="options().batter ?? 'right'"
                   (pitcherChange)="setHand('pitcher',$event)" (batterChange)="setHand('batter',$event)" />
                 </details>

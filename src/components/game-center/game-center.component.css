@@ -99,10 +99,7 @@ h1 {font-size:clamp(2.1rem,5.8vw,4.6rem);line-height:1.15;letter-spacing:-.045em
 .uniform-option.selected::after {position:absolute;right:6px;top:6px;content:'';width:13px;height:7px;transform:rotate(-45deg);border:2px solid #ffd079;border-width:0 0 2px 2px}
 .uniform-option:has(:focus-visible){outline:3px solid #fff;outline-offset:3px}
 .uniform-option input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
-.kit-swatch {width:3.75rem;height:3.3rem;color:#152b4b;filter:drop-shadow(0 3px 3px #041123a8)}
-.kit-swatch .fabric {fill:#fffefa}
-.kit-swatch[data-kit=gray-red] {color:#9d1938}
-.kit-swatch[data-kit=gray-red] .fabric {fill:#d1d4d8}
+.kit-swatch {width:3.75rem;height:3.3rem}
 .kit-name{font-weight:700;font-size:clamp(.72rem,2.9vw,.86rem);line-height:1.3}
 .kit-detail{display:none}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){

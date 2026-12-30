@@ -106,7 +106,8 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   private resizeHandler?: () => void;
   private resizeObserver?: ResizeObserver;
   private jobs: { at: number; run: () => void }[] = [];
-  readonly uniform = readUniformPreference();
+  readonly uniform = this.match?.userKit ?? readUniformPreference();
+  private readonly battingKit = this.match?.opponentKit ?? opposingUniform(this.uniform);
   readonly paused = signal(false);
   readonly inPlay = signal(false);
   private pausedAt = 0;
@@ -177,7 +178,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   private now = 0;
   readonly distanceFromAim = signal(0);
   readonly clips = computed(() => this.pitchLog().flatMap((rec,i): FlightClip[] =>
-    rec.play ? [{play:rec.play,label:(i+1)+'球目',uniform:this.uniform}] : []));
+    rec.play ? [{play:rec.play,label:(i+1)+'球目',uniform:this.uniform,battingKit:this.battingKit}] : []));
   readonly lastPitches = computed(() => this.pitchLog().slice().reverse());
   readonly soundOn = this.settings.sound;
   readonly step = computed(() => {
@@ -275,7 +276,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
 
     this.ctx = canvas.getContext('2d',{alpha:false})!;
     this.resizeCanvas();
-    prepareFlight(this.ctx,this.park,this.uniform);
+    prepareFlight(this.ctx,this.park,this.uniform,this.battingKit);
 
     this.resizeHandler = () => this.resizeCanvas();
     window.addEventListener('resize', this.resizeHandler);
@@ -923,7 +924,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
       if (caught>this.receptions && !this.paused()) this.playSound('catch');
       this.receptions=caught;
       drawFlight(ctx,this.canvasWidth,this.canvasHeight,this.contact,progress,
-        this.park,this.settings.venue(),this.uniform,this.reducedMotion);
+        this.park,this.settings.venue(),this.uniform,this.reducedMotion,this.battingKit);
       return;
     }
     ctx.save();
@@ -949,7 +950,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     const rendered=drawAtBat(ctx,this.canvasWidth,this.canvasHeight,this.park,this.settings.venue(),{
       view:'mound',hands,jersey,idle,target,phase:delivery3D(ms),
       frame:battingFrame(sinceCrossing,this.batterWillSwing?sinceCrossing:null,SWING_MS),
-      pitching:this.uniform,batting:opposingUniform(this.uniform),
+      pitching:this.uniform,batting:this.battingKit,
       receive,
     },visible?{
       actual:this.actual,pitch:this.selectedPitchType(),elapsed:sinceCrossing,
@@ -959,7 +960,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     if(!rendered) {
       if(!this.scene) {
         useEquipment(ctx,this.park.image('player-gear'));
-        this.scene = new PitchScene(ctx,this.uniform,this.park.image('plate-crew'));
+        this.scene = new PitchScene(ctx,this.uniform,this.park.image('plate-crew'),this.battingKit);
       }
       this.stadium ??= this.cacheStadium(ctx.canvas);
       ctx.drawImage(this.stadium, 0, 0, this.canvasWidth, this.canvasHeight);

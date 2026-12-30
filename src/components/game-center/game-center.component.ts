@@ -3,8 +3,8 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { GameScoreService, GameType } from '../../services/game-score.service';
 import { SEOService } from '../../services/seo.service';
-import { UNIFORMS, readUniformPreference, saveUniformPreference, type UniformId } from './shared/uniform-preference';
-import { CLASSIC_PINSTRIPE_MARK, NISHI_GLYPHS, NISHI_OFFSETS } from './shared/photo-uniform-mark';
+import { UNIFORMS, readUniformPreference, saveUniformPreference, type HomeUniform } from './shared/uniform-preference';
+import { UniformShirtComponent } from './shared/uniform-shirt.component';
 import { GameSettings } from './shared/game-settings';
 import { GamePhotoComponent, type GamePhoto } from './shared/game-photo.component';
 import { KitViewerComponent } from './shared/kit-viewer.component';
@@ -27,7 +27,7 @@ interface GameInfo {
 @Component({
   selector: 'app-game-center',
   standalone: true,
-  imports: [CommonModule, RouterLink, RankingBoardComponent, VenuePickerComponent, GamePhotoComponent, KitViewerComponent],
+  imports: [CommonModule, RouterLink, RankingBoardComponent, VenuePickerComponent, GamePhotoComponent, UniformShirtComponent, KitViewerComponent],
   templateUrl: './game-center.component.html',
   styleUrl: './game-center.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -42,11 +42,9 @@ export class GameCenterComponent implements OnInit {
   readonly settings = inject(GameSettings);
   readonly uniforms = UNIFORMS;
   readonly previewOpen = signal<'park'|'pitcher'|null>(null);
-  readonly photoUniformMark = CLASSIC_PINSTRIPE_MARK;
-  readonly letters = NISHI_GLYPHS.map((d, i) => ({ d, x:NISHI_OFFSETS[i], y:[.8,.22,0,.22,.8][i] }));
-  readonly selectedUniform = signal<UniformId>(readUniformPreference());
+  readonly selectedUniform = signal<HomeUniform>(readUniformPreference());
 
-  selectUniform(id: UniformId): void {
+  selectUniform(id: HomeUniform): void {
     saveUniformPreference(id);
     this.selectedUniform.set(id);
   }
