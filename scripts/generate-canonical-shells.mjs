@@ -5,7 +5,7 @@
 // Search engines that don't wait for the client-side canonical update
 // (set by SEOService) see every subpage canonicalized to the homepage.
 //
-// This script copies dist/index.html once per known route, rewriting only
+// This script copies dist/index.html once per known route, rewriting
 // the canonical tag to that route's own URL, so the RAW HTML already has
 // the correct canonical before any JS runs. Vercel's `cleanUrls: true`
 // then serves e.g. dist/about.html for a request to /about.
@@ -85,10 +85,18 @@ if (DEFERRED_STYLESHEET_RE.test(shellHtml)) {
   );
 }
 
+// Cloudflare Pages also sends module preloads in the HTTP Link header.
+// On /game/* that header resolves relative URLs under /game/ before the
+// browser sees Angular's <base href="/">. Point both at the same bundles.
+const gameShell = shellHtml.replace(/<link\b[^>]*\brel="modulepreload"[^>]*>/g, (link) =>
+  link.replace('href="chunk-', 'href="/chunk-')
+);
+
 let count = 0;
 for (const route of routes) {
   const canonicalUrl = `${BASE_URL}${route}`;
-  const html = shellHtml.replace(CANONICAL_RE, `<link rel="canonical" href="${canonicalUrl}">`);
+  const template = route.startsWith('/game/') ? gameShell : shellHtml;
+  const html = template.replace(CANONICAL_RE, `<link rel="canonical" href="${canonicalUrl}">`);
 
   const outPath = `${join(DIST_DIR, route)}.html`;
   mkdirSync(dirname(outPath), { recursive: true });
