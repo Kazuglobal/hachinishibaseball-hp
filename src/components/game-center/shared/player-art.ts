@@ -46,7 +46,18 @@ const komaru:Kit = {
   ...photoStripe, rival:'komaru', trim:'#151832', accent:'#dbb569',
   pants:['#897e71','#bfb8a9','#efe9d9','#fffbec'], shade:['#656065','#9c978e','#d4cfbc','#ece8d6'],
 };
-const kits:Record<UniformId,Kit> = { 'classic-pinstripe':photoStripe, classic: home, 'gray-red': scarlet, maruta, komaru };
+const ichiko:Kit = {
+  ...photoStripe, rival:'ichiko', trim:'#15223f', accent:'#e3432f',
+  pants:['#727985','#a7afb9','#d1d4da','#ebecef'], shade:['#545b6a','#8b929e','#b8beca','#dce0e6'],
+};
+const seiai:Kit = {
+  ...photoStripe, rival:'seiai', trim:'#111932', accent:'#fffef5',
+  cap:['#616f92','#34436b','#1b284f','#131c37'],
+  pants:['#918e8d','#cbc9c4','#f3f1e9','#fffffb'], shade:['#696978','#aaaab2','#dddbd8','#f4f3ed'],
+};
+const kits:Record<UniformId,Kit> = {
+  'classic-pinstripe':photoStripe, classic:home, 'gray-red':scarlet, maruta, komaru, ichiko, seiai,
+};
 const tailored=(kit:Kit)=>kit!==home;
 const skin = ['#6e3d37','#ae6347','#df9366','#ffd49c'];
 const cache = new Map<string, Path2D>();
@@ -324,6 +335,11 @@ function leg(c:C,p:Body,i:0|1,s:number,dir:number,kit:Kit,side=0) {
     line(c,'#b72d45',1.36,'M-5.1 24 Q0 25.5 4.7 24 M-4.9 26.35 Q0 27.85 4.45 26.35 M-4.7 28.7 Q0 30.2 4.2 28.7');
   } else if(kit===komaru) {
     fill(c,'#7c1832','M-4.7 30 Q-1 32 3.8 30 L4 39 H-3.6Z');
+  } else if(kit===ichiko) {
+    fill(c,'#edf0f2','M-4 32 Q-.6 33.6 3.6 32 L4 39 H-3.5Z');
+    line(c,'#cfd5e1',1.9,'M-4.7 25 Q0 26.4 4.5 25');
+    line(c,'#e23f31',2,'M-4.3 29 Q0 30.3 3.9 29');
+    line(c,'#169e73',2,'M-4.2 31 Q0 32.3 3.7 31');
   }
   if(kit===photoStripe || kit.rival) {
     // Photo trousers sit below the knee, exposing solid navy lower socks.
@@ -685,7 +701,10 @@ function arm(c:C,top:Point,elbow:Point,wrist:Point,s:number,kit:Kit,near:boolean
     line(c,'#2939568f',.53,'M-4.55 -.8 Q-3.55 -2.6 -3 -1.8 Q-2.6 -.7 -4.55 -.55 Q-2.9 -1.3 -2.35 -2.65 M-2.5 -.85 Q-1.8 -.75 -1.1 -2.2 Q-.45 -2.25 -.9 -1.2 Q-.2 -.25 .5 -2 M.25 -.4 Q1.4 -1.85 1.95 -1.57 Q2.3 -1.13 1.7 -.45 Q2.5 .18 3.22 -.8 Q4.0 -1.65 4.08 .12 M-2.6 .7 Q.5 1.55 2.95 1.12');
     c.restore();
   }
-  if(uniformSleeves) {
+  if(kit===ichiko) {
+    line(c,kit.trim,1,'M-8.75 14.5 Q0 17.25 8.65 14.8');
+    line(c,'#bc3238',.46,'M-8.7 13.8 Q0 16.55 8.7 14.1');
+  } else if(uniformSleeves) {
     line(c,'#65708765',.68,'M-8.45 16.1 Q0 18.9 8.3 16.4');
     line(c,'#fbfaf1b3',.53,'M-8.5 15.1 Q0 18 8.5 15.5');
   } else {
@@ -737,13 +756,15 @@ function battingHand(c:C,center:Point,s:number,angle:number,kit:Kit,trail:boolea
   c.restore();
 }
 
-function mitt(c:C,p:PitchPose,s:number) {
+function mitt(c:C,p:PitchPose,s:number,kit:Kit) {
   c.save();c.translate(...p.glove);c.rotate(p.gloveTilt);
   const face=p.gloveFace===undefined?1:.62+.38*p.gloveFace;
   const open=1-(p.delivery?.gloveClose??0);
   c.scale(s*face*(1+.12*open),s*(1-.09*open));
   const frame=2+2*(1-open);
   const from=Math.floor(frame);
+  if(kit===ichiko)c.filter='saturate(.36) brightness(.46)';
+  if(kit===seiai)c.filter='saturate(1.18) brightness(.79)';
   if(accessory(c,from)) {
     // Keep the leather in the hand as the web folds over. A hard atlas
     // frame change can look like a second, smaller glove popping into view.
@@ -1024,7 +1045,7 @@ function pitchPortrait(c:C,p:PitchPose,s:number,kit:Kit,close:boolean,mirrored=f
     const visor='M-11.55 .05 Q-5 -2.46 5.1 -2.05 Q10.86 -1.92 12.32 -.65 Q12.6 .33 10.47 1.07 Q1.38 2.31 -9.9 1.4 Q-12.05 1.19 -11.55 .05Z';
     fill(c,ramp(c,0,-2.4,0,2,kit===komaru?['#a23246','#751128','#441526']:kit===scarlet?['#303b54','#172339','#0c1324']:[kit.cap[1],kit.trim,kit.cap[3]]),visor);
     line(c,'#ccdce15e',.43,'M-9.86 .11 Q-3 -1.79 4.55 -1.39 Q9.95 -1.23 11 -.69');
-    line(c,'#24233170',.49,'M-9.85 1.19 Q-.34 2.02 8.72 1.21');
+    line(c,kit===ichiko?kit.accent:'#24233170',.49,'M-9.85 1.19 Q-.34 2.02 8.72 1.21');
     c.restore();
   }
   c.restore();
@@ -1051,7 +1072,7 @@ export function paintPitcher(c:C,p:PitchPose,held:boolean,close=false,uniform:Un
   };
   const gloveArm=()=>{
     arm(c,p.shoulders[1],p.elbows[1],p.glove,s,kit,!close,false,mirrored);
-    mitt(c,p,s);
+    mitt(c,p,s,kit);
   };
   castShadow(c,p,s,close ? 491-32*(p.delivery?.brace??0) : 0,lighting.keyX*(mirrored?-1:1));
   if(close) gloveArm();
@@ -1115,7 +1136,7 @@ export function paintPitcher(c:C,p:PitchPose,held:boolean,close=false,uniform:Un
       c.ellipse(edge+48*s,p.glove[1],48*s,42*s,-.12,0,Math.PI*2);
       c.clip();
     }
-    mitt(c,p,s);
+    mitt(c,p,s,kit);
     c.restore();
   }
   c.restore();

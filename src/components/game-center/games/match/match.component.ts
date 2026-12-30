@@ -82,7 +82,7 @@ export class MatchComponent {
 
     inject(SEOService).updateSEO({
       title:'対CPU戦 | 八戸西高校 野球部OB会',
-      description:'八戸西を率いて港クラブ、青森丸田、光丸と対戦。相手と球場を選び、打撃・投球・外野守備で1回、3回、9回の試合を楽しめます。',
+      description:`八戸西を率いて${OPPONENTS.map(team=>team.name).join('、')}と対戦。相手と球場を選び、打撃・投球・外野守備で1回、3回、9回の試合を楽しめます。`,
       keywords:'野球ゲーム,八戸西,対戦,打撃,投球,守備',
       url:'https://hachinohenishibaseball.com/game/match',
     });

@@ -8,13 +8,17 @@ const root=process.env.CATCH_RENDER_OUT || join(tmpdir(),'diamond');
 const width=128,height=136,columns=16,frames=268;
 const backs=[];
 const glyphFile='src/components/game-center/shared/shirt-poses.generated.ts';
-const rivals=process.argv.includes('--rivals');
+const kits=['maruta','komaru','ichiko','seiai'];
+const rivals=process.argv[2]==='--rivals';
+const requested=process.argv.slice(3);
+if(requested.some(id=>!kits.includes(id))) throw Error('Unknown rival kit');
+const selected=rivals ? (requested.length ? requested : kits) : ['classic','gray-red','classic-pinstripe'];
 if(rivals) {
-  // Reuse the same back-number anchors even when only the two new kits were baked.
+  // Reuse the same back-number anchors even when only selected kits were baked.
   const source=await readFile(glyphFile,'utf8');
   backs.push(...JSON.parse(source.slice(source.indexOf('=[')+1,source.lastIndexOf(']')+1)));
 }
-for (const kit of rivals ? ['maruta','komaru'] : ['classic','gray-red','classic-pinstripe']) {
+for (const kit of selected) {
   const tiles=[];
   for(let i=0;i<frames;i++){
     const stem=join(root,kit,String(i).padStart(3,'0'));

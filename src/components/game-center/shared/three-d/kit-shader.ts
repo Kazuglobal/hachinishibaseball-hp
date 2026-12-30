@@ -1,3 +1,5 @@
+import { rivalNumber } from '../uniform-preference';
+
 // Material IDs mirror Surface.Material. Garment ink uses premultiplied
 // alpha so that the thread colour survives trilinear filtering.
 export const kitShader=`
@@ -6,7 +8,7 @@ vec3 applique(vec3 clothColor,vec4 thread) {
 }
 vec4 badge(vec2 local,vec2 tile,float level) {
   if(any(greaterThan(abs(local-.5),vec2(.49))))return vec4(0.);
-  vec2 st=(tile+local)/vec2(4.,3.);
+  vec2 st=(tile+local)*256./vec2(textureSize(insignia,0));
   return textureLod(insignia,st,clamp(level,0.,4.));
 }
 float stroke(float offset,float halfWidth,float px) {
@@ -88,18 +90,22 @@ void dress(inout vec3 base,inout float gloss,float ppm,vec2 w) {
     base=mix(base,rib,1.-smoothstep(edge-aa-.0001,edge+aa+.0001,uv.y));
   }
   if(kind==1 && stripe)base=pinstripe(base,17.,w.x);
+  bool ichiko=rival==${rivalNumber('ichiko')};
   if(kind==32) {
     if(stripe)base=pinstripe(base,15.,w.x);
     float y=uv.y;
-    if(!stripe && rival==0) {
+    if(ichiko) {
+      base=mix(base,vec3(.09,.12,.22),band(y,.128,.135,px*.55));
+      base=mix(base,vec3(.68,.118,.13),band(y,.135,.1375,px*.55));
+    } else if(!stripe && rival==0) {
       float hem=band(y,.117,.13,px*.62);
       base=mix(base,redKit?vec3(.705,.087,.17):vec3(.067,.145,.264),hem);
       if(!redKit)base=mix(base,vec3(.91,.72,.29),band(y,.14,.144,px*.62));
     }
     base*=1.-.093*stroke(y-.14,.0012,px)+.052*stroke(y-.143,.0009,px);
-    if(sleeve.z>.034 && (rival==2 || (rival==1 && sleeve.x<0.))) {
+    if(sleeve.z>.034 && rival>0) {
       vec2 local=vec2(.5+sleeve.y/.116,.5+(.22-y)/.123);
-      vec2 patchId=sleeve.x<0.?vec2(float(rival+1),2.):vec2(3.,1.);
+      vec2 patchId=vec2(float(rival-1),sleeve.x<0.?3.:4.);
       base=applique(base,badge(local,patchId,log2(2120./ppm)));
     }
     if(sleeve.z>.034 && (stripe || (redKit && sleeve.x<0.))) {
@@ -110,7 +116,7 @@ void dress(inout vec3 base,inout float gloss,float ppm,vec2 w) {
     base*=knit(uv*vec2(214.,408.),ppm);
   }
   if(kind==18 && !stripe && !redKit) {
-    if(rival==1) {
+    if(rival==${rivalNumber('maruta')}) {
       // Three fine bands with a gold edge, above a white ankle.
       float y=uv.y;
       base=mix(base,vec3(.93,.94,.96),1.-smoothstep(.076-px*.5,.076+px*.5,y));
@@ -120,15 +126,23 @@ void dress(inout vec3 base,inout float gloss,float ppm,vec2 w) {
         base=mix(base,vec3(.79,.121,.208),band(t,.108,.121,px*.53));
         if(i<2)base=mix(base,vec3(.94,.87,.8),band(t,.121,.127,px*.53));
       }
-    } else if(rival==2) {
+    } else if(rival==${rivalNumber('komaru')}) {
       base=mix(base,vec3(.52,.073,.161),1.-smoothstep(.098-px*.5,.098+px*.5,uv.y));
-    } else {
+    } else if(ichiko) {
+      // Pale band, exposed navy, vermilion and green above a white ankle.
+      float y=uv.y;
+      base=mix(base,vec3(.94,.95,.98),1.-smoothstep(.073-px*.5,.073+px*.5,y));
+      base=mix(base,vec3(.045,.58,.41),band(y,.073,.094,px*.5));
+      base=mix(base,vec3(.93,.18,.14),band(y,.094,.115,px*.5));
+      base=mix(base,vec3(.88,.9,.93),band(y,.134,.156,px*.5));
+    } else if(rival==0) {
       base=mix(base,vec3(.96),band(uv.y,.259,.269,px*.5));
       base=mix(base,vec3(.91,.72,.29),band(uv.y,.277,.287,px*.5));
     }
   }
   if((kind==13||kind==30) && uv.x>1.2)headwear(base,gloss,ppm);
   if(kind==2 && uv.y>=2.) {
+    if(ichiko)base=mix(base,vec3(.91,.216,.145),band(uv.y,2.994,3.031,px*3.));
     float thread=abs(fract(uv.y*29.)-.5);
     base*=1.+.13*stroke(thread,.087,px*193.)*smoothstep(390.,1150.,ppm);
   }

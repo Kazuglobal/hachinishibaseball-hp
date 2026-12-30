@@ -4,8 +4,19 @@ export const UNIFORMS = [
   { id: 'classic-pinstripe', name: '白×紺', description: '細い縦縞と左胸の組み文字', mark: '紺' },
 ] as const;
 export type HomeUniform = typeof UNIFORMS[number]['id'];
-export type RivalUniform = 'maruta' | 'komaru';
+export const RIVAL_UNIFORMS = [
+  { id:'maruta', name:'青森丸田' },
+  { id:'komaru', name:'光丸' },
+  { id:'ichiko', name:'八戸○第一' },
+  { id:'seiai', name:'○愛' },
+] as const;
+export type RivalUniform = typeof RIVAL_UNIFORMS[number]['id'];
 export type UniformId = HomeUniform | RivalUniform;
+
+// The CPU cap and sleeve tiles use this order. Zero means a home kit.
+export const rivalNumber=(kit:UniformId)=>RIVAL_UNIFORMS.findIndex(x=>x.id===kit)+1;
+export const isRival=(kit:UniformId):kit is RivalUniform=>rivalNumber(kit)!==0;
+
 /** Keep the same two teams on screen when cutting from the plate to the field. */
 export const opposingUniform=(kit:UniformId):HomeUniform=>kit==='gray-red'?'classic-pinstripe':'gray-red';
 

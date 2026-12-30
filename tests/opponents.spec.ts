@@ -18,7 +18,9 @@ test('以前の試合は港クラブとして再開し、未定義の相手は�
   }
 });
 
-for(const [id,team] of [['maruta','青森丸田'],['komaru','光丸']] as const) {
+for(const [id,team] of [
+  ['maruta','青森丸田'],['komaru','光丸'],['ichiko','八戸○第一'],['seiai','○愛'],
+] as const) {
   test(team+'の先攻と後攻を保存して交代後も同じ相手と対戦する',()=>{
     for(const userSide of [0,1] as const){
       let state=createMatch({...options,opponent:id,userSide});
@@ -47,10 +49,11 @@ for(const [id,team] of [['maruta','青森丸田'],['komaru','光丸']] as const)
     await button('右に回転').tap();
     await expect(dialog.locator('canvas')).toHaveAccessibleName(/30度/);
     await button('閉じる').tap();
-    if(id==='komaru') await page.getByRole('button',{name:/後攻/}).tap();
+    const pitching=id==='komaru' || id==='seiai';
+    if(pitching) await page.getByRole('button',{name:/後攻/}).tap();
     await page.locator('.launch').tap();
     await expect(page.locator('.versus')).toContainText(team);
-    const scene=page.locator(id==='maruta'?'app-homerun-challenge':'app-strike-pitching');
+    const scene=page.locator(pitching?'app-strike-pitching':'app-homerun-challenge');
     await expect(scene).toBeVisible();
     expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).options.opponent,slot)).toBe(id);
     await page.reload();
@@ -100,6 +103,53 @@ for(const [id,team] of [['maruta','青森丸田'],['komaru','光丸']] as const)
   });
 }
 
+test('横向きでも対戦相手を全て表示し、3D画面で相手を変更して試合を始める',async({page})=>{
+  await page.setViewportSize({width:568,height:390});
+  await page.goto('/game/match?venue=koshien&opponent=ichiko');
+  const names=['港クラブ','青森丸田','光丸','八戸○第一','○愛'];
+  const teams=page.locator('.teams button');
+  await expect(teams.locator('span')).toHaveText(names);
+  await expect(teams.nth(3)).toHaveAttribute('aria-pressed','true');
+  expect(await teams.evaluateAll(buttons=>buttons.every(b=>
+    b.getBoundingClientRect().width>=40 && b.scrollWidth<=b.clientWidth+1,
+  ))).toBe(true);
+
+  await page.setViewportSize({width:820,height:540});
+  await page.locator('.inspect').tap();
+  const dialog=page.getByRole('dialog');
+  const options=dialog.getByRole('group',{name:'対戦相手'}).getByRole('button');
+  await expect(options).toHaveText(names);
+  await expect(options.last()).toBeInViewport({ratio:1});
+  await options.last().tap();
+  await expect(dialog.locator('h2')).toHaveText('○愛のユニフォーム');
+  await dialog.getByRole('button',{name:'閉じる'}).tap();
+  await expect(teams.last()).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.portrait svg')).toHaveAttribute('data-kit','seiai');
+  expect(new URL(page.url()).searchParams.get('venue')).toBe('koshien');
+  await page.locator('.launch').tap();
+  await expect(page.locator('.versus')).toContainText('○愛');
+});
+
+test('9回に両チームが2桁得点でも八戸○第一のチーム名と音量ボタンが収まる',async({page})=>{
+  const homer={outcome:'homerun',distance:121,pitches:1};
+  const out={outcome:'strikeout',distance:0,pitches:3};
+  const saved=JSON.stringify({
+    options:{...options,innings:9,opponent:'ichiko'},
+    plays:Array.from({length:16},()=>[homer,homer,out,out,out]).flat(),change:false,
+  });
+  await page.addInitScript(([key,data])=>localStorage.setItem(key,data),[slot,saved]);
+  await page.goto('/game/match');
+  await page.locator('.resume').tap();
+  const score=page.locator('app-game-bar .versus');
+  await expect(score).toContainText('16 八戸○第一');
+  await expect(score).toContainText('9回表');
+  const header=page.locator('app-game-bar header');
+  for(const [width,height] of [[320,568],[568,320],[375,667]]) {
+    await page.setViewportSize({width,height});
+    expect(await header.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await expect(header.getByRole('button')).toBeInViewport({ratio:1});
+  }
+});
 
 test('画像が遅いときも選び直した相手のユニフォームを表示し、前の投手は残さない',async({page})=>{
   await page.goto('/game/match');

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { CLASSIC_PINSTRIPE_MARK, NISHI_GLYPHS, NISHI_OFFSETS } from './photo-uniform-mark';
+import { HACHI, ICHIKO, KODAI, SEIAI } from './rival-lettering';
 import { KOMARU_LETTERS, MARUTA_A } from './rival-uniform';
 import type { UniformId } from './uniform-preference';
 
@@ -34,6 +35,30 @@ import type { UniformId } from './uniform-preference';
             <path [attr.d]="glyph.d" [attr.transform]="'translate(' + glyph.x + ' ' + glyph.y + ')'" fill-rule="evenodd"/>
           }
         </g>
+      } @else if (kit() === 'ichiko') {
+        <path stroke="#20223f" stroke-width="1.3" d="M4 27 18 38M82 27 68 38"/>
+        <path stroke="#bc3336" stroke-width=".6" d="M5 26 19 37M81 26 67 37"/>
+        <path [attr.d]="hachi" fill="#c52635" transform="translate(70 24) rotate(-38) scale(.064)"/>
+        <g fill="#121632" stroke="#b33735" stroke-width="4" paint-order="stroke" fill-rule="evenodd" transform="translate(43 32) scale(.144)">
+          @for (glyph of kodai; track glyph.x) {
+            <path [attr.d]="glyph.d" [attr.transform]="'translate(' + glyph.x + ' ' + glyph.y + ') scale(1 ' + glyph.sy + ')'"/>
+          }
+          <g fill="#731827" stroke="#221427" transform="translate(4 35) scale(.42 .44)">
+            @for (glyph of ichiko; track glyph.x) {
+              <path [attr.d]="glyph.d" [attr.transform]="'translate(' + glyph.x + ' 0)'"/>
+            }
+          </g>
+        </g>
+      } @else if (kit() === 'seiai') {
+        <g fill="#110f29" transform="translate(43 22) scale(.15 .16)">
+          @for (glyph of seiai; track glyph.x) {
+            <g [attr.transform]="'translate(' + glyph.x + ' 0)'">
+              @for (stroke of glyph.strokes; track stroke) {
+                <path [attr.d]="stroke"/>
+              }
+            </g>
+          }
+        </g>
       } @else {
         <text x="43" y="49" fill="currentColor" text-anchor="middle" font-size="30" font-weight="900">8</text>
       }
@@ -50,6 +75,10 @@ import type { UniformId } from './uniform-preference';
     [data-kit=maruta] .fabric {fill:#bdc7d1}
     [data-kit=komaru] {color:#161b38}
     [data-kit=komaru] .fabric {fill:#f5efe0}
+    [data-kit=ichiko] {color:#15223f}
+    [data-kit=ichiko] .fabric {fill:#d1d4da}
+    [data-kit=seiai] {color:#111932}
+    [data-kit=seiai] .fabric {fill:#f9f7ef}
   `],
 })
 export class UniformShirtComponent {
@@ -58,4 +87,8 @@ export class UniformShirtComponent {
   readonly letters=NISHI_GLYPHS.map((d,i)=>({d,x:NISHI_OFFSETS[i],y:[.8,.22,0,.22,.8][i]}));
   readonly marutaA=MARUTA_A;
   readonly komaru=KOMARU_LETTERS;
+  readonly hachi=HACHI;
+  readonly kodai=KODAI;
+  readonly ichiko=ICHIKO;
+  readonly seiai=SEIAI;
 }

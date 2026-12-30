@@ -1,9 +1,8 @@
-import { opposingUniform, type HomeUniform, type UniformId } from '../../shared/uniform-preference';
+import { opposingUniform, RIVAL_UNIFORMS, type HomeUniform, type UniformId } from '../../shared/uniform-preference';
 
 export const OPPONENTS = [
   { id:'minato', name:'港クラブ' },
-  { id:'maruta', name:'青森丸田' },
-  { id:'komaru', name:'光丸' },
+  ...RIVAL_UNIFORMS,
 ] as const;
 export type OpponentId = typeof OPPONENTS[number]['id'];
 

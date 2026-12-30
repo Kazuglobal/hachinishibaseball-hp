@@ -1,3 +1,4 @@
+import { HACHI, ICHIKO, ICHIKO_CAP, KODAI, SEIAI, SEIAI_CAP } from './rival-lettering';
 import type { RivalUniform } from './uniform-preference';
 
 type Paint=CanvasRenderingContext2D;
@@ -25,6 +26,14 @@ export function rivalCap(c:Paint,kit:RivalUniform) {
       thread,navy,6);
     patch(c,'M-48 -25L-57 -30 -56 -39 -5 -39 -5 -30 -15 -26 11 20 49 -29 36 -34 40 -43 90 -43 87 -33 75 -29 21 39 13 66 29 71 26 80 -37 87 -35 77 -17 70 -6 39Z',
       thread,navy,5);
+  } else if(kit==='ichiko') {
+    const red=c.createLinearGradient(-6,-86,25,74);
+    red.addColorStop(0,'#ff6950');red.addColorStop(.52,'#ed402c');red.addColorStop(1,'#bf2b1e');
+    patch(c,ICHIKO_CAP,red,'#fff2dc',7);
+  } else if(kit==='seiai') {
+    const white=c.createLinearGradient(-24,-80,23,80);
+    white.addColorStop(0,'#f4f4ed');white.addColorStop(.36,'#fffefb');white.addColorStop(1,'#cdd0dc');
+    for(const d of SEIAI_CAP)patch(c,d,white,'#13213d',4);
   } else {
     patch(c,'M-99 53Q-97 68 -85 50L-36 -46Q-56 -39 -63 -23Q-66 -17 -60 -14Q-74 5 -79 -10Q-74 -43 -20 -61Q-12 -63 -18 -52L-43 -4Q-19 -20 12 -50Q29 -65 44 -60Q54 -52 38 -46C21 -50 -12 -11 -33 -2C-13 0 -15 39 16 36C55 33 78 22 103 47C66 34 34 54 6 54C-33 56 -30 14 -49 8L-71 50Q-81 68 -97 69Q-108 68 -99 53Z',
       thread,navy,5);
@@ -46,7 +55,7 @@ export const KOMARU_LETTERS=[
   'M0 0H26V5L20 7V92L26 94V100H0V94L6 92V7L0 5Z',
 ].map((d,i)=>({d,x:[0,61,117,172,227][i],y:[7,2,0,2,7][i]}));
 
-/** Centred on the wearer's left breast for maruta and on the placket for komaru. */
+/** Centred on the wearer's left breast for maruta and on the placket for the other teams. */
 export function rivalChest(c:Paint,kit:RivalUniform) {
   c.save();
   if(kit==='maruta') {
@@ -54,6 +63,27 @@ export function rivalChest(c:Paint,kit:RivalUniform) {
     c.font='900 31px Arial,sans-serif';c.textAlign='center';c.textBaseline='middle';
     c.lineJoin='round';c.strokeStyle=gold;c.lineWidth=2.6;c.strokeText('YAMADA',0,57,122);
     c.fillStyle='#101424';c.fillText('YAMADA',0,57,122);
+  } else if(kit==='ichiko') {
+    for(const {d,x,y,sy} of KODAI) {
+      c.save();c.translate(x,y);c.scale(1,sy);
+      patch(c,d,'#141833','#b33735',4);
+      c.restore();
+    }
+    c.translate(4,35);c.scale(.42,.44);
+    for(const {d,x} of ICHIKO) {
+      c.save();c.translate(x,0);
+      patch(c,d,'#731827','#221427',4.2);
+      c.restore();
+    }
+  } else if(kit==='seiai') {
+    for(const {x,strokes} of SEIAI) {
+      c.save();c.translate(x,-63);
+      for(const d of strokes)patch(c,d,'#110f29','#c7c5cd',3.6);
+      // Finish the face in one colour across the overlapping brush strokes.
+      c.fillStyle='#110f29';
+      for(const d of strokes)c.fill(paths.get(d)!);
+      c.restore();
+    }
   } else {
     c.translate(-127,-53);
     KOMARU_LETTERS.forEach(({d,x,y})=>{
@@ -74,6 +104,20 @@ export function rivalSleeve(c:Paint,kit:RivalUniform,left:boolean) {
         c.rotate(.4*Math.PI);
       }
       c.beginPath();c.arc(0,0,14,0,Math.PI*2);c.fillStyle='#ffda89';c.fill();
+    }
+  } else if(kit==='ichiko') {
+    if(left) {
+      patch(c,HACHI,'#c52635','#962431',3);
+    } else {
+      patch(c,'M-83 2L-46 -36 -27 -18 0 -50 37 -21 56 -30 85 2H50L3 -31 -17 -3 -41 -20 -61 2Z','#216858','#174f4e',2);
+      c.font='900 47px Arial,sans-serif';c.textAlign='center';
+      c.fillStyle=navy;c.fillText('AOMORI',0,52,195);
+    }
+  } else if(kit==='seiai') {
+    if(left) {
+      c.font='900 93px "Yu Mincho",serif';c.textAlign='center';c.textBaseline='middle';
+      c.lineWidth=4;c.strokeStyle=c.fillStyle='#110f29';
+      c.strokeText('弘前',0,0,199);c.fillText('弘前',0,0,199);
     }
   } else if(left) {
     patch(c,'M0 -87L20 -23 85 -23 33 14 53 78 0 39 -53 78 -33 14 -85 -23 -20 -23Z','#971d34','#f8eed3',7);

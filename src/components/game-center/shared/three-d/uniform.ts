@@ -1,29 +1,37 @@
 import { step } from '../motion-curve';
-import type { UniformId } from '../uniform-preference';
+import { isRival, type RivalUniform, type UniformId } from '../uniform-preference';
 import { Joint as J } from './skeleton';
 import { Surface, Material as M, type Bind } from './surface';
 export type Role='batter'|'pitcher'|'catcher'|'umpire'|'fielder'|'runner';
+
+const rivalColors = {
+  maruta:{under:'142448',shirt:'bdc7d1',cap:'13223c',brim:'15203a',leather:'b74b2e',lace:'9b4d28'},
+  komaru:{under:'161b38',shirt:'f5efe0',cap:'171c36',brim:'771b32',leather:'912436',lace:'a9674b'},
+  ichiko:{under:'15223f',shirt:'d1d4da',cap:'172644',brim:'15223d',leather:'252328',lace:'9f623b'},
+  seiai: {under:'111932',shirt:'f9f7ef',cap:'1b284f',brim:'17213c',leather:'883f31',lace:'b57444'},
+} satisfies Record<RivalUniform,Record<'under'|'shirt'|'cap'|'brim'|'leather'|'lace',string>>;
 
 // RGB albedo and specular intensity. Separate materials keep wool, the
 // batting helmet, wood, leather and compression sleeves under one draw call.
 export function palette(kit:UniformId,role:Role) {
   const gray=kit==='gray-red', ump=role==='umpire', classic=kit==='classic';
-  const maruta=!ump && kit==='maruta', komaru=!ump && kit==='komaru';
-  const under=maruta?'142448':komaru?'161b38':gray?'811632':classic?'162b4c':'1d2845';
-  const shirt=maruta?'bdc7d1':komaru?'f5efe0':gray?'c7cbd0':classic?'f7f6ef':'fafbff';
-  const cap=maruta?'13223c':komaru?'171c36':gray?'95283f':classic?'102445':'172039';
+  const rival=!ump && isRival(kit)?rivalColors[kit]:undefined;
+  const under=rival?.under ?? (gray?'811632':classic?'162b4c':'1d2845');
+  const shirt=rival?.shirt ?? (gray?'c7cbd0':classic?'f7f6ef':'fafbff');
+  const cap=rival?.cap ?? (gray?'95283f':classic?'102445':'172039');
+  const brim=rival?.brim ?? (classic?'102445':'15203a');
   const shell=classic?'102144':'141b2b';
-  const leather=maruta?'b74b2e':komaru?'912436':role==='pitcher'&&!classic?(gray?'bd844e':'cfa571'):'a7592c';
+  const leather=rival?.leather ?? (role==='pitcher'&&!classic?(gray?'bd844e':'cfa571'):'a7592c');
   const boot=classic?'141d2d':'10131a';
   const colors:[string,number][]=[
-    [shirt,.04],[ump?'47505b':shirt,.04],[komaru?'771b32':classic?'102445':'15203a',.045],[under,.06],['e4ac4c',.26],
+    [shirt,.04],[ump?'47505b':shirt,.04],[brim,.045],[under,.06],['e4ac4c',.26],
     ['dc9869',.13],['a95543',.05],['211c1d',.04],['fffef6',.08],[leather,.19],
-    [komaru?'a9674b':maruta?'9b4d28':'e1a261',.15],['5b2e1d',.12],[boot,.27],[shell,.64],
+    [rival?.lace ?? 'e1a261',.15],['5b2e1d',.12],[boot,.27],[shell,.64],
     ['9bafbb',.48],['de9855',.22],['2c2630',.13],['eeeef0',.16],[under,.045],
     ['fffffa',.11],['101724',.16],['b91e2b',.1],[shirt,.04],['0b121d',.07],
     ['72919e',.07],['243b59',.26],['342222',.3],['a0adbb',.08],['09172d',.07],
     [under,.09],[cap,.054],[role==='pitcher'&&classic?'d89466':under,.068],
-    [shirt,.046],[under,.05],[maruta||komaru?'eeefeb':boot,.27],
+    [shirt,.046],[under,.05],[rival?'eeefeb':boot,.27],
   ];
   return new Float32Array(colors.flatMap(([hex,spec])=>[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)/255).concat(spec)));
 }

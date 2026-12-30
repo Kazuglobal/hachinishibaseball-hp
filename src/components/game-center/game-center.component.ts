@@ -5,6 +5,7 @@ import { GameScoreService, GameType } from '../../services/game-score.service';
 import { SEOService } from '../../services/seo.service';
 import { UNIFORMS, readUniformPreference, saveUniformPreference, type HomeUniform } from './shared/uniform-preference';
 import { UniformShirtComponent } from './shared/uniform-shirt.component';
+import { OPPONENTS } from './games/match/opponents';
 import { GameSettings } from './shared/game-settings';
 import { GamePhotoComponent, type GamePhoto } from './shared/game-photo.component';
 import { KitViewerComponent } from './shared/kit-viewer.component';
@@ -41,6 +42,7 @@ export class GameCenterComponent implements OnInit {
   selectedRankingGame = signal<GameType>('homerun');
   readonly settings = inject(GameSettings);
   readonly uniforms = UNIFORMS;
+  readonly opponentCount = OPPONENTS.length;
   readonly previewOpen = signal<'park'|'pitcher'|null>(null);
   readonly selectedUniform = signal<HomeUniform>(readUniformPreference());
 

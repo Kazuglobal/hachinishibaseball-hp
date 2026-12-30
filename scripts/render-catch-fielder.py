@@ -7,7 +7,9 @@ before all three commands. Omit CATCH_RENDER_OUT for both passes: the kit
 and tile size select their own paths to prevent mixing the atlases.
 For the infield broadcast set CATCH_SEQUENCE=diamond and run once per
 CATCH_UNIFORM (classic, gray-red, classic-pinstripe), then pack-diamond.mjs.
-For CPU uniforms render maruta and komaru and run pack-diamond.mjs --rivals.
+For CPU uniforms render maruta, komaru, ichiko and seiai. Pack a subset with
+node scripts/pack-diamond.mjs --rivals ichiko seiai, or omit the names for all.
+Set CATCH_CJK_FONT if a Japanese font is not installed in a default location.
 All geometry, animation and materials below are original. No input assets needed.
 """
 import bpy, math, os, json, tempfile
@@ -17,7 +19,7 @@ from math import sin, cos, pi
 DIAMOND=os.environ.get('CATCH_SEQUENCE')=='diamond'
 TILE=160 if DIAMOND else int(os.environ.get("CATCH_RENDER_TILE", "224"))
 UNIFORM = os.environ.get('CATCH_UNIFORM', 'classic')
-RIVAL = UNIFORM in ('maruta', 'komaru')
+RIVAL = UNIFORM in ('maruta', 'komaru', 'ichiko', 'seiai')
 assert UNIFORM in ('classic', 'pinstripe', 'gray-red', 'classic-pinstripe') or (DIAMOND and RIVAL)
 SUFFIX = '' if UNIFORM == 'classic' else '-' + UNIFORM
 OUT=os.environ.get('CATCH_RENDER_OUT', ('/tmp/catch-poster' if TILE > 256 else '/tmp/catch-bake') + SUFFIX)
@@ -148,16 +150,25 @@ elif UNIFORM=='gray-red':
     braid=white
     piping=pants
 elif RIVAL:
-    silver = UNIFORM=='maruta'
-    twill = (.50,.555,.63) if silver else (.91,.849,.704)
+    twill,glove,letter = {
+        'maruta': ((.50,.555,.63),(.32,.044,.016),'A'),
+        'komaru': ((.91,.849,.704),(.26,.024,.025),'K'),
+        'ichiko': ((.63,.655,.71),(.033,.031,.038),'H'),
+        'seiai':  ((.91,.889,.817),(.27,.056,.032),'S'),
+    }[UNIFORM]
+    silver = UNIFORM in ('maruta','ichiko')
     sleeve=jersey=mat('Road shirt',twill,.83,.005)
     piping=pants=mat('Road trousers',twill,.88,.003)
     ink=mat('Midnight undershirt',(.014,.024,.072) if silver else (.012,.014,.043),.86)
     capM=mat('Navy crown',(.015,.025,.055),.88,.006)
     capSeam=mat('Navy thread',(.026,.037,.075),.87)
     wine=mat('Cardinal thread',(.48,.018,.049) if silver else (.22,.009,.031),.8)
-    brim=capM if silver else wine
-    leather=mat('Oxide glove',(.32,.044,.016) if silver else (.26,.024,.025),.71,.005)
+    brim=wine if UNIFORM=='komaru' else capM
+    cap_thread=white if UNIFORM=='seiai' else accent
+    if UNIFORM=='ichiko':
+        cap_thread=mat('Vermilion thread',(.84,.08,.045),.76)
+        green=mat('Green thread',(.012,.42,.25),.82)
+    leather=mat('Glove leather',glove,.71,.005)
     shoe=mat('Light cleats',(.79,.8,.78),.49)
 if DIAMOND:
     helmet = mat('Batting shell',(.007,.021,.048),.24)
@@ -166,6 +177,14 @@ font_path='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 if os.path.isfile(font_path):
     try: idfont=bpy.data.fonts.load(font_path)
     except RuntimeError: pass
+
+if UNIFORM=='seiai':
+    candidates=[os.environ.get('CATCH_CJK_FONT',''), 'C:/Windows/Fonts/yumindb.ttf',
+        '/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc',
+        '/System/Library/Fonts/ヒラギノ明朝 ProN.ttc']
+    font_path=next((f for f in candidates if os.path.isfile(f)),None)
+    if not font_path: raise RuntimeError('Set CATCH_CJK_FONT to a Japanese font file')
+    idfont=bpy.data.fonts.load(font_path)
 
 def finish(obj, color):
     for c in list(obj.users_collection): c.objects.unlink(obj)
@@ -457,6 +476,12 @@ def render(i, group, t, orientation=0):
         text('YAMADA',torso,(-.095,.125,1.268),.04,ink,1)
     elif UNIFORM=='komaru':
         text('KOSEI',torso,(0,.135,1.304),.115,ink,1)
+    elif UNIFORM=='ichiko':
+        text('KODAI',torso,(0,.135,1.327),.119,ink,1)
+        text('ICHIKO',torso,(-.063,.131,1.259),.052,wine,1)
+    elif UNIFORM=='seiai':
+        text('聖',torso,(.092,.13,1.304),.133,ink,1)
+        text('愛',torso,(-.092,.13,1.304),.133,ink,1)
     elif UNIFORM=='pinstripe':
         text('N',torso,(-.084,.122,1.304),.165,ink,1)
     else:
@@ -498,7 +523,7 @@ def render(i, group, t, orientation=0):
     if UNIFORM=='classic-pinstripe':
         crest(head, 0, 1.731, .0042, white, cap_rings, .0038)
     elif RIVAL:
-        text('A' if silver else 'K',head,(0,.106,1.733),.082,accent,1)
+        text(letter,head,(0,.106,1.733),.082,cap_thread,1)
     else:
         text('N',head,(0,.106,1.734),.082,white,1)
     for a in [0,1.04,-1.04,2.09,-2.09]:
@@ -564,7 +589,13 @@ def render(i, group, t, orientation=0):
         tube('Stocking',[(upper_calf,.066,.063),(cuff,.057,.056),
             (cuff.lerp(ankle,.65),.042,.042),(ankle,.042,.044)],ink,T)
         if RIVAL:
-            stripes = [(.3,.54,wine),(.34,.37,white),(.42,.45,white),(.50,.53,accent),(.66,1,white)] if silver else [(.72,1,wine)]
+            stripes = []
+            if UNIFORM=='maruta':
+                stripes=[(.3,.54,wine),(.34,.37,white),(.42,.45,white),(.50,.53,accent),(.66,1,white)]
+            elif UNIFORM=='komaru':
+                stripes=[(.72,1,wine)]
+            elif UNIFORM=='ichiko':
+                stripes=[(.48,.56,white),(.63,.71,cap_thread),(.71,.79,green),(.79,1,white)]
             for a,b,thread in stripes:
                 def band(u):
                     r=max(.043,.058-.023*u)
@@ -638,7 +669,8 @@ def render(i, group, t, orientation=0):
         tube('Sleeve',[(shoulder,.099,.098),(shoulder.lerp(elbow,.33),.098,.088),
             (shoulder.lerp(elbow,.66),.082,.078),(shoulder.lerp(elbow,.78),.08,.077)],sleeve,T,18)
         bands = [(.744,.781,braid)] if UNIFORM=='classic-pinstripe' else [(.65,.68,ink),(.69,.716,braid),(.72,.79,ink)]
-        for a,b,color in ([] if RIVAL else bands):
+        if RIVAL: bands = [(.68,.72,ink),(.72,.741,wine)] if UNIFORM=='ichiko' else []
+        for a,b,color in bands:
             tube('Sleeve bands',[(shoulder.lerp(elbow,u),.083,.079) for u in (a,b)],color,T,18)
         tube('Undershirt',[(shoulder.lerp(elbow,.65),.064,.063),
             (elbow,.059,.054),(elbow.lerp(wrist,.28),.057,.05),

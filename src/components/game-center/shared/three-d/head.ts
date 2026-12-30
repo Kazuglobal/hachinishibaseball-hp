@@ -103,7 +103,7 @@ function hat(m:Surface,helmet:boolean) {
     const front=unit([x*(.54+1.56*x**8),0,1]);
     const n=unit(top(x).map((v,l)=>v*Math.cos(theta)+front[l]*Math.sin(theta)) as V);
     p[1]-=.00285;
-    return {p:[p[0]+n[0]*.00285,p[1]+n[1]*.00285,p[2]+n[2]*.00285],n,light:.94};
+    return {p:[p[0]+n[0]*.00285,p[1]+n[1]*.00285,p[2]+n[2]*.00285],n,uv:[i/steps,3+j*.01],light:.94};
   },()=>({id}));
   for(const i of [0,steps])m.patch(peak,5,1,false,(j,h)=>{
     const p=brim(i,j);p[1]-=.0057*h;

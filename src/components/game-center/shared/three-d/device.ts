@@ -1,5 +1,5 @@
 import type { ParkImages } from '../stadium';
-import type { UniformId } from '../uniform-preference';
+import { rivalNumber, type UniformId } from '../uniform-preference';
 import type { Venue } from '../game-settings';
 import { type V, type Basis, type Bone, at, bone, mul, unit } from './space';
 import { Joint as J, type Rig } from './skeleton';
@@ -433,7 +433,7 @@ export class Device {
       gl.uniform3f(skin.eyes,eyes?.[0]??0,eyes?.[1]??0,eyes?.[2]??0);
       gl.uniform1i(skin.stripe,+(uniform==='classic-pinstripe' && role!=='umpire'));
       gl.uniform1i(skin.redKit,+(uniform==='gray-red' && role!=='umpire'));
-      gl.uniform1i(skin.rival,role==='umpire'?0:uniform==='maruta'?1:uniform==='komaru'?2:0);
+      gl.uniform1i(skin.rival,role==='umpire'?0:rivalNumber(uniform));
       this.print(uniform,detailed && role!=='catcher' && role!=='umpire'?actor.number:0);
       this.draw(this.mesh(role,!!detailed),actor.rig.bones,this.player);
     }

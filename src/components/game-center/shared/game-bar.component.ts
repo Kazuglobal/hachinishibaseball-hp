@@ -33,19 +33,24 @@ import { GameSettings } from './game-settings';
   `,
   styles: [`
     :host{display:block}
-    header{display:grid;align-items:center;grid-template-columns:1fr auto 1fr;gap:4px;min-height:clamp(48px,7svh,70px)}
+    header{container-type:inline-size;display:grid;align-items:center;grid-template-columns:1fr auto 1fr;gap:4px;min-height:clamp(48px,7svh,70px)}
     a,button{display:flex;align-items:center;min-height:44px;min-width:48px;gap:.2rem;color:#e0f0ff;font-weight:700;font-size:13px}
     button{justify-self:end;justify-content:end;font:bold 12px Arial,sans-serif;gap:7px;touch-action:manipulation}
     button[aria-pressed=true] svg{color:#83dbff}
     svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
     h1{font-size:clamp(.84rem,4.28vw,1.48rem);font-weight:900;line-height:1.15;letter-spacing:.025em;transform:skewX(-7deg);color:white}
     a:focus-visible,button:focus-visible{outline:3px solid #ffdf87;outline-offset:1px}
-    .versus {display:flex;align-items:center;gap:clamp(6px,2vw,16px);font-size:clamp(12px,3.8vw,22px);transform:none}
-    .versus span {display:flex;align-items:center;gap:clamp(5px,2vw,16px);color:#cedbed;white-space:nowrap}
+    /* In short landscapes the score is limited to the field's width. */
+    .versus {display:flex;align-items:center;gap:clamp(4px,1.65cqw,16px);font-size:clamp(11px,3.9cqw,22px);transform:none}
+    .versus span {display:flex;align-items:center;gap:clamp(3px,1.45cqw,16px);color:#cedbed;white-space:nowrap}
     .versus b {color:white;font:italic 900 1.5em/1 Arial}
     .versus .hit,.hit b {color:#ffda86}
     .versus small {font-size:.76em;border-radius:4px;background:#194778;padding:.4em .65em;white-space:nowrap}
-    @media(max-width:355px){a,button{min-width:42px;font-size:11px;gap:2px}svg{width:17px}}
+    @container(max-width:355px) {
+      a,button {min-width:42px;font-size:11px;gap:2px}
+      svg {width:17px}
+      .versus {letter-spacing:0}
+    }
     @media(max-height:550px){header{min-height:44px}}
   `],
 })

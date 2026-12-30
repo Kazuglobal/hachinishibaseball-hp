@@ -38,16 +38,17 @@ h2 {font-weight:900;letter-spacing:.02em;font-size:clamp(20px,2.6vw,31px);line-h
   border-radius:6px;padding:0 12px}
 .inspect svg,dialog svg {stroke:currentColor;fill:none;width:18px;height:18px;stroke-width:1.8;stroke-linejoin:round}
 .inspect svg {color:#92d2ff}
-.teams {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(5px,1.6cqw,11px)}
-.teams button {display:grid;justify-items:center;align-content:center;position:relative;
+.teams,dialog .pick {display:grid;grid-template-columns:repeat(5,minmax(min-content,1fr));gap:clamp(3px,1.1cqw,9px)}
+.teams span,dialog .pick button {white-space:nowrap;padding-inline:2px}
+.teams button {display:grid;justify-items:center;align-content:center;position:relative;min-width:40px;
   padding:clamp(9px,2.6cqw,17px) 0;gap:9px;min-height:44px;
   background:radial-gradient(ellipse at top,#1d4168,#091b32 80%);border-radius:8px;
-  border:1px solid #86afce61;color:#e0eaf8;font-size:clamp(13px,2.9cqw,18px);font-weight:900}
-.teams app-uniform-shirt {width:clamp(46px,13cqw,89px);aspect-ratio:86/76}
+  border:1px solid #86afce61;color:#e0eaf8;font-size:clamp(11px,3.3cqw,18px);font-weight:900}
+.teams app-uniform-shirt {width:clamp(34px,12cqw,83px);aspect-ratio:86/76}
 .teams button[aria-pressed=true] {background:radial-gradient(ellipse at top,#305f88,#132e50 85%);
   color:#ffda8a;border-color:#ffcf71;box-shadow:inset 0 0 0 1px #ffcb70}
 .teams button[aria-pressed=true]::after {position:absolute;top:9px;right:8px;content:'';
-  width:12px;height:7px;transform:rotate(-45deg);border:solid #ffda86;border-width:0 0 2px 2px}
+  width:12px;height:7px;filter:drop-shadow(0 1px 1px #031225);transform:rotate(-45deg);border:solid #ffda86;border-width:0 0 2px 2px}
 .opponents p {font-size:13px;color:#bed5ec;margin-top:18px}
 dialog {margin:auto;padding:0;width:min(730px,96vw);max-width:96vw;max-height:96dvh;
   background:#0a1b31;color:white;border:1px solid #425f7c;border-radius:13px;overscroll-behavior:contain}
@@ -56,7 +57,8 @@ dialog header {padding:6px 8px 6px 16px}
 dialog h2 {font-size:16px;transform:none}
 dialog header button {width:40px;padding:0;background:none;border:none}
 dialog p {padding:26px}
-dialog .pick {margin:8px 14px 0}
+dialog .pick {margin:8px clamp(6px,2vw,14px) 0;gap:clamp(3px,1vw,6px)}
+dialog .pick button {font-size:clamp(11px,3.3vw,14px)}
 .card {padding:clamp(14px,2vw,25px);display:grid;gap:14px}
 .card h2 {font-size:23px}
 .options {display:contents}
@@ -110,7 +112,7 @@ button:active{transform:translateY(2px)}
 .history {margin-top:18px;padding:clamp(14px,2vw,24px)}
 .history h3 {font-size:15px;font-weight:750;margin-bottom:10px}
 .history small {font-size:11px;color:#9bb5d1}
-.event {display:grid;grid-template-columns:1.12fr 1.33fr 1fr 2.8fr .6fr;align-items:center;gap:2px;
+.event {display:grid;grid-template-columns:1.12fr minmax(5.1em,1.33fr) 1fr 2.8fr .6fr;align-items:center;gap:2px;
   min-height:37px;border-top:1px solid #7bacc735;font-size:clamp(11px,3vw,14px);color:#c4d6e7}
 .event strong{text-align:right}
 .event b {color:white}
@@ -121,12 +123,12 @@ button:active{transform:translateY(2px)}
   .opponents {padding:3px 10px 10px}
   .opponents p {display:none}
   .teams button {padding:7px 0;gap:4px;line-height:1.35}
-  .teams app-uniform-shirt {width:clamp(40px,11.5cqw,52px)}
+  .teams app-uniform-shirt {width:clamp(32px,11.5cqw,52px)}
   .controls {margin-bottom:2px}
   .inspect {min-height:38px;padding:0 2px;font-size:12px;background:none;border:0}
   .inspect svg {width:16px;height:16px}
   .card .help {margin-top:3px}
-  .teams button[aria-pressed=true]::after {right:6px;top:7px;width:10px;height:6px}
+  .teams button[aria-pressed=true]::after {right:4px;top:5px;width:9px;height:6px}
   .resume {padding:0 9px}
   .resume small {font-size:11px}
   .matchup {aspect-ratio:2.62}
@@ -149,7 +151,7 @@ button:active{transform:translateY(2px)}
   legend {margin-bottom:4px}
   .matchup {aspect-ratio:3.16}
   .opponents {padding:0 8px 8px}
-  .teams button {padding:5px 0;gap:3px;font-size:12px}
+  .teams button {padding:5px 0;gap:3px;font-size:clamp(11px,3.4cqw,12px)}
   .teams app-uniform-shirt {width:36px}
   .inspect {min-height:34px}
   .card .help {margin-top:2px;line-height:1.3}
@@ -163,7 +165,7 @@ button:active{transform:translateY(2px)}
   main[data-scene=lobby] .matchup {height:clamp(62px,100svh - 580px,113px);aspect-ratio:auto}
   .center p {display:none}
   main[data-scene=lobby] .card .options .help {display:none}
-  .teams app-uniform-shirt {width:40px}
+  .teams app-uniform-shirt {width:min(11.5cqw,40px)}
   .pick button {min-height:40px}
   .card .help {margin-top:2px}
   legend {line-height:1.1}
@@ -190,13 +192,11 @@ button:active{transform:translateY(2px)}
   .inspect svg {width:14px;height:14px}
   .teams button {font-size:12px;padding:3px 0;min-height:42px;gap:1px}
   .teams app-uniform-shirt {width:32px}
-  .teams button[aria-pressed=true]::after {top:6px;right:6px;width:9px;height:6px}
+  .teams button[aria-pressed=true]::after {top:4px;right:4px;width:8px;height:5px}
   main[data-scene=lobby] .matchup {height:clamp(65px,100svh - 281px,140px);aspect-ratio:auto}
   .resume small {font-size:11px}
   dialog {width:min(850px,96vw)}
   dialog header {padding-block:1px}
-  dialog .pick {flex-direction:column;gap:3px;margin:4px}
-  dialog .pick button {font-size:12px;min-height:37px}
   main[data-scene=lobby] .layout {align-items:start;grid-template-rows:auto auto auto auto auto}
   main[data-scene=lobby] .feature {grid-column:1;grid-row:1}
   main[data-scene=lobby] .card {display:contents}
@@ -218,6 +218,16 @@ button:active{transform:translateY(2px)}
   .launch {min-height:46px}
   legend {font-size:12px;line-height:1.1;margin-bottom:4px}
   summary {min-height:36px;padding:7px 3px;font-size:13px}
+}
+/* Match the side panel in app-kit-viewer. Above 520px it uses a single row. */
+@media (max-height:520px) and (orientation:landscape) {
+  dialog .pick {grid-template-columns:repeat(2,1fr);gap:4px;margin:4px}
+  dialog .pick button {font-size:12px;min-height:40px}
+  dialog .pick button:last-child:nth-child(odd) {grid-column:1/-1}
+}
+@container (max-width:285px) {
+  .teams {gap:3px}
+  .teams span {font-size:clamp(10px,4cqw,11px);letter-spacing:-.04em;padding-inline:0}
 }
 @media (min-width:550px) and (orientation:landscape) and (max-height:365px) {
   .wrap {max-width:765px}
