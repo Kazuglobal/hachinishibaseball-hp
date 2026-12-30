@@ -11,6 +11,16 @@
   background-image:url('/assets/images/game/results-reference.jpg'); background-repeat:no-repeat; background-size:100% auto;
 }
 .score-hero {height:35.6cqw;background-position:center top;position:relative;z-index:-1;clip-path:polygon(0 0,100% 0,100% 100%,56% 100%,56% 92%,44% 92%,44% 100%,0 100%)}
+.koshien .score-hero {
+  display:grid;justify-items:center;align-content:center;gap:.3cqw;
+  background:linear-gradient(180deg,#08294422,#00203575 56%,#021b28c9),
+    url('/assets/images/game/koshien-outfield.webp') center /cover;
+  color:white;text-shadow:0 .6cqw 1.4cqw #031022;
+}
+.koshien .score-hero span {font:900 italic 3.1cqw Arial,sans-serif;letter-spacing:.15em;color:#ffe39d}
+.koshien .score-hero strong {font:900 italic 12cqw/1 Arial,sans-serif;letter-spacing:-.046em}
+.koshien .result-turf {background:linear-gradient(180deg,#00243366,transparent),
+  url('/assets/images/game/koshien-panorama.webp') center 72%/cover}
 .result-screen:focus {outline:none}
 .score-panel {
   position:relative; height:29.7cqw; margin:-.3cqw 5.8cqw 0; display:grid; justify-items:center; align-content:center;

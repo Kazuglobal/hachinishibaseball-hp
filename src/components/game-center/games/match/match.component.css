@@ -1,7 +1,7 @@
 :host {display:block;color:#f6faff;background:#040f20;font-family:'Noto Sans JP','Yu Gothic UI',Meiryo,sans-serif;font-variant-numeric:tabular-nums}
 main {
   min-height:100svh;padding:0 max(env(safe-area-inset-left),14px) max(env(safe-area-inset-bottom),28px) max(env(safe-area-inset-right),14px);
-  background:linear-gradient(#071929b8,#051328d4 65%,#031224 93%),url('/assets/images/game/night-outfield.webp') center top / auto 78svh no-repeat;
+  background:linear-gradient(#071929b8,#051328d4 65%,#031224 93%),url('/assets/images/game/koshien-outfield.webp') center top / auto 78svh no-repeat;
 }
 main.school{background-image:linear-gradient(#082238aa,#071b33e0 65%,#061426 93%),url('/assets/images/game/ballpark-skyline.webp')}
 main:focus {outline:none}

@@ -3,10 +3,17 @@
     <header class="clubhouse-hero" aria-labelledby="game-center-title">
       <div class="hero-copy">
         <p class="kicker">HACHINOHE NISHI <span>BASEBALL</span></p>
-        <h1 id="game-center-title">グラウンドへ。</h1>
+        <h1 id="game-center-title">{{ settings.venue() === 'koshien' ? '甲子園へ。' : 'グラウンドへ。' }}</h1>
       </div>
       <div class="park-control">
-        <app-venue-picker />
+        <app-venue-picker (venueChange)="clearVenueLink()" />
+        @if (settings.venue() === 'koshien') {
+          <button class="open-park" type="button" aria-label="甲子園を3Dで見る" aria-haspopup="dialog"
+            (click)="preview.showModal(); previewOpen.set('park')">
+            <span>両翼 95m　中堅 118m</span>
+            <strong>球場を3Dで見る<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></strong>
+          </button>
+        }
       </div>
     </header>
 
@@ -44,7 +51,7 @@
     <div class="clubhouse-lower">
     <fieldset class="uniform-picker" aria-labelledby="uniform-title">
       <legend><span id="uniform-title">ユニフォーム</span>
-        <button class="open-view" type="button" aria-haspopup="dialog" (click)="preview.showModal(); previewOpen.set(true)">
+        <button class="open-view" type="button" aria-haspopup="dialog" (click)="preview.showModal(); previewOpen.set('pitcher')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>3Dで見る
         </button>
       </legend>
@@ -81,7 +88,7 @@
         }
       </div>
     </fieldset>
-    <dialog #preview aria-labelledby="view-title" (close)="previewOpen.set(false)">
+    <dialog #preview aria-labelledby="view-title" (close)="previewOpen.set(null)">
       <header>
         <h2 id="view-title">ユニフォーム・球場</h2>
         <button type="button" aria-label="閉じる" (click)="preview.close()">
@@ -90,7 +97,7 @@
       </header>
       @defer (when previewOpen()) {
         @if (previewOpen()) {
-          <app-kit-viewer [kit]="selectedUniform()" (picked)="selectUniform($event)" />
+          <app-kit-viewer [startPark]="previewOpen() === 'park'" [kit]="selectedUniform()" (picked)="selectUniform($event)" />
         }
       } @loading {
         <p role="status">3Dモデルを読み込んでいます…</p>

@@ -23,7 +23,7 @@ main {
 }
 main::before {
   content:"";pointer-events:none;position:absolute;inset:0 0 auto;height:min(95svh,840px);
-  background:linear-gradient(#07162ed1,#05142ab8 46%,#061324 95%),url('/assets/images/game/night-outfield.webp') center 29% / cover;
+  background:linear-gradient(#07162ed1,#05142ab8 46%,#061324 95%),url('/assets/images/game/koshien-outfield.webp') center 29% / cover;
   opacity:.85;z-index:-1;
 }
 main.school::before {

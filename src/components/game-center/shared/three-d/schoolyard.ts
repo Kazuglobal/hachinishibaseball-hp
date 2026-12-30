@@ -1,6 +1,6 @@
 import { SCHOOL_FIELD, fenceDistanceAt } from '../baseball-physics';
 import { Ground as G, type Quad } from './park-mesh';
-import { SchoolMesh } from './school-mesh';
+import { VenueMesh } from './venue-mesh';
 import { neighbourhood } from './school-buildings';
 import { MOTTO } from './school-signs';
 import { type V, move, unit } from './space';
@@ -33,7 +33,7 @@ function landscape(quad:Quad) {
   }
 }
 
-function sign(m:SchoolMesh,a:number,y:number,width:number,height:number,u:number,v:number,w:number,h:number,offset=-.115) {
+function sign(m:VenueMesh,a:number,y:number,width:number,height:number,u:number,v:number,w:number,h:number,offset=-.115) {
   const center=at(a,y,offset);
   const facing:V=[Math.cos(a*rad),0,-Math.sin(a*rad)];
   const p=(x:number,H:number):V=>move([center[0],H,center[2]],facing,x);
@@ -41,7 +41,7 @@ function sign(m:SchoolMesh,a:number,y:number,width:number,height:number,u:number
     G.Sign,[1,1,1],u/1024,v/512,(u+w)/1024,(v+h)/512);
 }
 
-function boundary(m:SchoolMesh) {
+function boundary(m:VenueMesh) {
   // Low dark rails, fine mesh above. The top of the net is also the
   // clearance height used in the ball-flight calculation.
   for(let j=-45;j<45;j+=2.5) {
@@ -86,7 +86,7 @@ function boundary(m:SchoolMesh) {
   }
 }
 
-function post(m:SchoolMesh,p:V,h:number,lamp:boolean) {
+function post(m:VenueMesh,p:V,h:number,lamp:boolean) {
   const [x,,z]=p;
   const top:V=[x,h,z];
   m.beam(p,top,.145,metal,8,.101);
@@ -104,7 +104,7 @@ function post(m:SchoolMesh,p:V,h:number,lamp:boolean) {
 }
 const equalGrey:V=[.36,.422,.446];
 
-function screen(m:SchoolMesh,side:number) {
+function screen(m:VenueMesh,side:number) {
   // Movable batting screen with outriggers and shallow footings.
   const ends:V[]=[];
   for(const t of [-1,1]){
@@ -122,7 +122,7 @@ function screen(m:SchoolMesh,side:number) {
   m.net(ends[0],ends[1],5.28,.12,.046);
 }
 
-function surround(m:SchoolMesh) {
+function surround(m:VenueMesh) {
   for(const side of [-1,1]){
     screen(m,side);
     // Concrete benches along the foul territory and a folded blue tarp.
@@ -172,7 +172,7 @@ function surround(m:SchoolMesh) {
 
 /** The school has daylight, a clay diamond and no spectator tiers. */
 export function schoolyard(quad:Quad) {
-  const m=new SchoolMesh(quad);
+  const m=new VenueMesh(quad);
   landscape(quad);
   neighbourhood(m);
   boundary(m);

@@ -7,6 +7,7 @@ import { ParkImages } from './stadium';
 import { UNIFORMS, type UniformId } from './uniform-preference';
 import { kitView, type Subject, type Detail } from './three-d/kit-view';
 import { releaseStage, renderStage } from './three-d/stage';
+import { KOSHIEN_VIEWS, koshienView, type KoshienView } from './three-d/koshien-view';
 import { wrapDegrees } from './three-d/camera';
 
 @Component({
@@ -24,6 +25,9 @@ export class KitViewerComponent implements AfterViewInit, OnDestroy {
   readonly views=[
     ['pitcher','投手'],['batter','打者'],['park','グラウンド'],
   ] as const;
+  readonly startPark=input(false);
+  readonly stadiumViews=KOSHIEN_VIEWS;
+  readonly stadiumView=signal<KoshienView>('本塁');
   readonly corners=[[-44,'左翼'],[0,'中堅'],[44,'右翼']] as const;
   readonly subject=signal<Subject>('pitcher');
   readonly detail=signal<Detail>('chest');
@@ -38,9 +42,13 @@ export class KitViewerComponent implements AfterViewInit, OnDestroy {
 
   constructor() {
     effect(()=>{
-      this.kit();this.venue();this.subject();this.detail();this.degrees();
+      this.kit();this.venue();this.subject();this.detail();this.degrees();this.stadiumView();
       this.requestDraw();
     });
+  }
+
+  ngOnInit() {
+    if(this.startPark())this.focus('park');
   }
 
   ngAfterViewInit() {
@@ -100,7 +108,9 @@ export class KitViewerComponent implements AfterViewInit, OnDestroy {
     if(el.width!==w)el.width=w;
     if(el.height!==h)el.height=h;
     const ok=renderStage(ctx,w,h,this.images,this.venue(),()=>
-      kitView(w,h,this.kit(),this.subject(),this.detail(),this.degrees()));
+      this.venue()==='koshien' && this.subject()==='park'
+        ? koshienView(w,h,this.stadiumView(),this.degrees())
+        : kitView(w,h,this.kit(),this.subject(),this.detail(),this.degrees()));
     this.unavailable.set(!ok);
   }
 }

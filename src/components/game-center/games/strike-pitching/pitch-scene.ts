@@ -1,4 +1,4 @@
-import { infieldClay, stands, turfGrain, wash } from '../../shared/stadium';
+import { infieldClay, stands } from '../../shared/stadium';
 import type { Venue } from '../../shared/game-settings';
 import { PITCHER_CAMERA_FIT } from './pitch-model';
 import { handSign, type Hand } from '../../shared/handedness';
@@ -68,28 +68,11 @@ export class PitchScene {
     let seed = 107;
     const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     c.save();
-    if (venue === 'night') {
+    if (venue !== 'school') {
       stands(c, backstop, 480, 209, 'backstop');
-      c.fillStyle = wash(c, 209, 360, '#335d32', '#54934c', '#397740');
-      c.fillRect(0, 209, 480, 151);
-      // The plate and the near mound have separate dirt cutouts in the turf.
-      c.save();
-      c.beginPath();
-      c.ellipse(240, 265, 389, 34, 0, 0, TAU);
-      // The planted lead toe is at y=315 in either handedness.
-      c.ellipse(240, 377, 405, 70, 0, 0, TAU);
-      c.clip();
-      infieldClay(c,clay,480,226,360);
-      c.fillStyle=this.gradient(307,360,'#35190852','#fcce9614','#4a211d1d');
-      c.fillRect(0,307,480,53);
-      c.restore();
-      turfGrain(c,480,210,360,.63);
-      c.textAlign = 'center';
-      c.font = 'italic 900 13px Arial';
-      c.fillStyle = '#d7e7dc99';
-      c.fillText('HACHINOHE', 62, 178);
-      c.fillText('NISHI', 422, 178);
-      c.fillStyle = '#071b2f19'; c.fillRect(0,0,480,209);
+      infieldClay(c,clay,480,209,360);
+      c.fillStyle=this.gradient(303,360,'#2e211923','#9883711b','#28191342');
+      c.fillRect(0,303,480,57);
     } else if (backstop?.naturalWidth) {
       // Build from skyline + lower clay separately: no photographed plate
       // appears between the player and the actual projected plate.

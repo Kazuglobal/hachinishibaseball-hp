@@ -10,7 +10,8 @@ import { WIDTH } from './surface';
 import { athlete, baseball, shutterShape } from './equipment';
 import { moundHeight } from './windup';
 import { faceDetail } from './face';
-import { buildPark } from './park';
+import { buildCity, buildPark } from './park';
+import { koshienSigns } from './koshien-signs';
 import { schoolSigns } from './school-signs';
 import { parkVS, parkFS, skinVS, skinFS, solidFS, plateVS, plateFS, shutterVS, shutterFS } from './shaders';
 
@@ -27,6 +28,8 @@ export interface Stage {
   actors:Player[];
   ball?:{point:V;rotation:Basis;radius:number};
   board?:HTMLCanvasElement;
+  aerial?:boolean;
+  batterView?:boolean;
   field?:boolean;
   outfield?:boolean;
 }
@@ -99,7 +102,7 @@ function stadiumName() {
   c.fillStyle='#f8dca1';
   c.textAlign='center';
   c.font='bold 35px Arial';
-  c.fillText('HACHINOHE  NISHI',200,42,359);
+  c.fillText('KOSHIEN  STADIUM',200,42,359);
   return board;
 }
 
@@ -132,7 +135,9 @@ export class Device {
   private readonly shutter?:Program;
   private shutterReady=false;
   private readonly field:Program;
-  private readonly grounds=new Map<Venue,Object3D>();
+  private readonly grounds=new Map<Venue,Object3D & {flightCount:number}>();
+  private city?:Object3D;
+  private stadiumBoard?:HTMLCanvasElement;
   private schoolBoard?:HTMLCanvasElement;
   private readonly meshes=new Map<string,Object3D>();
   private readonly kits=new Map<string,WebGLTexture>();
@@ -142,7 +147,6 @@ export class Device {
   private readonly matrices=new Float32Array((J.PocketL+1)*16);
   private readonly soles=new Float32Array(32);
   private readonly sun=unit([-.61,1,-.466]);
-  private readonly lamps=unit([-.62,1,-.48]);
   private readonly sphere:Object3D;
   private readonly sign=stadiumName();
   private readonly complexion=faceDetail();
@@ -192,13 +196,22 @@ export class Device {
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,
         new Uint8Array(slot===1?[126,117,110,255]:[17,50,66,255]));
       hit={texture:t};
+      if(slot===3)gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
       this.images.set(slot,hit);
     }
     gl.bindTexture(gl.TEXTURE_2D,hit.texture);
-    if(!source || hit.source===source)return;
+    if(hit.source===source)return;
     // A WebP header exposes the size before WebGL can read its pixels.
     // ParkImages requests another frame on load. Keep the slot retryable.
-    if('complete' in source && (!source.complete || !source.naturalWidth || !source.naturalHeight))return;
+    if(!source || ('complete' in source && (!source.complete || !source.naturalWidth || !source.naturalHeight))){
+      // Do not reuse a decoded backdrop from the previous venue.
+      if(hit.source){
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([17,50,66,255]));
+        hit.source=undefined;
+        if(this.plate)this.plate.key=undefined;
+      }
+      return;
+    }
     this.picture(source,slot===9);
     hit.source=source;
     if(this.plate)this.plate.key=undefined;
@@ -231,17 +244,16 @@ export class Device {
     } else gl.bindTexture(gl.TEXTURE_2D,t);
   }
 
-  private camera(program:Program,camera:Camera,venue:Venue,lit:boolean) {
+  private camera(program:Program,camera:Camera,lit:boolean) {
     const gl=this.gl,u=program.uniforms;
     gl.useProgram(program.handle);
     gl.uniformMatrix4fv(u.lens,false,camera.matrix);
     gl.uniform3fv(u.eye,camera.eye);
-    gl.uniform3fv(u.lightDir,venue==='night'?this.lamps:this.sun);
+    gl.uniform3fv(u.lightDir,this.sun);
     gl.uniform2f(u.size,this.canvas.width,this.canvas.height);
     gl.uniform1f(u.focal,camera.focalRatio*this.canvas.height);
     gl.uniform1i(u.shades,0);
     gl.uniform1i(u.lit,+lit);
-    gl.uniform1i(u.night,+(venue==='night'));
     return u;
   }
 
@@ -277,15 +289,20 @@ export class Device {
       gl.uniform4fv(field.studs,this.soles);
       let park=this.grounds.get(venue);
       if(!park) {
-        park=upload(gl,buildPark(venue),[4,3,2]);
+        const {vertices,flightCount}=buildPark(venue);
+        park={...upload(gl,vertices,[4,3,2]),flightCount};
         this.grounds.set(venue,park);
       }
-      if(venue==='school') {
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+      if(stage.aerial && venue!=='school') {
+        this.city??=upload(gl,buildCity(),[4,3,2]);
+        gl.bindVertexArray(this.city.vao);
+        gl.drawArrays(gl.TRIANGLES,0,this.city.count);
       }
       gl.bindVertexArray(park.vao);
-      gl.drawArrays(gl.TRIANGLES,0,park.count);
+      const follow=stage.field && !stage.outfield;
+      gl.drawArrays(gl.TRIANGLES,0,follow?park.flightCount:park.count);
       gl.disable(gl.BLEND);
       if(!plate)return;
     }
@@ -329,7 +346,7 @@ export class Device {
     const ow=Math.max(1,Math.round(w*k)),oh=Math.max(1,Math.round(h*k));
     if(this.canvas.width!==ow)this.canvas.width=ow;
     if(this.canvas.height!==oh)this.canvas.height=oh;
-    const night=venue==='night';
+    const stadium=venue!=='school';
     const lit=(!stage.field||!!stage.outfield) && !this.software;
     const focus=stage.outfield?actors[0].rig.bones[J.Hip].p:null;
     const shadowX=focus?focus[0]:-.02,shadowZ=focus?focus[2]:-.62;
@@ -363,7 +380,7 @@ export class Device {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(this.shadows.handle);
       const u=this.shadows.uniforms;
-      gl.uniform3fv(u.lightDir,night?this.lamps:this.sun);
+      gl.uniform3fv(u.lightDir,this.sun);
       gl.uniform2f(u.homeShadow,shadowX,shadowZ);
       for(const actor of actors){
         const slot=actor.shadow;
@@ -376,28 +393,29 @@ export class Device {
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     }
     gl.viewport(0,0,ow,oh);
-    if(night)gl.clearColor(.037,.126,.382,1);
-    else gl.clearColor(.509,.685,.846,1);
+    gl.clearColor(.509,.685,.846,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,map);
-    const field=this.camera(this.field,camera,venue,lit);
+    const field=this.camera(this.field,camera,lit);
     gl.uniform2f(field.homeShadow,shadowX,shadowZ);
     this.surface(1,images.image('ballpark-clay'));
-    this.surface(2,images.view(venue,'outfield'));
-    this.surface(3,images.view(venue,'backstop'));
+    this.surface(2,images.view('school','outfield'));
+    this.surface(3,stadium?images.image('koshien-stands'):images.view(venue,'backstop'));
     this.surface(4,stage.board??this.sign);
-    this.surface(6,night?this.sign:(this.schoolBoard??=schoolSigns()));
+    this.surface(6,stadium?(this.stadiumBoard??=koshienSigns()):(this.schoolBoard??=schoolSigns()));
     this.surface(8,this.complexion);
     this.surface(9,this.crests);
-    this.surface(10,night?undefined:images.image('school-wings'));
+    this.surface(10,stadium?undefined:images.image('school-wings'));
+    gl.uniform1i(field.stadium,+stadium);
+    gl.uniform1i(field.batterView,+(stadium && !!stage.batterView));
     gl.uniform1i(field.town,10);
     gl.uniform1i(field.fascia,6);
     gl.uniform1i(field.viewMode,stage.outfield?2:stage.field?1:0);
     gl.uniform1i(field.grain,1);gl.uniform1i(field.skyline,2);
     gl.uniform1i(field.backstop,3);gl.uniform1i(field.scoreboard,4);
     this.drawPark(stage,venue,field,feet);
-    const skin=this.camera(this.player,camera,venue,lit);
+    const skin=this.camera(this.player,camera,lit);
     gl.uniform2f(skin.homeShadow,shadowX,shadowZ);
     gl.activeTexture(gl.TEXTURE5);
     gl.uniform1i(skin.ink,5);
@@ -432,7 +450,7 @@ export class Device {
       const u=this.shutter.uniforms;
       gl.useProgram(this.shutter.handle);
       gl.uniformMatrix4fv(u.lens,false,camera.matrix);
-      gl.uniform3fv(u.lightDir,night?this.lamps:this.sun);
+      gl.uniform3fv(u.lightDir,this.sun);
       gl.uniform4fv(u.dye,this.clothes.get(actor.uniform+actor.role)!);
       this.pose(actor.rig.bones,u.pose);
       this.pose((actor.before??actor.rig).bones,u.before);
@@ -450,7 +468,8 @@ export class Device {
 
   dispose(){
     const gl=this.gl;
-    for(const m of [...this.grounds.values(),this.sphere,...this.meshes.values()]) {
+    for(const m of [...this.grounds.values(),this.sphere,...this.meshes.values(),this.city]) {
+      if(!m)continue;
       gl.deleteVertexArray(m.vao);
       m.buffers.forEach(b=>gl.deleteBuffer(b));
     }

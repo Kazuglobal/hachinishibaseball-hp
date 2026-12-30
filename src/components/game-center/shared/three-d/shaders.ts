@@ -1,3 +1,4 @@
+import { koshienLight } from './koshien-light';
 import { daylight } from './daylight';
 import { kitShader } from './kit-shader';
 
@@ -15,7 +16,6 @@ vec3 shadeCoord(vec3 world, float group) {
 const lighting=`
 uniform highp sampler2DShadow shades;
 uniform bool lit;
-uniform bool night;
 uniform vec2 size;
 uniform float focal;
 float visibility(vec3 world,float bias) {
@@ -188,8 +188,8 @@ void main() {
   float key=max(0.,facing);
   float exposure=visibility(world,.0016+.0036*(1.-key));
   vec3 sky=mix(vec3(.47,.444,.43),vec3(.706,.761,.848),n.y*.5+.5);
-  vec3 ambient=night?sky*vec3(.915,.959,1.01):sky;
-  vec3 mainLight=night?vec3(.491,.476,.439):vec3(.489,.423,.321);
+  vec3 ambient=sky;
+  vec3 mainLight=vec3(.489,.423,.321);
   vec3 other=normalize(vec3(.56,.68,.62));
   float secondary=max(0.,dot(n,other));
   float fresnel=pow(clamp(1.-dot(n,v),0.,1.),3.);
@@ -201,7 +201,7 @@ void main() {
   float spec=gloss*(hot*exposure+.64*fill+.24*fresnel);
   surface+=vec3(1.,.977,.94)*spec*1.17+vec3(.282,.353,.462)*edge;
   if(kind==0||kind==1||kind==22||kind==31||kind==32) {
-    if(!night && kind!=31)surface+=base*vec3(.065,.074,.094)*(1.-key*.45);
+    if(kind!=31)surface+=base*vec3(.065,.074,.094)*(1.-key*.45);
     // Keep the white fabric from clipping to a flat panel under the lights.
     vec3 excess=max(vec3(0.),surface-.823);
     surface=surface-excess+.201*(1.-exp(-excess*4.98));
@@ -214,7 +214,7 @@ void main() {
     vec3 ray=reflect(-v,n);
     float strip=smoothstep(.0,.73,ray.y)*.082;
     float lights=pow(max(0.,1.-abs(ray.y-.437)),43.)*smoothstep(.33,.43,abs(ray.x));
-    if(!night && kind==13) {
+    if(kind==13) {
       float gradient=smoothstep(-.035,.48,ray.y);
       float rim=.54+.78*fresnel;
       vec3 reflection=mix(vec3(.053,.046,.035),vec3(.196,.251,.327),gradient);
@@ -264,10 +264,18 @@ out vec3 world;
 out vec3 paint;
 out vec2 uv;
 flat out int kind;
+uniform bool batterView;
 ${projection}
 void main() {
   world=worldType.xyz;kind=int(worldType.w);paint=tint;uv=tex;
-  gl_Position=lens*vec4(world,1.);
+  // The fixed strike-zone lens is a tight telephoto. Frame the distant
+  // stadium separately, leaving the playable field and aim untouched.
+  vec3 p=world;
+  if(batterView && kind!=10 && kind!=0 && kind!=1 && kind!=4 && kind!=6){
+    p.xy*=mix(1.,.241,smoothstep(30.,87.,world.z));
+  }
+  gl_Position=lens*vec4(p,1.);
+  if(kind==10)gl_Position.z=gl_Position.w*.999999;
 }`;
 
 export const parkFS=`#version 300 es
@@ -283,12 +291,14 @@ uniform sampler2D backstop;
 uniform sampler2D scoreboard;
 uniform sampler2D fascia;
 uniform int viewMode;
+uniform bool stadium;
 uniform vec4 studs[8];
 uniform int footCount;
 out vec4 color;
 ${projection}
 ${lighting}
 ${daylight}
+${koshienLight}
 
 float contactShadow(vec2 p) {
   float k=0.;
@@ -308,121 +318,31 @@ void main() {
   float textureGrain=fract(52.982*fract(px.x+px.y))-.5;
   float ppm=max(.001,gl_FragCoord.w*focal);
   if(viewMode==2 && kind==4 && world.z>43.) discard;
-  if(kind>=15) {
+  if(kind>=15 && kind<=22) {
     vec4 item=campus(ppm);
     color=vec4(finish(item.rgb),item.a);
     return;
   }
   if(kind==10) {
-    vec3 ray=normalize(world-eye);
-    if(!night) {
-      color=vec4(finish(noon(ray)),1.);
-      return;
-    }
-    float zenith=smoothstep(.015,.54,ray.y);
-    vec3 horizon=night?vec3(.021,.127,.393):vec3(.491,.715,.963);
-    vec3 sky=night?vec3(.009,.052,.173):vec3(.203,.459,.836);
-    outColor=mix(horizon,sky,zenith);
-    float flood=pow(max(0.,dot(ray,normalize(vec3(sign(ray.x)*.17,.082,.98)))),223.);
-    outColor+=night?vec3(.072,.102,.141)*flood:vec3(.054,.066,.065)*flood;
-    if(night && viewMode!=1) {
-      vec3 bank=normalize(vec3(sign(ray.x)*68.15,10.61,49.1)-eye);
-      vec3 rear=normalize(vec3(sign(ray.x)*13.82,12.22,-15.12)-eye);
-      float alignment=max(0.,max(dot(bank,ray),dot(rear,ray)));
-      outColor+=vec3(.144,.223,.337)*pow(alignment,415.);
-    }
-  } else if(kind==13||kind==14) {
-    if(!night || viewMode==1)discard;
-    if(kind==14) {
-      vec2 grid=uv*vec2(12.,4.);
-      vec2 point=fract(grid)-.5;
-      float r=length(point);
-      float lamp=1.-smoothstep(.17,.401,r);
-      float power=.5+.5*sin(dot(floor(grid),vec2(7.27,22.37)));
-      float halo=exp(-4.7*r*r)*(.757+.367*power);
-      vec3 glow=vec3(.319,.416,.563)+vec3(.756,.884,.992)*lamp+vec3(.39,.529,.637)*halo;
-      outColor=mix(vec3(.869,.928,1.06),glow,smoothstep(4.,22.,ppm));
-    }
-  } else if(kind==2||kind==8||kind==9||kind==11) {
-    bool away=kind==2||kind==11;
-    // A camera outside the fence can see over its near wall.
-    if((kind==9&&!night) || (viewMode==1&&!away) || (viewMode==2&&away))discard;
-    vec2 coords=uv;
-    if(!away && !night)coords.y*=.53;
-    if(away && !night)coords.y*=1.172;
-    if(away && night) {
-      // Fit the two floodlight banks above the scoreboard in the plate
-      // camera, retaining a common world-space horizon for the side views.
-      coords.x=(coords.x-.5)*1.84+.5;
-      coords.y-=max(0.,.629-coords.y)*.505;
-    }
-    float wing=abs(coords.x-.5)-.5;
-    if(away && wing>0.) {
-      float travel=wing;
-      float span=night ? .072 : .348;
-      float turn=span-abs(mod(travel,span*2.)-span);
-      coords.x=coords.x<0.?turn:1.-turn;
-    }
-    // Derivatives in non-uniform branches leave coloured seams at shared
-    // triangle edges on some mobile/ANGLE drivers. Use the optical scale.
-    float distant=log2((night?51.:33.)/ppm);
-    float close=log2((night?139.:83.)/ppm);
-    outColor=away?textureLod(skyline,coords,distant).rgb:textureLod(backstop,coords,close).rgb;
-    if(away && night && wing>0.) {
-      if(world.y<5.97) {
-        vec2 fans=vec2(uv.x*4.28,.075+.211*(5.97-world.y));
-        vec3 seats=textureLod(backstop,fans,log2(121./ppm)).rgb*1.39;
-        float fade=smoothstep(0.,.069,wing)*(1.-smoothstep(5.26,5.97,world.y));
-        outColor=mix(outColor,seats,fade);
-      } else {
-        outColor=mix(outColor,vec3(.012,.119,.388),smoothstep(.02,.23,wing)*smoothstep(7.5,10.55,world.y));
-      }
-    }
-    vec3 air=night?vec3(.018,.108,.365):vec3(.505,.746,1.);
-    if(away)outColor=mix(outColor,air,smoothstep(13.17,13.919,world.y));
-    if(!away && !night)outColor=mix(outColor,air,smoothstep(.0,.114,.114-uv.y));
-    outColor=outColor*paint*(night ? .954 : .967)+vec3(.011,.018,.029);
-  } else if(kind==3||kind==12) {
-    if(!night || viewMode==2) discard;
-    if(kind==3)outColor=textureLod(scoreboard,uv,log2(31./ppm)).rgb;
-    else if(uv.x>=0.)outColor=textureLod(fascia,uv,log2(34./ppm)).rgb;
-  } else if(kind==5) {
-    if(viewMode==2) discard;
-    float shade=.843+.202*uv.y-.18*(1.-smoothstep(0.,.025,uv.x));
-    outColor=vec3(.036,.236,.241)*shade;
+    outColor=noon(normalize(world-eye));
   } else if(kind==6) {
     float speck=texture(grain,world.xz*vec2(.61,1.02)).g;
     outColor=vec3(.968,.946,.875)*(.83+.25*speck);
-  } else if(kind!=4) {
+  } else if(kind==0 || kind==1 || kind==7) {
     vec2 p=world.xz;
     float home=length(p);
-    float mound=length(p-vec2(0.,18.09));
-    bool infield=abs(p.x)+2.08>p.y && abs(p.x)<p.y+2.33 && p.y<22. ||
-      abs(p.x)+abs(p.y-19.39)>16.91 && mound<28.6 && p.y>19.;
-    bool clay=!night || kind==7 || infield || home<4.11 || mound<2.79;
     float a=texture(grain,vec2(p.x*.23,p.y*.619)).g;
     float b=texture(grain,vec2(p.y*.042,p.x*.218)).r;
-    float closeup=texture(grain,p*vec2(.73,1.27)).b;
-    if(!night) {
-      outColor=schoolSoil(p,home,a,b,closeup,textureGrain);
-    } else if(clay) {
-      vec3 dirt=vec3(.652,.424,.292);
-      float scuff=length(vec2(abs(p.x)-.92,p.y+.41)*vec2(2.46,1.356));
-      float slot=length(vec2(p.x+.06,p.y-17.79)*vec2(2.,.91));
-      float mark=min(1.,min(scuff,slot));
-      float grit=.443+.804*a+.441*b+.412*(closeup-.48);
-      float scuffs=1.-smoothstep(.04,.61,min(scuff,slot)+.348*textureGrain);
-      grit+=(.116+.145*scuffs)*textureGrain-.125*scuffs;
-      outColor=dirt*(grit-.176*(1.-mark));
-      if(kind==1) outColor*=1.+.043*(world.y-.04)+.114*(18.09-p.y)*(.57-world.y*3.);
-      if(kind==7)outColor*=.917;
+    float small=texture(grain,p*vec2(.73,1.27)).b;
+    if(stadium) {
+      outColor=stadiumField(p,a,b,small,textureGrain);
     } else {
-      float cut1=smoothstep(-.1,.1,sin(.351*p.x+.427*p.y));
-      float cut2=smoothstep(-.1,.1,sin(.351*p.x-.427*p.y));
-      outColor=vec3(.218,.447,.238)*(.777+.147*cut1+.087*cut2+.54*(a-.42)+.184*b+.162*textureGrain);
+      outColor=schoolSoil(p,home,a,b,small,textureGrain);
+      outColor=mix(outColor,vec3(.811,.756,.639),.14*smoothstep(16.,115.,home));
     }
-    float haze=smoothstep(16.,115.,home);
-    outColor=mix(outColor,night?vec3(.25,.489,.253):vec3(.811,.756,.639),(night?.5:.14)*haze);
+  } else if(kind!=4) {
+    if(!stadium && viewMode==1 && world.z<-.6 || viewMode==2 && world.z>43.) discard;
+    outColor=structure();
   }
   if(kind!=2 && kind!=3 && kind!=5 && kind<8 && world.y<.42) {
     float shadow=visibility(world,.0034);

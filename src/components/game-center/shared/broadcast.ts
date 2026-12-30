@@ -1,4 +1,4 @@
-import { clamp, FIELD, fenceDistanceAt, type PlayResult } from './baseball-physics';
+import { clamp, FIELD, fenceDistanceAt, fenceHeight, type PlayResult } from './baseball-physics';
 import { fieldStage, renderStage } from './three-d/stage';
 import { BALLPARK_LIGHT } from './ballpark-light.generated';
 import { DEFENSE } from './field-defense';
@@ -131,18 +131,18 @@ function drawBags(c:Ctx,view:View) {
 }
 
 /** Every base, warning track, fence post, fielder and ball uses this frame's lens. */
-function drawDiamond(c:Ctx, w:number, h:number, view:View, venue:Venue, sky:HTMLImageElement, play:PlayResult, reduced:boolean) {
+function drawDiamond(c:Ctx, w:number, h:number, view:View, venue:Venue, sky:HTMLImageElement, play:PlayResult) {
   const {project,radial,horizon,lead}=view;
-  const night=venue==='night';
+  const stadium=venue!=='school';
   const wallBase = radial(fenceDistanceAt(0,venue),0);
   if (wallBase.y < 0) {
     c.fillStyle = '#173647';
     c.fillRect(0,0,w,h);
-  } else if (night) {
+  } else if (stadium) {
     stands(c,sky,w,wallBase.y,'outfield',lead,true,wallBase.x);
     if (sky.naturalWidth) {
       const layout=standLayout(w,wallBase.y,lead,true,wallBase.x);
-      outfieldStand(c,w,h,flightPanel(play,view.point.d),reduced ? 0 : view.action.time,layout);
+      outfieldStand(c,w,h,flightPanel(play,view.point.d),layout);
     }
   } else {
     c.fillStyle=wash(c,0,wallBase.y,'#4982b9','#a2cced','#ebefe3');
@@ -153,28 +153,30 @@ function drawDiamond(c:Ctx, w:number, h:number, view:View, venue:Venue, sky:HTML
   // still have a complete ground plane at long zoom.
   const fence=(deg:number, offset=0, y=0)=>radial(fenceDistanceAt(deg,venue)-offset,deg,y);
   const angles=Array.from({length:81},(_,i)=>-80+i*2);
-  const wall=angles.map(a=>fence(a)), cap=angles.map(a=>fence(a,0,FIELD.FENCE_HEIGHT));
-  c.fillStyle=night?'#20384a':'#587158';
+  const wall=angles.map(a=>fence(a)), cap=angles.map(a=>fence(a,0,fenceHeight(venue)));
+  c.fillStyle=stadium?'#20384a':'#587158';
   c.fillRect(0,wallBase.y,w,h-wallBase.y+10);
   c.save();
   c.beginPath();
   for(const p of wall)c.lineTo(p.x,p.y);
   c.lineTo(w*6,h*4);c.lineTo(-w*6,h*4);c.closePath();c.clip();
-  c.fillStyle=night?wash(c,horizon,h,'#67914d','#3f8247','#236338'):
+  c.fillStyle=stadium?wash(c,horizon,h,'#82a954','#699546','#508333'):
     wash(c,horizon,h,'#c8b59a','#bb9d7d','#916e53');
   c.fillRect(-10,0,w+20,h+10);
-  // Diagonal mowing, locked to field space. Draw each band in perspective.
-  for(const dir of [-1,1]) for(let x=-240;x<240;x+=18) {
-    path(c,[project(x,-15),project(x+9,-15),project(x+9+dir*142,127),
-      project(x+dir*142,127)], dir===1 ? '#d8e07220' : '#0b3b3b1e');
+  if(stadium){
+    for(let x=-126;x<126;x+=12) {
+      path(c,[project(x,-8),project(x+6,-8),project((x+6)*1.49,127),project(x*1.49,127)],'#d8e07229');
+    }
   }
-  drawInfield(c,project,night);
+  drawInfield(c,project,stadium);
   const plate=project(0,0);
   for(const s of [-45,45]){
     path(c,[plate,fence(s)],'#fffcf3ef',Math.max(1, h/375));
   }
   drawBags(c,view);
-  path(c,[...wall,...angles.map(a=>fence(a,5.2)).reverse()],night?'#965838':'#907259');
+  const track=angles.map(a=>fence(a,4.78));
+  path(c,[...wall,...track.slice().reverse()],stadium?'#798b47':'#907259');
+  if(stadium)path(c,track,'#fffef4',Math.max(1,h*.002));
   grain(c,w,h);
   c.restore();
 
@@ -188,7 +190,7 @@ function drawDiamond(c:Ctx, w:number, h:number, view:View, venue:Venue, sky:HTML
     c.fillText(String(fenceDistanceAt(a===0?0:45,venue)),p.x,p.y);
   }
   for(const s of [-45,45]) path(c,[fence(s),fence(s,0,20)],'#ffcf54',Math.max(1.5,h*.004));
-  vignette(c,w,h);
+  if(!stadium)vignette(c,w,h);
 }
 
 export function outfieldAtlas(images: ParkImages, uniform: UniformId) {
@@ -281,7 +283,7 @@ export function drawFlight(c:Ctx, w:number, h:number, play:PlayResult, fraction:
   const rendered=renderStage(c,w,h,images,venue,()=>fieldStage(w,h,view,play,uniform,runners,reduced,
     flightPanel(play,view.point.d)));
   if(!rendered) {
-    drawDiamond(c,w,h,view,venue,images.view(venue,'outfield'),play,reduced);
+    drawDiamond(c,w,h,view,venue,images.view(venue,'outfield'),play);
     players(c,view,play,w,h,outfieldAtlas(images,uniform),outfieldAtlas(images,runners));
   } else {
     // Preserve the tracking marks above occupied bases on the broadcast shot.
@@ -321,7 +323,7 @@ export function drawFlight(c:Ctx, w:number, h:number, play:PlayResult, fraction:
     }
   }
   const behindWall = play.outcome==='homerun' && point.d>fenceDistanceAt(play.sprayAngleDeg,play.venue)
-    && ball.y > radial(fenceDistanceAt(play.sprayAngleDeg,play.venue),play.sprayAngleDeg,FIELD.FENCE_HEIGHT).y - radius;
+    && ball.y > radial(fenceDistanceAt(play.sprayAngleDeg,play.venue),play.sprayAngleDeg,fenceHeight(play.venue)).y - radius;
   if (!behindWall && (!view.action.leg || view.action.thrown) && (fraction<1 || play.outcome!=='out')) {
     c.drawImage(flightPaint().halo,ball.x-radius*3,ball.y-radius*3,radius*6,radius*6);
     const light=BALLPARK_LIGHT.fielding;

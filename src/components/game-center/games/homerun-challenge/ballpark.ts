@@ -1,6 +1,6 @@
 import { handSign, type Hand } from '../../shared/handedness';
 import type { UniformId } from '../../shared/uniform-preference';
-import { infieldClay, stands, turfGrain, vignette, wash } from '../../shared/stadium';
+import { infieldClay, stands, turfGrain, wash } from '../../shared/stadium';
 import type { Venue } from '../../shared/game-settings';
 import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
 import { homerunBatterPose, pitcherPose, type BattingFrame } from '../../shared/player-motion';
@@ -46,39 +46,21 @@ export function drawBallpark(c: Ctx, w: number, h: number, plateScale: number,
   const x0 = w / 2;
   const y0 = horizon + 1.70 * plateScale;
   const my = horizon + 1.70 * plateScale * 9 / (9 + FIELD.MOUND_TO_PLATE);
-  const night = venue === 'night';
-  if (night) {
+  const stadium = venue !== 'school';
+  if (stadium) {
     stands(c, skyline, w, groundTop, 'outfield');
-    const battersCircle = y0 - plateScale * .435;
-    c.fillStyle = wash(c, groundTop, h, '#69904b', '#47833e', '#387342', '#1a4f38');
-    c.fillRect(0, groundTop, w, h - groundTop);
-    // Perspective mowing bands, tangent to the foul lines.
     const fieldAt = (x: number, depth: number): Point => {
       const m = plateScale * 9 / (9 + depth);
       return [x0 + x * m, horizon + 1.7 * m];
     };
-    for (let i = -8; i <= 8; ++i) {
-      const a = i * 12;
-      path(c,[fieldAt(a - 40, 40),fieldAt(a + 6 - 40, 40),
-        fieldAt(a + 9, -3),fieldAt(a + 3, -3)],'#bcd16d20');
-    }
-    c.fillStyle = '#397443';
-    c.fillRect(0, groundTop, w, Math.max(0, fieldAt(0,40)[1] - groundTop));
-    // A narrow strip of basepath dirt and the second-base bag behind the pitcher.
-    const second = fieldAt(0, Math.SQRT2 * FIELD.BASE_PATH);
-    c.fillStyle = '#9f674a';
-    c.fillRect(0, second[1] - h*.006, w, h*.017);
+    const arc=fieldAt(0,48.7)[1];
+    c.fillStyle = wash(c, groundTop, arc, '#7da548','#4e8033');
+    c.fillRect(0,groundTop,w,arc-groundTop);
+    turfGrain(c,w,groundTop,arc,.54);
+    infieldClay(c,clay,w,arc-.5,h);
+    const second=fieldAt(0,Math.SQRT2*FIELD.BASE_PATH);
     c.fillStyle = '#fff9ed';
     c.fillRect(x0 - plateScale*.043, second[1] - 1, plateScale*.086, 2);
-    turfGrain(c,w,groundTop,h);
-    c.save();
-    c.beginPath();
-    c.ellipse(x0, y0 + plateScale*.39, plateScale*2.84, y0 + plateScale*.39 - battersCircle, 0, 0, tau);
-    c.clip();
-    infieldClay(c,clay,w,battersCircle,h);
-    c.fillStyle = wash(c,battersCircle,h,'#c0845940','#50372b35','#201d302e');
-    c.fillRect(0,battersCircle,w,h-battersCircle);
-    c.restore();
     // Fixed foot scuffs use the same coordinates as each batter's box.
     for (const side of [-1,1]) {
       for (const offset of [-.25,.16]) {
@@ -134,7 +116,7 @@ export function drawBallpark(c: Ctx, w: number, h: number, plateScale: number,
   c.save();
   c.beginPath(); c.ellipse(x0,my,plateScale*.51,plateScale*.073,0,0,tau);
   c.clip();
-  c.fillStyle = night ? wash(c, my-plateScale*.073,my+plateScale*.073,'#d39067','#b66b4c','#804225') :
+  c.fillStyle = stadium ? wash(c, my-plateScale*.073,my+plateScale*.073,'#645246','#4b3830','#362826') :
     fade(c,my-plateScale*.073,my+plateScale*.073,light.clay[0],light.clay[1],light.clay[2]);
   c.fillRect(x0-plateScale*.52,my-plateScale*.08,plateScale*1.04,plateScale*.16);
   if (clay?.naturalWidth) {
@@ -147,7 +129,7 @@ export function drawBallpark(c: Ctx, w: number, h: number, plateScale: number,
   for(const side of [-1,1]) {
     const line: Point[] = [[.325*side,-.157],[1.26*side,-.157],[1.49*side,.185],[.39*side,.185],[.325*side,-.157]];
     path(c,line,'#fff9e2c2',.018);
-    if (!night) path(c,[[.92*side,-.174],[2*side,-.38]],'#fff0d1c4',.015);
+    if (!stadium) path(c,[[.92*side,-.174],[2*side,-.38]],'#fff0d1c4',.015);
     for (let i=0; i<520; i++) {
       const n = Math.floor(r()*4), p = r();
       c.fillStyle = r()>.36 ? '#fff9de9e' : '#714d33a3';
@@ -158,7 +140,6 @@ export function drawBallpark(c: Ctx, w: number, h: number, plateScale: number,
   path(c,[[-.216,-.05],[.216,-.05],[.216,.022],[0,.078],[-.216,.022]],'#6a4734');
   path(c,[[-.216,-.05],[.216,-.05],[.216,.01],[0,.064],[-.216,.01]],'#ffeed5');
   c.restore();
-  if (night) vignette(c,w,h);
 }
 
 /** The same anatomical rig drives the two camera angles. */

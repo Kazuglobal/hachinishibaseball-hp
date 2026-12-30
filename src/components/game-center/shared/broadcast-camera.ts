@@ -40,7 +40,10 @@ export function flightView(play: PlayResult, progress: number, w: number, h: num
   const tracking = reduced ? end : target;
   // Offset the tracking camera towards the line. Even a drive to dead
   // centre has a readable arc on screen, instead of a single vertical line.
-  const offset = reduced ? 0 : ground ? -5 : (play.sprayAngleDeg < 0 ? -1 : 1) * (8 + rise*33);
+  // In the stadium, keep the lens above the press seats instead of
+  // tracking through the exterior wall on a drive down the foul line.
+  const travel = play.venue==='school' ? 33 : 6;
+  const offset = reduced ? 0 : ground ? -5 : (play.sprayAngleDeg < 0 ? -1 : 1) * (8 + rise*travel);
   const lead = (tracking.x - offset) / (depth + tracking.z);
   const x0 = w*.5 - lead*lens*(ground ? .87+.087*rise : reduced ? .54 : .64 + .33*rise);
   const scale = lens/(depth + target.z);

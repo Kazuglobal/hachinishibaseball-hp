@@ -995,7 +995,7 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
       const rendered=drawAtBat(c,w,h,this.park,venue,{
         view:'box',phase:state==='ready' ? 0 : delivery3D(now-this.pitchStartMs,this.windupMs),
         frame,hands,idle,pitching:this.defenseKit,batting:this.uniform,runners,
-        board:venue==='night'?this.board():undefined,jersey:this.hitter()?.number??8,
+        board:venue!=='school'?this.board():undefined,jersey:this.hitter()?.number??8,
         target:fieldTarget('box',aim),
         contactBall:plan&&!plan.contact.whiff?fieldTarget('box',plateTarget(this.pitchLocation)):undefined,
       },hit||inAir||passed ? {
@@ -1016,8 +1016,8 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
             this.park.image('ballpark-clay'),venue);
         }
         c.drawImage(this.bgLayer,0,0,w,h);
-        if(venue==='night' && this.park.view('night','outfield').naturalWidth) {
-          outfieldStand(c,w,h,this.board(),this.reduceMotion ? 0 : now*.001);
+        if(venue!=='school' && this.park.view(venue,'outfield').naturalWidth) {
+          outfieldStand(c,w,h,this.board());
         }
         behindMound(c,w,this.project,outfieldAtlas(this.park,this.defenseKit),
           runner ? outfieldAtlas(this.park,this.uniform) : undefined,runner,this.reduceMotion ? 0 : phase);

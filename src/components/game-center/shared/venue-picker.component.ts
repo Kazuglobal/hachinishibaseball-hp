@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, inject, Output } from '@angular/core';
-import { GameSettings, type Venue } from './game-settings';
+import { GameSettings, type SelectableVenue } from './game-settings';
 
 @Component({
   selector: 'app-venue-picker',
@@ -7,9 +7,12 @@ import { GameSettings, type Venue } from './game-settings';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div role="group" aria-label="球場" class="venues">
-      <button type="button" [attr.aria-pressed]="settings.venue() === 'night'" (click)="choose('night')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z"/><path d="M16 2v7m-3.5-3.5h7M20 9v4m-2-2h4"/></svg>
-        ナイター
+      <button type="button" [attr.aria-pressed]="settings.venue() === 'koshien'" (click)="choose('koshien')">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 11v5c0 5 20 5 20 0v-5M6 9V3l4 1.5L6 6M17 9V4l4 1.5L17 7"/>
+          <ellipse cx="12" cy="11.5" rx="10" ry="3.5"/><path d="M7 12.7q5-2.8 10 0"/>
+        </svg>
+        甲子園
       </button>
       <button type="button" [attr.aria-pressed]="settings.venue() === 'school'" (click)="choose('school')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
@@ -33,9 +36,9 @@ import { GameSettings, type Venue } from './game-settings';
 })
 export class VenuePickerComponent {
   readonly settings = inject(GameSettings);
-  @Output() readonly venueChange = new EventEmitter<Venue>();
+  @Output() readonly venueChange = new EventEmitter<SelectableVenue>();
 
-  choose(venue: Venue) {
+  choose(venue: SelectableVenue) {
     if (venue === this.settings.venue()) return;
     this.settings.chooseVenue(venue);
     this.venueChange.emit(venue);

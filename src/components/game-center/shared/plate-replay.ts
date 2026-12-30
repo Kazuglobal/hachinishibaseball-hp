@@ -70,8 +70,8 @@ export class PlateReplay {
     useEquipment(c,park.image('player-gear'));
     const incoming=(p:number)=>camera.incoming(d.pitch,d.actual,d.hands.pitcher,d.flightMs,p);
     if(box) {
-      if(venue==='night' && park.view(venue,'outfield').naturalWidth) {
-        outfieldStand(c,w,h,flightPanel(clip.play),reducedMotion ? 0 : ms*.001);
+      if(venue!=='school' && park.view(venue,'outfield').naturalWidth) {
+        outfieldStand(c,w,h,flightPanel(clip.play));
       }
       this.atBat(c,camera,w,ms,clip,d,park,reducedMotion);
     } else {

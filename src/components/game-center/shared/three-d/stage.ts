@@ -119,7 +119,7 @@ export function plateStage(w:number,h:number,play:AtBat):Stage {
     const extra=Math.max(0,floor-ball.radius)*step(.87,.99,phase);
     if(extra>0)ball={...ball,radius:ball.radius+extra};
   }
-  return {camera,actors,ball,board};
+  return {camera,actors,ball,board,batterView:!side && view==='box'};
 }
 
 export function fieldStage(w:number,h:number,view:ReturnType<typeof flightView>,play:PlayResult,
@@ -137,7 +137,7 @@ export function fieldStage(w:number,h:number,view:ReturnType<typeof flightView>,
   const radius=Math.min(.52,Math.max(.0366,(2.3+w*.0028)/lens3d.project(point).scale));
   point[1]=Math.max(radius,point[1]);
   const spin=reduced ? 0 : action.time*13;
-  return {camera:lens3d,actors,board,field:true,
+  return {camera:lens3d,actors,board,field:true,aerial:reduced,
     ball:!action.leg||action.thrown ? {point,radius,rotation:angles(spin,.41,spin*.46)}:undefined};
 }
 

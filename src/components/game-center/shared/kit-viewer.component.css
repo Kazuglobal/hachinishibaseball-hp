@@ -52,6 +52,7 @@ p {margin:36px 22px;line-height:1.8}
   .tabs,.options {font-size:.72rem;margin:0}
   .options {align-self:center;gap:2px;padding:4px}
   button {padding:0 2px}
+  .options.stadium {display:grid;grid-template-columns:repeat(2, minmax(0,1fr));gap:5px}
   .kits {flex-direction:column;gap:3px}
   .kits button {min-height:37px}
   p {grid-column:1/-1}

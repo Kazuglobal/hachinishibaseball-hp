@@ -1231,7 +1231,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     const venue = this.settings.venue();
     const image = this.park.view(venue,'backstop');
     new PitchScene(field).stadium(image.naturalWidth ? image : undefined, venue,
-      venue === 'night' ? this.park.image('ballpark-clay') : undefined);
+      venue !== 'school' ? this.park.image('ballpark-clay') : undefined);
     return stadium;
   }
 

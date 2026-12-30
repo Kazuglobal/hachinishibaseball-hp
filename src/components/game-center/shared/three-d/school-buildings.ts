@@ -1,5 +1,5 @@
 import { Ground as G } from './park-mesh';
-import { SchoolMesh } from './school-mesh';
+import { VenueMesh } from './venue-mesh';
 import { mul, type V } from './space';
 
 const cream:V=[.951,.927,.841],steel:V=[.71,.75,.743],eaves:V=[.254,.316,.332];
@@ -7,7 +7,7 @@ const green:V=[.154,.35,.286];
 
 /** Barrel roof, with the long axis running in Z. The end of each strip is
  * capped separately, so a low angle sees the curved white gable as well. */
-function barrel(m:SchoolMesh,x:number,z:number,r:number,depth:number,eave:number,rise:number,tint:V) {
+function barrel(m:VenueMesh,x:number,z:number,r:number,depth:number,eave:number,rise:number,tint:V) {
   const near=z-depth/2,far=z+depth/2;
   const point=(t:number,Z:number):V=>[x-r*Math.sin(t),eave+rise*(Math.cos(t)-.5)*2,Z];
   const n=20;
@@ -24,7 +24,7 @@ function barrel(m:SchoolMesh,x:number,z:number,r:number,depth:number,eave:number
   }
 }
 
-function gym(m:SchoolMesh) {
+function gym(m:VenueMesh) {
   const blue:V=[.212,.614,.793],shadow:V=[.407,.473,.483];
   m.box(0,0,0,26,7.82,39,cream);
   barrel(m,0,0,15.56,40,7.8,5.14,blue);
@@ -78,7 +78,7 @@ function gym(m:SchoolMesh) {
   }
 }
 
-function classroom(m:SchoolMesh) {
+function classroom(m:VenueMesh) {
   const brown:V=[.69,.499,.431];
   // Window ribbons between the concrete piers of the classroom wing.
   m.box(-103,0,-3,18,15.3,96,brown);
@@ -105,7 +105,7 @@ function classroom(m:SchoolMesh) {
   m.box(-99,24.44,14,1,.17,1,cream);
 
 }
-function school(m:SchoolMesh) {
+function school(m:VenueMesh) {
   classroom(m.rotated(-15,36,0));
   gym(m.rotated(-79,27,.374));
   // The football goal on the next practice court.
@@ -141,7 +141,7 @@ function school(m:SchoolMesh) {
   }
 }
 
-export function neighbourhood(m:SchoolMesh) {
+export function neighbourhood(m:VenueMesh) {
   school(m);
   // Low translucent farm tunnels beyond center and down the right-field line.
   for(const [x,z,r,d] of [[-6.56,125.4,2.29,8.8],[87,53,3.46,16.8],[93,68,2.87,9.8]]){

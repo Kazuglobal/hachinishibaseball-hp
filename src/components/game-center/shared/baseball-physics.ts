@@ -44,10 +44,24 @@ export const FIELD = {
 /** 学校の外野に掲げられた距離標。未指定は既存の試合・リプレイの寸法を保つ。 */
 export const SCHOOL_FIELD={...FIELD,FENCE_LINE:93,FENCE_CENTER:115} as const;
 
+/** 阪神甲子園球場の公開寸法。旧球場の記録は従来の FIELD で復元する。 */
+export const KOSHIEN_FIELD={...FIELD,FENCE_LINE:95,FENCE_CENTER:118,FENCE_HEIGHT:2.6} as const;
+
+export function fenceHeight(venue?:Venue) {
+  return venue==='koshien' ? KOSHIEN_FIELD.FENCE_HEIGHT : FIELD.FENCE_HEIGHT;
+}
+
 /** 本塁のスプレー角からフェンスまでの距離（度: -45=左翼線, 0=中堅, +45=右翼線） */
 export function fenceDistanceAt(sprayAngleDeg: number, venue?: Venue): number {
-  const park = venue === 'school' ? SCHOOL_FIELD : FIELD;
   const t = Math.min(1, Math.abs(sprayAngleDeg) / FIELD.FOUL_ANGLE);
+  if (venue === 'koshien') {
+    // Both alleys are as deep as centre. Interpolate the final 22.5°
+    // out to the foul poles, tangent to the middle arc at the join.
+    const side=Math.max(0,2*t-1);
+    return KOSHIEN_FIELD.FENCE_CENTER -
+      (KOSHIEN_FIELD.FENCE_CENTER-KOSHIEN_FIELD.FENCE_LINE)*side*side;
+  }
+  const park = venue === 'school' ? SCHOOL_FIELD : FIELD;
   // 中堅が最も深く、ラインに向かうほど浅くなる（実際の球場形状に近い曲線）
   return park.FENCE_CENTER - (park.FENCE_CENTER - park.FENCE_LINE) * Math.pow(t, 1.35);
 }
@@ -551,7 +565,7 @@ export function resolveBattedBall(contact: ContactResult, random: () => number =
   const fence = fenceDistanceAt(contact.sprayAngleDeg,venue);
   const crossing = fenceCrossing(traj, contact.sprayAngleDeg,venue);
   if (crossing) {
-    if (crossing.h > FIELD.FENCE_HEIGHT) return { ...base, distance: Math.round(traj.distance), outcome: 'homerun' };
+    if (crossing.h > fenceHeight(venue)) return { ...base, distance: Math.round(traj.distance), outcome: 'homerun' };
     // 最高到達点ではなく、フェンス位置における高さ。越え損ねた打球は壁直撃扱い。
     const clipped = {
       ...traj,

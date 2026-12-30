@@ -12,7 +12,7 @@ import { appearance, completePlate, createMatch, matchSnapshot, restoreMatch } f
 import { restorePlay,validReplay } from '../src/components/game-center/games/match/replay-record';
 
 test('学校の中堅115m・両翼93mを3Dフェンス、標識、外野の移動範囲で共有する',()=>{
-  const school=buildPark('school');
+  const {vertices:school}=buildPark('school');
   expect(school.every(Number.isFinite)).toBe(true);
   const mesh:number[][]=[],signs:number[][]=[];
   // Packed park vertices are XYZ, material, RGB, UV. Four corners of
@@ -39,7 +39,7 @@ test('学校の中堅115m・両翼93mを3Dフェンス、標識、外野の移�
   expect(fenceDistanceAt(0)).toBe(FIELD.FENCE_CENTER);
 });
 
-test('同じ弾道でも学校とナイターのフェンス位置で結果が変わり、保存と再生で一致する',()=>{
+test('同じ弾道でも学校と旧球場のフェンス位置で結果が変わり、保存と再生で一致する',()=>{
   const state=createMatch({innings:3,userSide:0,fielding:'manual',level:'standard'});
   for (const venue of ['school','night',undefined] as const) {
     for(const sprayAngleDeg of [0,-45,45]) {
@@ -62,18 +62,18 @@ test('同じ弾道でも学校とナイターのフェンス位置で結果が�
   expect(opposingUniform('classic-pinstripe')).toBe('gray-red');
 });
 
-test('球場を変えると表紙と案内画像が切り替わり、再読込後もナイターの選択が残る',async({page})=>{
+test('球場を変えると表紙と案内画像が切り替わり、再読込後も甲子園の選択が残る',async({page})=>{
   await page.goto('/game');
   const imageFiles=async()=>page.locator('app-game-photo img').evaluateAll(
     (items:HTMLImageElement[])=>items.map(img=>img.src.split('/').pop()));
   const scenes=['matchup','hitter','pitcher','fielder'];
   await expect.poll(imageFiles).toEqual(scenes.map(scene=>'school-'+scene+'.webp'));
-  await page.getByRole('button',{name:'ナイター'}).tap();
-  await expect.poll(imageFiles).toEqual(scenes.map(scene=>scene+'.webp'));
+  await page.getByRole('button',{name:'甲子園',exact:true}).tap();
+  await expect.poll(imageFiles).toEqual(scenes.map(scene=>'koshien-'+scene+'.webp'));
   await page.reload();
-  await expect(page.getByRole('button',{name:'ナイター'})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:'甲子園',exact:true})).toHaveAttribute('aria-pressed','true');
   await page.locator('a.match-link').tap();
-  await expect.poll(imageFiles).toEqual(['matchup.webp']);
+  await expect.poll(imageFiles).toEqual(['koshien-matchup.webp']);
   await page.locator('summary').filter({hasText:'球場・投打の設定'}).tap();
   await page.getByRole('button',{name:'学校グラウンド'}).tap();
   await expect.poll(imageFiles).toEqual(['school-matchup.webp']);

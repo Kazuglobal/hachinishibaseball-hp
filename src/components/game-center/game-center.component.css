@@ -6,7 +6,7 @@
 .clubhouse::before {
   content:''; position:absolute; z-index:-1; inset:0 0 auto; height:clamp(330px,42vw,690px);
   background:linear-gradient(180deg,#071c40a1,transparent 30%,#061324 98%),
-    linear-gradient(90deg,#06142377,transparent 48%,#06142322),url('/assets/images/game/night-infield.webp') center top/cover;
+    linear-gradient(90deg,#06142377,transparent 48%,#06142322),url('/assets/images/game/koshien-panorama.webp') center top/cover;
 }
 .clubhouse.school::before {
   background:linear-gradient(180deg,#1c42637a,transparent 35%,#061324 96%),linear-gradient(90deg,#0a19346b,transparent),
@@ -21,6 +21,12 @@
 h1 {font-size:clamp(2.1rem,5.8vw,4.6rem);line-height:1.15;letter-spacing:-.045em;font-weight:900;
   text-shadow:0 4px 22px #04152f88;transform:skewX(-8deg);margin:.18em 0 0 .01em}
 .park-control {width:min(100%,318px);padding:4px;border-radius:8px;background:#061626dc;box-shadow:0 0 0 1px #b7dcf65c}
+.open-park {display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;min-height:40px;
+  padding:3px 7px 0 10px;color:#d4e2f0;font-size:clamp(.68rem,2.7vw,.77rem);background:none;border:0;cursor:pointer}
+.open-park strong{display:inline-flex;align-items:center;gap:3px;color:#ffda86}
+.open-park:hover strong{text-decoration:underline}
+.open-park svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8}
+.open-park:focus-visible{outline:2px solid white;outline-offset:-2px}
 .match-link {
   position:relative;isolation:isolate;display:grid;place-items:center;
   height:clamp(212px,21vw,292px);margin-bottom:clamp(12px,1.6vw,24px);

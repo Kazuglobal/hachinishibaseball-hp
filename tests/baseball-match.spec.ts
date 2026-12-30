@@ -190,7 +190,7 @@ test('処理が止まったフレームでも手動外野守備を二重に確�
 test('学校グラウンド・音量設定は3種目と試合で共通。小型画面で投球できる',async({page})=>{
   await page.setViewportSize({width:320,height:568});
   const errors=await mount(page,'homerun');
-  await tap(page,'ナイター');
+  await tap(page,'甲子園');
   await expect(page.locator('main').first()).not.toHaveClass(/school/);
   await tap(page,'学校グラウンド');
   await tap(page,'音 ON');
@@ -364,7 +364,7 @@ test('横画面で投球側のリプレイを開き、ボールの位置と三�
 });
 
 test('初回の描画が止まっても初球を見てから振れる。画像の読込失敗時も打撃を続ける',async({page})=>{
-  await page.route('**/assets/images/game/night-outfield.webp',route=>route.abort());
+  await page.route('**/assets/images/game/koshien-outfield.webp',route=>route.abort());
   await page.route('**/assets/images/game/ballpark-skyline.webp',route=>route.abort());
   await page.route('**/assets/images/game/school-wings.webp',route=>route.abort());
   await page.route('**/assets/images/game/diamond-*.webp',route=>route.abort());

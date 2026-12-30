@@ -88,33 +88,16 @@ export function flightPanel(play:PlayResult,distance?:number) {
   return board;
 }
 
-/** Register the screen and flags to the centre-field fascia in the panorama. */
-export function outfieldStand(c:Ctx,w:number,h:number,board:HTMLCanvasElement,seconds:number,
+/** Place the live panel in the video wall of the rendered panorama.
+ * It uses the same 28 m strip at z=138.58 as the high-detail stadium. */
+export function outfieldStand(c:Ctx,w:number,h:number,board:HTMLCanvasElement,
   flight?:ReturnType<typeof standLayout>) {
   const layout=flight ?? standLayout(w,h*.343);
-  const center=layout.x+layout.w/2;
-  const unit=layout.h/(flight ? .797 : .967);
-  const top=layout.y+unit*.626;
-  const width=layout.w*.286;
-  c.save();
-  c.drawImage(board,center-width/2,top,width,unit*(flight ? .108 : .155));
-  for(const side of [-1,1]){
-    const x=center+side*layout.w*.112;
-    const y=top-unit*.173;
-    c.fillStyle='#939eafd9';
-    c.fillRect(x,y,Math.max(.68,unit*.004),unit*.159);
-    const wave=seconds*3.7+side;
-    const length=unit*(.107+Math.sin(wave)*.004);
-    for(let i=0;i<10;i++){
-      const a=i/10;
-      const offset=unit*(.004+a*.009*Math.sin(a*6-wave));
-      c.fillStyle=side<0 ? '#e9eced' : '#a71134';
-      c.fillRect(x+a*length,y+offset,length/10+.34,unit*.061);
-      c.fillStyle=side<0 ? '#173c73' : '#f8e1bc';
-      c.fillRect(x+a*length,y+offset+unit*.024,length/10+.34,unit*.013);
-    }
-  }
-  c.restore();
+  const unit=layout.h/(flight ? .937 : 1);
+  const scale=2.32/(138.58-18);
+  const top=layout.y+unit*(.959-(19.7-1.55)*scale);
+  const width=layout.w*28*scale/3.6;
+  c.drawImage(board,layout.x+(layout.w-width)/2,top,width,unit*4.3*scale);
 }
 
 type Lens=(x:number,y:number,z:number)=>{x:number;y:number;scale:number};

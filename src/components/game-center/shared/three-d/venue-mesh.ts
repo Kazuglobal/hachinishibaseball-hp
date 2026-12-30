@@ -1,9 +1,9 @@
 import { Ground as G, type Quad } from './park-mesh';
 import { type V, move, sub, mul, cross, unit, X, Y } from './space';
 
-/** School structures are static and share the park's vertex buffer.
+/** Both venues share the static structure primitives and the park buffer.
  * Draw nets last so the field remains visible through the nylon. */
-export class SchoolMesh {
+export class VenueMesh {
   private readonly mesh:Array<()=>void>=[];
   private readonly shade:Array<()=>void>=[];
   constructor(readonly quad:Quad) {}
@@ -12,7 +12,7 @@ export class SchoolMesh {
   rotated(x:number,z:number,radians:number) {
     const c=Math.cos(radians),s=Math.sin(radians);
     const transform=([X,y,Z]:V):V=>[x+c*X-s*Z,y,z+s*X+c*Z];
-    return new SchoolMesh((a,b,c,d,...rest)=>
+    return new VenueMesh((a,b,c,d,...rest)=>
       this.quad(transform(a),transform(b),transform(c),transform(d),...rest));
   }
 

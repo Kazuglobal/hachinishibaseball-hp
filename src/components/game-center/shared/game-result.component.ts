@@ -1,6 +1,7 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, EventEmitter, inject, Input, Output } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { GameSettings } from './game-settings';
 import { GameSupportComponent } from './game-support.component';
 
 export interface ResultStat {
@@ -20,6 +21,7 @@ export interface ResultStat {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GameResultComponent {
+  readonly venue=inject(GameSettings).venue;
   @Input({ required: true }) score!: number;
   @Input({ required: true }) stats!: readonly ResultStat[];
   @Input({ required: true }) game!: string;

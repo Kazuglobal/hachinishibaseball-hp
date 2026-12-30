@@ -37,7 +37,7 @@ export function recordPlay(play:PlayResult):ReplayRecord|undefined {
 const inRange=(n:number,lo:number,hi:number)=>Number.isFinite(n) && n>=lo && n<=hi;
 export function validReplay(r:ReplayRecord) {
   return !!r && typeof r.pitch==='string' && Object.hasOwn(PITCH_TYPES,r.pitch)
-    && (r.venue===undefined || r.venue==='school' || r.venue==='night')
+    && (r.venue===undefined || r.venue==='school' || r.venue==='night' || r.venue==='koshien')
     && inRange(r.speed,60,180) && inRange(r.windup,500,2000) && inRange(r.timing,-240,240)
     && [r.pitchX,r.pitchY,r.aimX,r.aimY].every(n=>inRange(n,-2.5,2.5))
     && inRange(r.exit,1,240) && inRange(r.elevation,-40,89) && inRange(r.spray,-45,45)

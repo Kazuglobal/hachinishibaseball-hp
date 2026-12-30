@@ -22,7 +22,7 @@ vec3 noon(vec3 ray) {
 }
 
 vec4 campus(float ppm) {
-  if(viewMode==1 && world.z<-.6 && kind!=15)discard;
+  if(viewMode==1 && world.z<-.6 && (stadium?kind==16:kind!=15))discard;
   if(viewMode==2 && world.z>43. && kind!=15)discard;
   if(kind==15) {
     vec3 ray=normalize(world-eye);

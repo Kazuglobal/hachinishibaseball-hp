@@ -8,7 +8,7 @@
 }
 <div class="stage" [hidden]="unavailable()">
   <canvas #screen role="img"
-    [attr.aria-label]="(subject() === 'park' ? (venue() === 'school' ? '学校グラウンド' : 'ナイター') :
+    [attr.aria-label]="(subject() === 'park' ? (venue() === 'school' ? '学校グラウンド' : '甲子園　' + stadiumView()) :
       (subject() === 'pitcher' ? '投手' : '打者') + 'のユニフォーム') + '　回転角 ' + degrees() + '度'"
     (pointerdown)="start($event)" (pointermove)="move($event)" (lostpointercapture)="stop($event)"></canvas>
   <button type="button" aria-label="左に回転" (click)="spin(-30)">
@@ -28,15 +28,17 @@
     </button>
   </div>
   @if (subject() === 'park') {
-    <div class="options" role="group" aria-label="グラウンドの見どころ">
+    <div class="options" [class.stadium]="venue() === 'koshien'" role="group" aria-label="グラウンドの見どころ">
       @if (venue() === 'school') {
         <button type="button" [attr.aria-pressed]="degrees() === -73" (click)="degrees.set(-73)">校舎</button>
-      }
-      @for (point of corners; track point[0]) {
-        <button type="button" [attr.aria-pressed]="degrees() === point[0]" (click)="degrees.set(point[0])">{{ point[1] }}</button>
-      }
-      @if (venue() === 'night') {
-        <button type="button" [attr.aria-pressed]="degrees() === -180" (click)="degrees.set(-180)">本塁側</button>
+        @for (point of corners; track point[0]) {
+          <button type="button" [attr.aria-pressed]="degrees() === point[0]" (click)="degrees.set(point[0])">{{ point[1] }}</button>
+        }
+      } @else {
+        @for (view of stadiumViews; track view) {
+          <button type="button" [attr.aria-pressed]="stadiumView() === view"
+            (click)="stadiumView.set(view); degrees.set(0)">{{ view }}</button>
+        }
       }
     </div>
   } @else {
