@@ -13,8 +13,15 @@
           <div class="feature">
             <section class="matchup" [attr.aria-label]="'八戸西 対 '+opponent().name">
               <app-game-photo shot="matchup" />
-              @if (opponent().id!=='minato') {
-                <img class="rival" [src]="'assets/images/game/rival-'+opponent().id+'.webp'" width="840" height="672" alt="">
+              <!-- A separate image per team prevents a slow request from leaving the previous pitcher visible. -->
+              @for (team of opponents; track team.id) {
+                @if (team.id!=='minato' && team.id===opponent().id) {
+                  <div class="portrait" aria-hidden="true">
+                    <app-uniform-shirt [kit]="team.kit" />
+                    <img class="rival" [src]="'assets/images/game/rival-'+team.id+'.webp'"
+                      width="840" height="672" fetchpriority="high" alt="">
+                  </div>
+                }
               }
               <div class="center">
                 <p>{{setup?'EXHIBITION GAME':final?'FINAL SCORE':game.inningLabel()+' 終了'}}</p>

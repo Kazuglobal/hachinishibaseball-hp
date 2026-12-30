@@ -99,3 +99,24 @@ for(const [id,team] of [['maruta','青森丸田'],['komaru','光丸']] as const)
     expect(errors).toEqual([]);
   });
 }
+
+
+test('画像が遅いときも選び直した相手のユニフォームを表示し、前の投手は残さない',async({page})=>{
+  await page.goto('/game/match');
+  const card=page.locator('.matchup');
+  const select=(team:string)=>page.getByRole('button',{name:team,exact:true}).tap();
+  await select('青森丸田');
+  await expect.poll(()=>card.locator('.rival').evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0);
+  let release!:()=>void;
+  const pending=new Promise<void>(resolve=>{release=resolve;});
+  await page.route('**/rival-komaru.webp',async route=>{await pending;await route.continue();});
+  try {
+    await select('光丸');
+    await expect(card.locator('.names')).toContainText('光丸');
+    await expect(card.locator('svg[data-kit="komaru"]')).toBeVisible();
+    expect(await card.locator('.rival').evaluate((img:HTMLImageElement)=>img.currentSrc)).not.toContain('maruta');
+  } finally { release(); }
+  await expect.poll(()=>card.locator('.rival').evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0);
+  await select('港クラブ');
+  await expect(card.locator('.rival')).toHaveCount(0);
+});
