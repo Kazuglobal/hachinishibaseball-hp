@@ -56,6 +56,8 @@ test('左打ちは引っ張りと流し打ちが逆になる。右打ちと乱�
 test('実描画で左打者が反対側へ立ち、ユニフォームの文字は読める', async ({page})=>{
   await withoutWebGL(page);
   await page.addInitScript(()=>{
+    // The classic jersey uses canvas lettering. The two photo kits use traced paths.
+    localStorage.setItem('hachinishi.game.uniform.v1','classic');
     Object.defineProperty(window,'kitLabel',{value:{x:0,width:0,determinant:0}});
     const proto=CanvasRenderingContext2D.prototype;
     const original=proto.fillText;

@@ -1,18 +1,19 @@
 export const UNIFORMS = [
   { id: 'classic', name: 'クラシック', description: 'いつもの白と紺', mark: '8' },
-  { id: 'gray-red', name: 'グレー×赤', description: '赤い袖と胸文字', mark: 'NISHI' },
-  { id: 'classic-pinstripe', name: '白×紺', description: '濃紺の長袖と左胸の組み文字', mark: '紺' },
+  { id: 'gray-red', name: 'グレー×赤', description: 'えんじの帽子と赤い胸文字', mark: 'NISHI' },
+  { id: 'classic-pinstripe', name: '白×紺', description: '細い縦縞と左胸の組み文字', mark: '紺' },
 ] as const;
 export type UniformId = typeof UNIFORMS[number]['id'];
 /** Keep the same two teams on screen when cutting from the plate to the field. */
-export const opposingUniform=(kit:UniformId):UniformId=>kit==='gray-red'?'classic':'gray-red';
+export const opposingUniform=(kit:UniformId):UniformId=>kit==='gray-red'?'classic-pinstripe':'gray-red';
 
 const key = 'hachinishi.game.uniform.v1';
-let lastChoice: UniformId = 'classic';
+const defaultKit: UniformId = 'classic-pinstripe';
+let lastChoice: UniformId = defaultKit;
 const isUniform = (value: string | null): value is UniformId => UNIFORMS.some(x => x.id === value);
 
 export function readUniformPreference(): UniformId {
-  if (typeof window === 'undefined') return 'classic';
+  if (typeof window === 'undefined') return defaultKit;
   try {
     const saved = window.localStorage.getItem(key);
     if (saved === 'pinstripe') {

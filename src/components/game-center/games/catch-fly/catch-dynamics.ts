@@ -1,3 +1,4 @@
+import type { Venue } from '../../shared/game-settings';
 import { clamp, fenceDistanceAt, simulateBattedBall } from '../../shared/baseball-physics';
 
 export const CATCH = {
@@ -5,10 +6,10 @@ export const CATCH = {
   reveal: .24, fenceMargin: .65, step: 1 / 120
 } as const;
 
-export function limitOutfield(x: number, z: number, margin: number = CATCH.fenceMargin) {
+export function limitOutfield(x: number, z: number, margin: number = CATCH.fenceMargin, venue?: Venue) {
   x = clamp(x, -48, 48);
   z = Math.max(49, z);
-  const radius = fenceDistanceAt(Math.atan2(x, z) * 180 / Math.PI) - margin;
+  const radius = fenceDistanceAt(Math.atan2(x, z) * 180 / Math.PI,venue) - margin;
   const k = Math.min(1, radius / Math.hypot(x, z));
   return { x: x * k, z: z * k };
 }
@@ -74,11 +75,11 @@ export function fieldingCue(remaining: number, gap: number, locked: boolean) {
 }
 
 /** The ball skips past on a miss. Rebound is damped by the grass and the wall. */
-export function looseBall(x:number,z:number,vx:number,vz:number,elapsed:number) {
+export function looseBall(x:number,z:number,vx:number,vz:number,elapsed:number,venue?: Venue) {
   const t = clamp(elapsed,0,1.6);
   const slide = (1-Math.exp(-1.3*t))/1.3;
   const nextX = x + vx * slide, nextZ = z + vz * slide;
-  const limit = fenceDistanceAt(Math.atan2(nextX,nextZ) * 180/Math.PI) - .18;
+  const limit = fenceDistanceAt(Math.atan2(nextX,nextZ) * 180/Math.PI,venue) - .18;
   const distance = Math.hypot(nextX,nextZ);
   const ratio = distance > limit ? (limit - (distance - limit)*.16)/distance : 1;
   return {
@@ -88,7 +89,7 @@ export function looseBall(x:number,z:number,vx:number,vz:number,elapsed:number) 
 }
 
 /** Twelve readable drills: two clean fly balls, a short drop, then line drives and deep routes. */
-export function planFly(n: number, fx: number, fz: number, random = Math.random) {
+export function planFly(n: number, fx: number, fz: number, random = Math.random, venue?: Venue) {
   const level = clamp((n - 1) / 11, 0, 1);
   const wind = n === 1 ? 0 : (.25 + .75 * level) * random() * 7;
   const dir = random() * 2 * Math.PI;
@@ -105,7 +106,7 @@ export function planFly(n: number, fx: number, fz: number, random = Math.random)
   // If a route would leave the field, turn the drill around instead of counting a home run as a miss.
   let course = bearing;
   for (let attempt = 0; ; attempt++) {
-    const target = limitOutfield(fx + Math.cos(course) * wanted, Math.max(56, fz + Math.sin(course) * wanted), 1.4);
+    const target = limitOutfield(fx + Math.cos(course) * wanted, Math.max(56, fz + Math.sin(course) * wanted), 1.4,venue);
     const shot = launch(target.x, target.z, angle, ax, az);
     const gap = Math.hypot(shot.meet.x - fx, shot.meet.z - fz);
     const allowance = CATCH.speed * (shot.meetTime - CATCH.reveal - .48 - CATCH.speed / (2 * CATCH.acceleration));

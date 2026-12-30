@@ -105,7 +105,7 @@ export class PlateReplay {
   }
 
   private atBat(c:Ctx,view:Camera,w:number,ms:number,clip:FlightClip,d:Delivery,park:ParkImages,reducedMotion:boolean) {
-    const kit=clip.battingKit ?? 'classic';
+    const kit=clip.battingKit ?? opposingUniform(clip.uniform);
     const hands=d.hands;
     const project=view.project;
     const sinceRelease=ms+d.flightMs+d.timingMs;
@@ -116,7 +116,7 @@ export class PlateReplay {
     const run=FIELD.MOUND_TO_PLATE-RELEASE.z;
     const body=(p:number)=>project(0,0,RELEASE.z+moundDeliveryDepth(p,run));
     drawPitcher(c,body(phase),project(0,0,FIELD.MOUND_TO_PLATE),body(FRONT_PLANT_PHASE),phase,0,
-      hands.pitcher,kit==='classic-pinstripe' && !d.photoPitcher ? 'classic' : kit);
+      hands.pitcher,clip.uniform);
     const x=BATTER_X*handSign(hands.batter);
     const batter=project(x,0,0);
     const frame=battingFrame(ms+d.timingMs,ms,BATTING.swingLagMs);

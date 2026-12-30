@@ -121,7 +121,7 @@ export function paintPark(c: Pen, w: number, h: number, camX: number,
   const mound = project(0, 0, FIELD.MOUND_TO_PLATE)!;
   if (!night) oval(c, light.clay[1], mound.x, mound.y, 3 * mound.scale, Math.max(1, .51 * mound.scale));
   for (const side of [-1, 1]) {
-    const end = Math.min(camZ - 1.3, FIELD.FENCE_LINE / Math.sqrt(2));
+    const end = Math.min(camZ - 1.3, fenceDistanceAt(45,venue) / Math.sqrt(2));
     const to = project(side * end, 0, end)!;
     stroke(c, '#fff4dece', Math.max(1.2, w * .002), plate.x, plate.y, to.x, to.y);
   }
@@ -145,7 +145,7 @@ export function paintPark(c: Pen, w: number, h: number, camX: number,
   c.beginPath();
   for (let a = -45; a < 45; a++) {
     const p = (angle: number, margin: number) => {
-      const t = angle * Math.PI / 180, d = fenceDistanceAt(angle) - margin;
+      const t = angle * Math.PI / 180, d = fenceDistanceAt(angle,venue) - margin;
       return project(d * Math.sin(t), 0, d * Math.cos(t));
     };
     const a1 = p(a, 0), a2 = p(a + 1, 0), b1 = p(a, 5), b2 = p(a + 1, 5);

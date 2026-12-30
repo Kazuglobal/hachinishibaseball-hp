@@ -12,7 +12,7 @@
         <div class="layout">
           <div class="feature">
             <section class="matchup" aria-label="八戸西 対 港クラブ">
-              <img src="assets/images/game/matchup.webp" alt="" fetchpriority="high">
+              <app-game-photo shot="matchup" />
               <div class="center">
                 <p>{{setup?'EXHIBITION GAME':final?'FINAL SCORE':game.inningLabel()+' 終了'}}</p>
                 @if (setup) { <strong>VS</strong> }

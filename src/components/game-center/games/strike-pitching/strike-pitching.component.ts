@@ -606,7 +606,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
       // Sample once as the player commits. A whiff must clear the ball
       // before crossing, not jump to a new bat pose on the call.
       this.swingResult=batterSwingResult(this.currentBatter(),this.actual,this.selectedPitchType(),
-        this.currentSpeed(),this.readiness(),handSign(this.hands().batter));
+        this.currentSpeed(),this.readiness(),handSign(this.hands().batter),this.settings.venue());
       this.playSound('bat-swing');
     }
     if (!this.throwResolved && this.pitchProgress >= 1) {

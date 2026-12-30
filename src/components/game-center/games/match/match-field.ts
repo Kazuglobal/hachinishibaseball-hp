@@ -14,7 +14,7 @@ export function playableFly(play:PlayResult) {
   const spray=-play.sprayAngleDeg;
   const meetTime=play.fielding.point.t;
   const meet=ballWorld(play.fielding.point.d,spray);
-  const target=limitOutfield(meet.x,meet.z);
+  const target=limitOutfield(meet.x,meet.z,CATCH.fenceMargin,play.venue);
   if (Math.hypot(meet.x-target.x,meet.z-target.z)>.15) return null;
   const start={x:-defender.x,z:defender.z};
   const gap=Math.hypot(meet.x-start.x,meet.z-start.z);

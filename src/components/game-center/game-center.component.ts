@@ -4,8 +4,10 @@ import { RouterLink } from '@angular/router';
 import { GameScoreService, GameType } from '../../services/game-score.service';
 import { SEOService } from '../../services/seo.service';
 import { UNIFORMS, readUniformPreference, saveUniformPreference, type UniformId } from './shared/uniform-preference';
-import { CLASSIC_PINSTRIPE_MARK } from './shared/photo-uniform-mark';
+import { CLASSIC_PINSTRIPE_MARK, NISHI_GLYPHS, NISHI_OFFSETS } from './shared/photo-uniform-mark';
 import { GameSettings } from './shared/game-settings';
+import { GamePhotoComponent, type GamePhoto } from './shared/game-photo.component';
+import { KitViewerComponent } from './shared/kit-viewer.component';
 import { VenuePickerComponent } from './shared/venue-picker.component';
 import { RankingBoardComponent } from './shared/ranking-board/ranking-board.component';
 
@@ -15,7 +17,7 @@ interface GameInfo {
   title: string;
   subtitle: string;
   description: string;
-  thumbnail: string;
+  thumbnail: GamePhoto;
   route: string;
   color: string;
   role: string;
@@ -25,7 +27,7 @@ interface GameInfo {
 @Component({
   selector: 'app-game-center',
   standalone: true,
-  imports: [CommonModule, RouterLink, RankingBoardComponent, VenuePickerComponent],
+  imports: [CommonModule, RouterLink, RankingBoardComponent, VenuePickerComponent, GamePhotoComponent, KitViewerComponent],
   templateUrl: './game-center.component.html',
   styleUrl: './game-center.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -37,7 +39,9 @@ export class GameCenterComponent implements OnInit {
   selectedRankingGame = signal<GameType>('homerun');
   readonly settings = inject(GameSettings);
   readonly uniforms = UNIFORMS;
+  readonly previewOpen = signal(false);
   readonly photoUniformMark = CLASSIC_PINSTRIPE_MARK;
+  readonly letters = NISHI_GLYPHS.map((d, i) => ({ d, x:NISHI_OFFSETS[i], y:[.8,.22,0,.22,.8][i] }));
   readonly selectedUniform = signal<UniformId>(readUniformPreference());
 
   selectUniform(id: UniformId): void {
@@ -51,8 +55,8 @@ export class GameCenterComponent implements OnInit {
       type: 'homerun',
       title: 'ホームランチャレンジ',
       subtitle: 'HOMERUN CHALLENGE',
-      description: '球を見極め、スタンドへ運べ。',
-      thumbnail: 'assets/images/game/hitter.webp',
+      description: '球を見極め、フェンスを越えろ。',
+      thumbnail: 'hitter',
       route: '/game/homerun',
       color: 'batting',
       role: '打撃',
@@ -64,7 +68,7 @@ export class GameCenterComponent implements OnInit {
       title: 'ストライクピッチング',
       subtitle: 'STRIKE PITCHING',
       description: '6つの球種で、無失点を狙え。',
-      thumbnail: 'assets/images/game/pitcher.webp',
+      thumbnail: 'pitcher',
       route: '/game/pitching',
       color: 'pitching',
       role: '投球',
@@ -76,7 +80,7 @@ export class GameCenterComponent implements OnInit {
       title: '守備キャッチ',
       subtitle: 'CATCH FLY',
       description: '落下点を読んで、好捕を決めろ。',
-      thumbnail: 'assets/images/game/fielder.webp',
+      thumbnail: 'fielder',
       route: '/game/catch',
       color: 'fielding',
       role: '守備',

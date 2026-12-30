@@ -1,3 +1,6 @@
+import { daylight } from './daylight';
+import { kitShader } from './kit-shader';
+
 const projection=`
 uniform mat4 lens;
 uniform vec3 lightDir;
@@ -41,19 +44,38 @@ layout(location=1) in vec4 normalWeight;
 layout(location=2) in vec4 bones;
 layout(location=3) in vec2 tex;
 uniform mat4 pose[21];
-uniform vec4 dye[32];
+uniform vec4 dye[34];
+uniform bool stripe;
 uniform float shadow;
 out vec3 world;
 out vec3 normal;
 out vec2 uv;
 out vec4 cloth;
+out vec3 sleeve;
 flat out int kind;
 ${projection}
 void main() {
   mat4 a=pose[int(bones.x)];
   mat4 b=pose[int(bones.y)];
+  kind=int(bones.z);
+  sleeve=vec3(0.);
+  if(kind==32) {
+    // Parallel-transport the shoulder seam down the upper arm. Bending the
+    // elbow must not spin the sleeve print or mirror it on a southpaw.
+    mat4 chest=pose[1];
+    vec3 up=normalize(a[1].xyz);
+    vec3 arc=up+chest[1].xyz;
+    vec3 x=normalize(chest[0].xyz-arc*dot(chest[0].xyz,up)/max(.001,1.+dot(up,chest[1].xyz)));
+    a[0].xyz=x;
+    a[2].xyz=cross(x,up);
+    b=a;
+    float side=sign(dot(chest[0].xyz,a[3].xyz+a[1].xyz-chest[3].xyz));
+    sleeve=vec3(side,positions.z*side,positions.x*side);
+  }
   float weight=normalWeight.w;
   vec3 p=positions.xyz;
+  // Low navy crew neck, taller burgundy base layer.
+  if(kind==33 && stripe) p.y=.032+(p.y-.032)*.68;
   vec3 q=vec3(p.x,positions.w,p.z);
   world=mix((a*vec4(p,1.)).xyz,(b*vec4(q,1.)).xyz,weight);
   if(shadow>=0.) {
@@ -62,7 +84,6 @@ void main() {
     vec3 n=normalWeight.xyz;
     vec3 na=a[0].xyz*n.x+normalize(a[1].xyz)*n.y+a[2].xyz*n.z;
     vec3 nb=b[0].xyz*n.x+normalize(b[1].xyz)*n.y+b[2].xyz*n.z;
-    kind=int(bones.z);
     // Only the limbs have their length encoded in Y. The baseball's
     // transform scales all three axes by the same radius.
     normal=kind==19 ? mat3(a)*n : mix(na,nb,weight);
@@ -83,7 +104,7 @@ layout(location=2) in vec4 bones;
 uniform mat4 lens;
 uniform mat4 pose[21];
 uniform mat4 before[21];
-uniform vec4 dye[32];
+uniform vec4 dye[34];
 uniform vec3 lightDir;
 out vec4 sampleColor;
 void main() {
@@ -118,24 +139,26 @@ in vec3 world;
 in vec3 normal;
 in vec2 uv;
 in vec4 cloth;
+in vec3 sleeve;
 flat in int kind;
 uniform sampler2D ink;
 uniform sampler2D complexion;
 uniform vec3 eyes;
 uniform bool stripe;
+uniform bool redKit;
+uniform sampler2D insignia;
 out vec4 color;
 ${projection}
 ${lighting}
+${kitShader}
 void main() {
   vec3 n=normalize(normal);
   vec3 v=normalize(eye-world);
   vec3 base=cloth.rgb;
-  if(kind==0) {
-    // Explicit mip distance keeps adjacent triangles at the same sharpness.
-    float level=log2(float(textureSize(ink,0).x)*.85/(focal*gl_FragCoord.w));
-    vec4 patchColor=textureLod(ink,uv,level);
-    base=mix(base,patchColor.rgb,patchColor.a);
-  }
+  float gloss=cloth.a;
+  float ppm=max(.01,focal*gl_FragCoord.w);
+  vec2 pixelWidth=fwidth(uv);
+  dress(base,gloss,ppm,pixelWidth);
   bool face=kind==5 && uv.x>1.5;
   if(face) {
     float level=log2(2695./(focal*gl_FragCoord.w));
@@ -146,10 +169,6 @@ void main() {
     st.y+=eyes.z*socket*clamp((local.y+.004)*6.,-.041,.044);
     vec4 feature=textureLod(complexion,st,level);
     base=mix(base,feature.rgb,feature.a);
-  }
-  if (kind==1 && stripe) {
-    float x=abs(fract(uv.x*20.)-.5);
-    base*=1.-.22*(1.-smoothstep(.02,.108,x))*(1.-smoothstep(.004,.025,fwidth(uv.x)));
   }
   if(kind==15) {
     float grain=sin(uv.x*89.+sin(17.*uv.y+uv.x*7.));
@@ -179,9 +198,10 @@ void main() {
   float hardness=kind==13||kind==12?82.:26.;
   float hot=pow(max(0.,dot(n,normalize(lightDir+v))),hardness);
   float fill=pow(max(0.,dot(n,normalize(other+v))),hardness*.61);
-  float spec=cloth.a*(hot*exposure+.64*fill+.24*fresnel);
+  float spec=gloss*(hot*exposure+.64*fill+.24*fresnel);
   surface+=vec3(1.,.977,.94)*spec*1.17+vec3(.282,.353,.462)*edge;
-  if(kind==0||kind==1||kind==22||kind==31) {
+  if(kind==0||kind==1||kind==22||kind==31||kind==32) {
+    if(!night && kind!=31)surface+=base*vec3(.065,.074,.094)*(1.-key*.45);
     // Keep the white fabric from clipping to a flat panel under the lights.
     vec3 excess=max(vec3(0.),surface-.823);
     surface=surface-excess+.201*(1.-exp(-excess*4.98));
@@ -194,7 +214,20 @@ void main() {
     vec3 ray=reflect(-v,n);
     float strip=smoothstep(.0,.73,ray.y)*.082;
     float lights=pow(max(0.,1.-abs(ray.y-.437)),43.)*smoothstep(.33,.43,abs(ray.x));
-    surface+=vec3(.77,.87,1.)*(strip+.23*lights);
+    if(!night && kind==13) {
+      float gradient=smoothstep(-.035,.48,ray.y);
+      float rim=.54+.78*fresnel;
+      vec3 reflection=mix(vec3(.053,.046,.035),vec3(.196,.251,.327),gradient);
+      float shine=pow(max(0.,dot(ray,lightDir)),180.);
+      float skyLine=.046+.018*sin(23.*ray.x)+.009*sin(61.*ray.z);
+      reflection+=vec3(.158,.17,.189)*exp(-abs(ray.y-skyLine)*17.)*smoothstep(-.01,.035,ray.y-skyLine);
+      float paleSky=smoothstep(.32,.73,ray.y);
+      reflection+=vec3(.146,.15,.153)*paleSky;
+      // Long strips of cool daylight reflect off the crown and visor.
+      float haze=exp(-abs(ray.y-.47-.09*ray.x)*24.);
+      reflection+=vec3(.185,.193,.21)*haze*(.33+.67*abs(ray.z));
+      surface+=gloss*(rim*reflection+vec3(.89,.90,.93)*shine);
+    } else surface+=vec3(.77,.87,1.)*(strip+.23*lights)*min(1.,gloss*3.);
   }
   if(kind==19)surface=base*(.79+.27*key+.09*max(0.,n.y));
   color=vec4(finish(surface),1.);
@@ -245,6 +278,7 @@ in vec2 uv;
 flat in int kind;
 uniform sampler2D grain;
 uniform sampler2D skyline;
+uniform sampler2D town;
 uniform sampler2D backstop;
 uniform sampler2D scoreboard;
 uniform sampler2D fascia;
@@ -254,6 +288,7 @@ uniform int footCount;
 out vec4 color;
 ${projection}
 ${lighting}
+${daylight}
 
 float contactShadow(vec2 p) {
   float k=0.;
@@ -273,8 +308,17 @@ void main() {
   float textureGrain=fract(52.982*fract(px.x+px.y))-.5;
   float ppm=max(.001,gl_FragCoord.w*focal);
   if(viewMode==2 && kind==4 && world.z>43.) discard;
+  if(kind>=15) {
+    vec4 item=campus(ppm);
+    color=vec4(finish(item.rgb),item.a);
+    return;
+  }
   if(kind==10) {
     vec3 ray=normalize(world-eye);
+    if(!night) {
+      color=vec4(finish(noon(ray)),1.);
+      return;
+    }
     float zenith=smoothstep(.015,.54,ray.y);
     vec3 horizon=night?vec3(.021,.127,.393):vec3(.491,.715,.963);
     vec3 sky=night?vec3(.009,.052,.173):vec3(.203,.459,.836);
@@ -359,8 +403,10 @@ void main() {
     float a=texture(grain,vec2(p.x*.23,p.y*.619)).g;
     float b=texture(grain,vec2(p.y*.042,p.x*.218)).r;
     float closeup=texture(grain,p*vec2(.73,1.27)).b;
-    if(clay) {
-      vec3 dirt=night?vec3(.652,.424,.292):vec3(.659,.541,.436);
+    if(!night) {
+      outColor=schoolSoil(p,home,a,b,closeup,textureGrain);
+    } else if(clay) {
+      vec3 dirt=vec3(.652,.424,.292);
       float scuff=length(vec2(abs(p.x)-.92,p.y+.41)*vec2(2.46,1.356));
       float slot=length(vec2(p.x+.06,p.y-17.79)*vec2(2.,.91));
       float mark=min(1.,min(scuff,slot));
@@ -376,7 +422,7 @@ void main() {
       outColor=vec3(.218,.447,.238)*(.777+.147*cut1+.087*cut2+.54*(a-.42)+.184*b+.162*textureGrain);
     }
     float haze=smoothstep(16.,115.,home);
-    outColor=mix(outColor,night?vec3(.25,.489,.253):vec3(.746,.689,.575),.5*haze);
+    outColor=mix(outColor,night?vec3(.25,.489,.253):vec3(.811,.756,.639),(night?.5:.14)*haze);
   }
   if(kind!=2 && kind!=3 && kind!=5 && kind<8 && world.y<.42) {
     float shadow=visibility(world,.0034);

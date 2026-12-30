@@ -215,12 +215,12 @@ export class FlightReplayComponent implements OnDestroy {
     const clock=this.timeline();
     const elapsed=this.fraction()-clock.impact;
     if (clip.play.delivery && this.fraction()<clock.cut) {
-      this.plate.draw(ctx,w,h,clip,this.park,this.settings.venue(),elapsed*clock.duration,
+      this.plate.draw(ctx,w,h,clip,this.park,clip.play.venue??this.settings.venue(),elapsed*clock.duration,
         this.reducedMotion,this.angle(),this.playing() && !this.slow(),
         this.orbit()*Math.PI/180,this.elevation()*Math.PI/180);
     } else {
       const progress=clamp(elapsed/(1-clock.impact),0,1);
-      drawFlight(ctx,w,h,clip.play,progress,this.park,this.settings.venue(),
+      drawFlight(ctx,w,h,clip.play,progress,this.park,clip.play.venue??this.settings.venue(),
         clip.uniform,this.wide(),clip.battingKit);
     }
     this.has3D.set(canvas.dataset.renderer==='webgl2');

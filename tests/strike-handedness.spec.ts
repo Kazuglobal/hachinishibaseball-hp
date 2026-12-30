@@ -48,6 +48,8 @@ async function observePitching(page: Page) {
   await withoutWebGL(page);
   // Read actual painted geometry using the browser's transforms. No game-state/rule stubs.
   await page.addInitScript(() => {
+    // The classic jersey uses canvas lettering. The two photo kits use traced paths.
+    localStorage.setItem('hachinishi.game.uniform.v1','classic');
     const observed = window.pitchSides = {flight: []} as Window['pitchSides'];
     const ctx = CanvasRenderingContext2D.prototype;
     const ellipse = ctx.ellipse, line = ctx.createLinearGradient, radial = ctx.createRadialGradient, text = ctx.fillText;

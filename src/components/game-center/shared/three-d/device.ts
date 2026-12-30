@@ -4,12 +4,14 @@ import type { Venue } from '../game-settings';
 import { type V, type Basis, type Bone, at, bone, mul, unit } from './space';
 import { Joint as J, type Rig } from './skeleton';
 import type { Camera } from './camera';
-import { jerseyInk, palette, type Role } from './uniform';
+import { palette, type Role } from './uniform';
+import { jerseyInk, insignia } from './uniform-print';
 import { WIDTH } from './surface';
 import { athlete, baseball, shutterShape } from './equipment';
 import { moundHeight } from './windup';
 import { faceDetail } from './face';
 import { buildPark } from './park';
+import { schoolSigns } from './school-signs';
 import { parkVS, parkFS, skinVS, skinFS, solidFS, plateVS, plateFS, shutterVS, shutterFS } from './shaders';
 
 type GL=WebGL2RenderingContext;
@@ -130,7 +132,8 @@ export class Device {
   private readonly shutter?:Program;
   private shutterReady=false;
   private readonly field:Program;
-  private readonly ground:Object3D;
+  private readonly grounds=new Map<Venue,Object3D>();
+  private schoolBoard?:HTMLCanvasElement;
   private readonly meshes=new Map<string,Object3D>();
   private readonly kits=new Map<string,WebGLTexture>();
   private readonly clothes=new Map<string,Float32Array>();
@@ -143,6 +146,7 @@ export class Device {
   private readonly sphere:Object3D;
   private readonly sign=stadiumName();
   private readonly complexion=faceDetail();
+  private readonly crests=insignia();
   private readonly plate?:{quad:Program;image:WebGLTexture;key?:string};
   private readonly ballDye=palette('classic','batter');
 
@@ -160,7 +164,6 @@ export class Device {
     this.shadows=program(gl,skinVS,solidFS);
     this.field=program(gl,parkVS,parkFS);
     this.depth=depthTarget(gl,this.software?256:768);
-    this.ground=upload(gl,buildPark(),[4,3,2]);
     const sphere=baseball();
     this.sphere=upload(gl,sphere.vertices,[4,4,4,WIDTH-12],sphere.indices);
     gl.enable(gl.DEPTH_TEST);
@@ -193,14 +196,17 @@ export class Device {
     }
     gl.bindTexture(gl.TEXTURE_2D,hit.texture);
     if(!source || hit.source===source || ('naturalWidth' in source && !source.naturalWidth))return;
-    this.picture(source);
+    this.picture(source,slot===9);
     hit.source=source;
     if(this.plate)this.plate.key=undefined;
   }
 
-  private picture(source:Source) {
+  private picture(source:Source,premultiplied=false) {
     const gl=this.gl;
+    // Garment textures retain coverage at a distance without black fringes.
+    if(premultiplied)gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
+    if(premultiplied)gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   }
@@ -216,7 +222,7 @@ export class Device {
         this.kits.delete(old);
       }
       t=texture(gl);
-      if(num) this.picture(jerseyInk(kit,num));
+      if(num) this.picture(jerseyInk(kit,num),true);
       else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
       this.kits.set(key,t);
     } else gl.bindTexture(gl.TEXTURE_2D,t);
@@ -266,8 +272,18 @@ export class Device {
     if(!plate || plate.key!==key) {
       gl.uniform1i(field.footCount,plate?0:feet);
       gl.uniform4fv(field.studs,this.soles);
-      gl.bindVertexArray(this.ground.vao);
-      gl.drawArrays(gl.TRIANGLES,0,this.ground.count);
+      let park=this.grounds.get(venue);
+      if(!park) {
+        park=upload(gl,buildPark(venue),[4,3,2]);
+        this.grounds.set(venue,park);
+      }
+      if(venue==='school') {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+      }
+      gl.bindVertexArray(park.vao);
+      gl.drawArrays(gl.TRIANGLES,0,park.count);
+      gl.disable(gl.BLEND);
       if(!plate)return;
     }
     const {quad,image}=plate;
@@ -351,6 +367,7 @@ export class Device {
         if(slot===undefined)continue;
         gl.viewport(slot*res,0,res,res);
         gl.uniform1f(u.shadow,slot);
+        gl.uniform1i(u.stripe,+(actor.uniform==='classic-pinstripe' && actor.role!=='umpire'));
         this.draw(this.mesh(actor.role,!!actor.detailed),actor.rig.bones,this.shadows);
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
@@ -367,8 +384,11 @@ export class Device {
     this.surface(2,images.view(venue,'outfield'));
     this.surface(3,images.view(venue,'backstop'));
     this.surface(4,stage.board??this.sign);
-    this.surface(6,this.sign);
+    this.surface(6,night?this.sign:(this.schoolBoard??=schoolSigns()));
     this.surface(8,this.complexion);
+    this.surface(9,this.crests);
+    this.surface(10,night?undefined:images.image('school-wings'));
+    gl.uniform1i(field.town,10);
     gl.uniform1i(field.fascia,6);
     gl.uniform1i(field.viewMode,stage.outfield?2:stage.field?1:0);
     gl.uniform1i(field.grain,1);gl.uniform1i(field.skyline,2);
@@ -379,6 +399,7 @@ export class Device {
     gl.activeTexture(gl.TEXTURE5);
     gl.uniform1i(skin.ink,5);
     gl.uniform1i(skin.complexion,8);
+    gl.uniform1i(skin.insignia,9);
     gl.uniform1f(skin.shadow,-1);
     // Distant athletes use a compact unlettered jersey.
     for(const actor of actors) {
@@ -390,6 +411,7 @@ export class Device {
       const eyes=actor.eyes;
       gl.uniform3f(skin.eyes,eyes?.[0]??0,eyes?.[1]??0,eyes?.[2]??0);
       gl.uniform1i(skin.stripe,+(uniform==='classic-pinstripe' && role!=='umpire'));
+      gl.uniform1i(skin.redKit,+(uniform==='gray-red' && role!=='umpire'));
       this.print(uniform,detailed && role!=='catcher' && role!=='umpire'?actor.number:0);
       this.draw(this.mesh(role,!!detailed),actor.rig.bones,this.player);
     }
@@ -425,7 +447,7 @@ export class Device {
 
   dispose(){
     const gl=this.gl;
-    for(const m of [this.ground,this.sphere,...this.meshes.values()]) {
+    for(const m of [...this.grounds.values(),this.sphere,...this.meshes.values()]) {
       gl.deleteVertexArray(m.vao);
       m.buffers.forEach(b=>gl.deleteBuffer(b));
     }

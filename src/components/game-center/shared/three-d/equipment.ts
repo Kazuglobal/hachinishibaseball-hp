@@ -182,9 +182,9 @@ function distantPlayer(runner:boolean) {
     [.098,.159,.109],[.171,.175,.126],[.377,.192,.146],[.506,.222,.133],[.577,.12,.097],[.63,.033],
   ],{count:8,bind:y=>({id:J.Hip,other:J.Chest,weight:Math.min(1,Math.max(0,(y-.127)/.345)),otherStart:.503})});
   m.oval(J.Head,M.Skin,[0,-.028,.012],[.09,.119,.102],1,undefined,7,5);
-  const hat=runner?M.Helmet:M.Navy;
+  const hat=runner?M.Helmet:M.Cap;
   m.lathe(J.Head,hat,[[-.009,.096,.11],[.082,.099,.118],[.134,.075,.091],[.157,.008]],{count:8});
-  m.oval(J.Head,hat,[0,.032,.09],[.088,.019,.092],1,undefined,6,3);
+  m.oval(J.Head,runner?M.Helmet:M.Navy,[0,.032,.09],[.088,.019,.092],1,undefined,6,3);
   for(const side of [0,1]) {
     const thigh=side?J.ThighL:J.ThighR,shin=side?J.ShinL:J.ShinR;
     const top=side?J.UpperL:J.UpperR,arm=side?J.LowerL:J.LowerR;

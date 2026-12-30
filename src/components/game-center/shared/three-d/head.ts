@@ -56,57 +56,65 @@ export function head(m:Surface,role:Role) {
 }
 
 function hat(m:Surface,helmet:boolean) {
-  const lid=helmet?M.Helmet:M.Navy;
-  const k=helmet?1.103:1;
-  const n=m.detail?28:13;
+  const lid=helmet?M.Helmet:M.Cap;
+  const k=helmet?1.096:1;
+  const count=m.detail?56:24;
+  // The fabric cap has six panels, the helmet is a continuous moulding.
+  // The unwrapped azimuth is also the registration for the front badge.
   m.lathe(id,lid,[
-    [.027,.086*k,.1*k,-.008,.71],[.031,.095*k,.112*k,-.005],
-    [.051,.096*k,.112*k,-.005],[.086,.094*k,.109*k,-.007],
-    [.112,.082*k,.096*k,-.009],[.133,.06*k,.071*k,-.01],
-    [.147,.035*k,.041*k,-.008],[.153,.007*k,.007*k,-.006],[.153,.001,.001,-.005],
-  ],{count:n,shape:(s,a,y)=>{
+    [.024,.085*k,.097*k,-.008,.58],[.027,.093*k,.111*k,-.006,.72],
+    [.031,.095*k,.112*k,-.005,.94],[.037,.095*k,.112*k,-.005],
+    [.053,.096*k,.112*k,-.005],[.069,.096*k,.111*k,-.006],
+    [.084,.094*k,.109*k,-.007],[.098,.09*k,.104*k,-.008],
+    [.108,.085*k,.099*k,-.009],[.117,.079*k,.094*k,-.009],
+    [.125,.071*k,.085*k,-.01],[.132,.062*k,.075*k,-.01],
+    [.139,.052*k,.062*k,-.009],[.145,.039*k,.046*k,-.008],
+    [.149,.025*k,.029*k,-.007],[.151,.012*k,.014*k,-.006],[.1515,.0001,.0001,-.006],
+  ],{count,shape:(s,a,y)=>{
     const edge=1-Math.cos(a);
-    s.p[1]-=edge*(helmet ? .027 : .014)*Math.max(0,(.119-y)/.093);
-    s.p[2]+=.0038*Math.cos(6*a)*Math.cos(a)*Math.max(0,(y-.036)/.09);
+    const height=Math.max(0,(.135-y)/.109);
+    s.p[1]-=edge*(helmet?.036:.014)*height;
+    if(!helmet) {
+      const panel=(.0018-.0025*Math.cos(6*a))*(1-Math.max(0,(y-.117)/.035))*Math.min(1,(y-.024)/.053);
+      s.p[0]+=panel*Math.sin(a);
+      s.p[2]+=panel*Math.cos(a);
+    }
+    s.uv=[2+a/(Math.PI*2),y];
   }});
-  // A curved visor with a dark underside, a bevel and a narrow binding.
-  const steps=m.detail?18:10;
+  // Continuous radiused bill. The burgundy cap also has a navy peak.
+  const steps=m.detail?36:14;
   const brim=(i:number,j:number):V=>{
-    const x=2*i/steps-1, t=j/3;
-    return [x*(.083+.008*t),.045-t*.009-.021*x*x-.002*t*t,.041+.151*t-.057*x*x*t];
+    const x=2*i/steps-1,t=j/5;
+    const curve=x*x,corner=curve**5;
+    return [x*(.081+.009*t-.006*t**5)*(helmet?1.05:1),
+      .044-.0065*t-.018*curve-.002*t*t-.007*curve*t,
+      .032+(.159-.032*curve-.014*corner)*t];
   };
-  m.patch(lid,steps,3,false,(i,j)=>({p:brim(i,j),n:unit([.49*(2*i/steps-1),1,.12])}),()=>({id}));
-  m.patch(M.Visor,steps,3,false,(i,j)=>{
-    const p=brim(i,j);p[1]-=.006;
+  const peak=helmet?M.Helmet:M.Navy;
+  const top=(x:number):V=>unit([.53*x,1,.071]);
+  m.patch(peak,steps,5,false,(i,j)=>({p:brim(i,j),n:top(2*i/steps-1),
+    uv:[i/steps,2+j/5]}),()=>({id}));
+  m.patch(M.Visor,steps,5,false,(i,j)=>{
+    const p=brim(i,j);p[1]-=.0057;
     return {p,n:[0,-1,0]};
   },()=>({id}));
-  for(let i=0;i<steps;i++)m.tube(id,lid,brim(i,3),brim(i+1,3),.00345,.00345,1.14,5);
+  m.patch(peak,steps,4,false,(i,j)=>{
+    const p=brim(i,5),x=2*i/steps-1,theta=j*Math.PI/4;
+    const front=unit([x*(.54+1.56*x**8),0,1]);
+    const n=unit(top(x).map((v,l)=>v*Math.cos(theta)+front[l]*Math.sin(theta)) as V);
+    p[1]-=.00285;
+    return {p:[p[0]+n[0]*.00285,p[1]+n[1]*.00285,p[2]+n[2]*.00285],n,light:.94};
+  },()=>({id}));
+  for(const i of [0,steps])m.patch(peak,5,1,false,(j,h)=>{
+    const p=brim(i,j);p[1]-=.0057*h;
+    return {p,n:[i?1:-1,0,0],light:.76};
+  },()=>({id}));
   if(helmet)for(const s of [-1,1]){
-    m.oval(id,M.Helmet,[s*.092,-.012,-.006],[.019,.072,.065],1,angles(.09*s,.23),m.detail?16:8,8);
-    m.oval(id,M.Visor,[s*.109,-.014,-.006],[.0047,.017,.015],.72);
-    if(!m.detail) continue;
-    m.oval(id,M.Metal,[s*.107,-.056,.019],[.0035,.005,.005]);
-    m.oval(id,M.Visor,[s*.099,.072,-.018],[.005,.006,.026],.86,angles(0,.016,-.256*s));
+    m.oval(id,M.Helmet,[s*.092,-.012,-.006],[.019,.072,.065],1,angles(.09*s,.23),m.detail?24:10,12);
+    m.oval(id,M.Visor,[s*.109,-.014,-.006],[.0047,.016,.015],.62);
+    if(m.detail)m.oval(id,M.Metal,[s*.107,-.056,.019],[.0035,.005,.005]);
   }
-  if(!m.detail)return;
-  if(!helmet){
-    m.oval(id,M.Navy,[0,.154,-.006],[.012,.007,.012]);
-    for(let i=0;i<6;i++){
-      const a=i*Math.PI/3;
-      const path:V[]=[];
-      for(let j=0;j<9;j++){
-        const t=j*Math.PI/17;
-        path.push([.096*Math.sin(a)*Math.cos(t),.05+.103*Math.sin(t),.112*Math.cos(a)*Math.cos(t)-.006]);
-      }
-      m.cord(id,M.Navy,path,.00133,1.31,4);
-    }
-  }
-  const z=helmet ? .116 : .104;
-  for(const s of [-1,1]) {
-    m.tube(id,M.Badge,[.017*s,.06,z+.002],[.017*s,.108,z-.008],.0048,.0051);
-    m.tube(id,M.Badge,[.011*s,.06,z+.002],[.022*s,.06,z+.002],.0026);
-  }
-  m.tube(id,M.Badge,[.017,.108,z-.008],[-.017,.06,z+.002],.005,.0049);
+  if(!helmet)m.oval(id,M.Cap,[0,.153,-.006],[.011,.0067,.011]);
 }
 
 function cage(m:Surface) {

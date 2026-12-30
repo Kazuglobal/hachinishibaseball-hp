@@ -3,15 +3,17 @@ import { step } from '../motion-curve';
 import { BAGS } from '../field-defense';
 import type { V } from './space';
 import { moundHeight } from './windup';
+import type { Venue } from '../game-settings';
+import { schoolyard } from './schoolyard';
+import { Ground } from './park-mesh';
 
-export const enum Ground { Dirt, Bank, Stands, Board, Solid, Fence, White, Track, Rear, Tier, Sky, Wing, Fascia, Roof, Lamps }
 type UV=[number,number];
 const white:V=[1,1,1];
 
 /** The whole field shares one depth buffer, including the footprint of
  * the sloped mound and the elevated rubber. Texture coordinates on the
  * curved stand stay in world space when the replay camera moves. */
-export function buildPark() {
+export function buildPark(venue:Venue='night') {
   const data:number[]=[];
   const vertex=(p:V,id:Ground,color:V,uv:UV)=>data.push(...p,id,...color,...uv);
   function quad(a:V,b:V,c:V,d:V,id:Ground,color=white,u=0,v=0,U=1,V=1){
@@ -39,8 +41,11 @@ export function buildPark() {
   for(let i=0;i<24;i++){
     const sky=(j:number,y:number):V=>[239*Math.sin(j*Math.PI/12),y,239*Math.cos(j*Math.PI/12)];
     quad(sky(i,-117),sky(i+1,-117),sky(i+1,237),sky(i,237),Ground.Sky);
+    // Close the top when the ball camera tilts above the floodlights.
+    const zenith:V=[0,237,0];
+    quad(sky(i,237),sky(i+1,237),zenith,zenith,Ground.Sky);
   }
-  rectangle(-194,-105,388,304,-.001,Ground.Dirt);
+  rectangle(-194,-194,388,393,-.001,Ground.Dirt);
   const hill=(a:number,r:number):V=>{
     const x=Math.cos(a)*r,z=FIELD.MOUND_TO_PLATE-.35+Math.sin(a)*r;
     return [x,moundHeight(x,z)+.001,z];
@@ -63,7 +68,8 @@ export function buildPark() {
     // Home plate, batter's boxes, foul line and coach's boxes.
     for(const x of [.363,1.536]) painted(s*x,-1.02,0,1.857,.034);
     for(const z of [-1.02,.837]) painted(s*.363,z,1.173*s,0,.039);
-    painted(s*.95,.837,72*s,72,.078);
+    const end=venue==='school'?fenceDistanceAt(45,venue)*Math.SQRT1_2-.9:72;
+    painted(s*.95,.837,end*s,end,.078);
     for (const d of [14,20]) painted(s*(d+6),d-6,-1.35*s,1.35,.074);
     painted(s*18.65,9.35,6*s,6,.074);
   }
@@ -76,6 +82,10 @@ export function buildPark() {
       quad(b(a,0),b(d,0),b(d,.098),b(a,.098),Ground.Solid,[.82,.722,.628]);
     }
     quad(b(0,.098),b(Math.PI/2,.098),b(Math.PI,.098),b(Math.PI*1.5,.098),Ground.Solid);
+  }
+  if(venue==='school') {
+    schoolyard(quad);
+    return new Float32Array(data);
   }
   const wall=(a:number,y:number,offset=0):V=>{
     const r=fenceDistanceAt(a)+offset,t=a*Math.PI/180;

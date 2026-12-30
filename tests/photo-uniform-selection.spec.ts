@@ -1,3 +1,4 @@
+import { CLASSIC_PINSTRIPE_MARK, NISHI_GLYPHS } from '../src/components/game-center/shared/photo-uniform-mark';
 import { expect, test } from '@playwright/test';
 import { withoutWebGL } from './canvas-fallback';
 
@@ -72,3 +73,42 @@ test('廃止した白ストライプの保存値を白×紺へ引き継ぐ',asyn
   await page.reload();
   await expect(group.getByRole('radio',{name:'白×紺',exact:true})).toBeChecked();
 });
+
+
+for (const kit of ['classic-pinstripe','gray-red']) {
+  test(`左右の打席で写真の胸章を正向きに描き、相手は別のユニフォームになる / ${kit}`,async({page})=>{
+    await withoutWebGL(page);
+    await page.addInitScript(({kit,hn,n})=>{
+      localStorage.setItem('hachinishi.game.uniform.v1',kit);
+      const marks=new WeakMap<Path2D,string>();
+      const teams:Record<string,{side:number,det:number}>={};
+      Object.defineProperty(window,'chestMarks',{value:teams});
+      window.Path2D=class extends Path2D {
+        constructor(path?:string|Path2D) {
+          super(path);
+          if(path===hn || path===n)marks.set(this,path===hn?'classic-pinstripe':'gray-red');
+        }
+      };
+      const proto=CanvasRenderingContext2D.prototype,fill=proto.fill;
+      proto.fill=function(this:CanvasRenderingContext2D,...args:unknown[]) {
+        const team=marks.get(args[0] as Path2D);
+        // The helmet and the cap use the same outline in light thread.
+        if(team && (team!=='classic-pinstripe' || this.fillStyle==='#293956')) {
+          const m=this.getTransform();
+          teams[team]={side:Math.sign(m.e-this.canvas.width/2),det:m.a*m.d-m.b*m.c};
+        }
+        return Reflect.apply(fill,this,args);
+      } as typeof fill;
+    },{kit,hn:CLASSIC_PINSTRIPE_MARK,n:NISHI_GLYPHS[0]});
+    await page.goto('/game/homerun');
+    const marks=()=>page.evaluate(()=>
+      (window as unknown as {chestMarks:Record<string,{side:number,det:number}>}).chestMarks);
+    const defense=kit==='gray-red'?'classic-pinstripe':'gray-red';
+    await expect.poll(async()=>(await marks())[kit]?.side).toBe(-1);
+    await expect.poll(async()=>(await marks())[defense]?.det).toBeGreaterThan(0);
+    expect((await marks())[kit].det).toBeGreaterThan(0);
+    await page.getByText('左打ち',{exact:true}).tap();
+    await expect.poll(async()=>(await marks())[kit]?.side).toBe(1);
+    expect((await marks())[kit].det).toBeGreaterThan(0);
+  });
+}

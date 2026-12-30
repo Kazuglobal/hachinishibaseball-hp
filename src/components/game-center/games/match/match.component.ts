@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { SEOService } from '../../../../services/seo.service';
 import { FlightReplayComponent } from '../../shared/flight-replay.component';
 import { GameBarComponent } from '../../shared/game-bar.component';
+import { GamePhotoComponent } from '../../shared/game-photo.component';
 import { GameSettings } from '../../shared/game-settings';
 import { HandednessComponent } from '../../shared/handedness.component';
 import { readHandedness, type Hand } from '../../shared/handedness';
@@ -20,7 +21,7 @@ import { boxScore } from './lineup';
   standalone:true,
   selector:'app-baseball-match',
   providers:[MatchSession],
-  imports:[OrderSheetComponent, GameBarComponent, VenuePickerComponent, HandednessComponent, LineScoreComponent,
+  imports:[OrderSheetComponent, GameBarComponent, GamePhotoComponent, VenuePickerComponent, HandednessComponent, LineScoreComponent,
     FlightReplayComponent, RouterLink, HomerunChallengeComponent, StrikePitchingComponent, CatchFlyComponent],
   templateUrl:'./match.component.html',
   styleUrl:'./match.component.css',

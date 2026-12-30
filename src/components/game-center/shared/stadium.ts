@@ -49,10 +49,11 @@ export class ParkCache {
     const angle=batting ? 'outfield' : 'backstop';
     this.get(backdrop[angle][venue==='night'?0:1]);
     this.get('ballpark-clay');
+    if(venue==='school')this.get('school-wings');
   }
 }
 
-const backgrounds = new Set<string>(['ballpark-clay', ...Object.values(backdrop).flat()]);
+const backgrounds = new Set<string>(['ballpark-clay', 'school-wings', ...Object.values(backdrop).flat()]);
 
 export class ParkImages {
   private readonly watching = new Map<HTMLImageElement, () => void>();

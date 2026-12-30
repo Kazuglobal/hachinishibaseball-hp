@@ -134,7 +134,7 @@ function drawBags(c:Ctx,view:View) {
 function drawDiamond(c:Ctx, w:number, h:number, view:View, venue:Venue, sky:HTMLImageElement, play:PlayResult, reduced:boolean) {
   const {project,radial,horizon,lead}=view;
   const night=venue==='night';
-  const wallBase = radial(FIELD.FENCE_CENTER,0);
+  const wallBase = radial(fenceDistanceAt(0,venue),0);
   if (wallBase.y < 0) {
     c.fillStyle = '#173647';
     c.fillRect(0,0,w,h);
@@ -151,7 +151,7 @@ function drawDiamond(c:Ctx, w:number, h:number, view:View, venue:Venue, sky:HTML
   }
   // The edge segments continue around foul territory, so shots down either line
   // still have a complete ground plane at long zoom.
-  const fence=(deg:number, offset=0, y=0)=>radial(fenceDistanceAt(deg)-offset,deg,y);
+  const fence=(deg:number, offset=0, y=0)=>radial(fenceDistanceAt(deg,venue)-offset,deg,y);
   const angles=Array.from({length:81},(_,i)=>-80+i*2);
   const wall=angles.map(a=>fence(a)), cap=angles.map(a=>fence(a,0,FIELD.FENCE_HEIGHT));
   c.fillStyle=night?'#20384a':'#587158';
@@ -185,7 +185,7 @@ function drawDiamond(c:Ctx, w:number, h:number, view:View, venue:Venue, sky:HTML
   for (const a of [-44,0,44]) {
     const p=fence(a,0,.8);
     c.font='bold '+clamp(p.scale*1.7,7,19)+'px Arial';
-    c.fillText(String(fenceDistanceAt(a===0?0:45)),p.x,p.y);
+    c.fillText(String(fenceDistanceAt(a===0?0:45,venue)),p.x,p.y);
   }
   for(const s of [-45,45]) path(c,[fence(s),fence(s,0,20)],'#ffcf54',Math.max(1.5,h*.004));
   vignette(c,w,h);
@@ -234,7 +234,7 @@ function telemetry(c:Ctx, view:View, play:PlayResult, w:number, h:number, progre
   c.scale(scale,scale);
   const width=w/scale;
   const distance = Math.round(view.point.d);
-  const crossed = play.outcome==='homerun' && view.point.d>fenceDistanceAt(play.sprayAngleDeg);
+  const crossed = play.outcome==='homerun' && view.point.d>fenceDistanceAt(play.sprayAngleDeg,play.venue);
   c.drawImage(flightPaint().banner,0,0,width,58);
   c.textBaseline='middle';c.textAlign='left';c.fillStyle='#f3faff';
   c.font=LABEL_FONT;
@@ -298,7 +298,7 @@ export function drawFlight(c:Ctx, w:number, h:number, play:PlayResult, fraction:
   const ball=view.action.leg && !rendered ? onThrow(view,view.action) : view.ball;
   const shadow=view.project(view.action.target.x,view.action.target.z);
   const radius=clamp(2.6+w*.004,4,7);
-  if ((!view.action.leg || view.action.thrown) && point.d<fenceDistanceAt(play.sprayAngleDeg)) {
+  if ((!view.action.leg || view.action.thrown) && point.d<fenceDistanceAt(play.sprayAngleDeg,play.venue)) {
     oval(c,shadow,radius*.93,radius*.36,'#06102988');
   }
   if (!reduced && fraction>0 && fraction<1 && (!view.action.leg || view.action.thrown)) {
@@ -320,8 +320,8 @@ export function drawFlight(c:Ctx, w:number, h:number, play:PlayResult, fraction:
       previous=current;
     }
   }
-  const behindWall = play.outcome==='homerun' && point.d>fenceDistanceAt(play.sprayAngleDeg)
-    && ball.y > radial(fenceDistanceAt(play.sprayAngleDeg),play.sprayAngleDeg,FIELD.FENCE_HEIGHT).y - radius;
+  const behindWall = play.outcome==='homerun' && point.d>fenceDistanceAt(play.sprayAngleDeg,play.venue)
+    && ball.y > radial(fenceDistanceAt(play.sprayAngleDeg,play.venue),play.sprayAngleDeg,FIELD.FENCE_HEIGHT).y - radius;
   if (!behindWall && (!view.action.leg || view.action.thrown) && (fraction<1 || play.outcome!=='out')) {
     c.drawImage(flightPaint().halo,ball.x-radius*3,ball.y-radius*3,radius*6,radius*6);
     const light=BALLPARK_LIGHT.fielding;

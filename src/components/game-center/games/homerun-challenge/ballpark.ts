@@ -184,7 +184,7 @@ export function moundShoeAnchor(body:MoundProjection,anchor:MoundProjection,
   ];
 }
 const setPose=pitcherPose(0), plantPose=pitcherPose(.80);
-export function drawPitcher(c:Ctx,body:MoundProjection,rubber:MoundProjection,plant:MoundProjection,phase:number,idle=0,hand:Hand='right',uniform:UniformId='classic') {
+export function drawPitcher(c:Ctx,body:MoundProjection,rubber:MoundProjection,plant:MoundProjection,phase:number,idle=0,hand:Hand='right',uniform:UniformId='gray-red') {
   const sign=handSign(hand);
   const pose=pitcherPose(phase,idle);
   const projected=body.scale/100;

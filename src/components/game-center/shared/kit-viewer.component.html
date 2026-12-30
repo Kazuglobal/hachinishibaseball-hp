@@ -1,0 +1,58 @@
+@if (!unavailable()) {
+  <div class="tabs" role="group" aria-label="表示する対象">
+    @for (view of views; track view[0]) {
+      <button type="button" [attr.aria-pressed]="subject() === view[0]"
+        (click)="focus(view[0])">{{ view[1] }}</button>
+    }
+  </div>
+}
+<div class="stage" [hidden]="unavailable()">
+  <canvas #screen role="img"
+    [attr.aria-label]="(subject() === 'park' ? (venue() === 'school' ? '学校グラウンド' : 'ナイター') :
+      (subject() === 'pitcher' ? '投手' : '打者') + 'のユニフォーム') + '　回転角 ' + degrees() + '度'"
+    (pointerdown)="start($event)" (pointermove)="move($event)" (lostpointercapture)="stop($event)"></canvas>
+  <button type="button" aria-label="左に回転" (click)="spin(-30)">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>
+  </button>
+  <button type="button" aria-label="右に回転" (click)="spin(30)">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
+  </button>
+</div>
+@if (unavailable()) {
+  <p role="status">この端末では3D表示を利用できません。試合は2Dで遊べます。</p>
+} @else {
+  <div class="hint">
+    <span>左右にドラッグで回転</span>
+    <button type="button" (click)="degrees.set(0)">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg>正面に戻す
+    </button>
+  </div>
+  @if (subject() === 'park') {
+    <div class="options" role="group" aria-label="グラウンドの見どころ">
+      @if (venue() === 'school') {
+        <button type="button" [attr.aria-pressed]="degrees() === -73" (click)="degrees.set(-73)">校舎</button>
+      }
+      @for (point of corners; track point[0]) {
+        <button type="button" [attr.aria-pressed]="degrees() === point[0]" (click)="degrees.set(point[0])">{{ point[1] }}</button>
+      }
+      @if (venue() === 'night') {
+        <button type="button" [attr.aria-pressed]="degrees() === -180" (click)="degrees.set(-180)">本塁側</button>
+      }
+    </div>
+  } @else {
+    <div class="options" role="group" aria-label="拡大する部位">
+      <button type="button" [attr.aria-pressed]="detail() === 'full'" (click)="focus(subject(), 'full')">全身</button>
+      <button type="button" [attr.aria-pressed]="detail() === 'chest'" (click)="focus(subject(), 'chest')">上半身</button>
+      <button type="button" [attr.aria-pressed]="detail() === 'head'" (click)="focus(subject(), 'head')">
+        {{ subject() === 'pitcher' ? '帽子' : 'ヘルメット' }}
+      </button>
+    </div>
+    <div class="options kits" role="group" aria-label="試合のユニフォーム">
+      @for (option of uniforms; track option.id) {
+        <button type="button" [attr.aria-pressed]="kit() === option.id" (click)="picked.emit(option.id)">
+          <i aria-hidden="true" [attr.data-kit]="option.id"></i>{{ option.name }}
+        </button>
+      }
+    </div>
+  }
+}

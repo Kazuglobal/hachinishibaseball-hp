@@ -27,7 +27,7 @@ h1 {font-size:clamp(2.1rem,5.8vw,4.6rem);line-height:1.15;letter-spacing:-.045em
   border-radius:12px;overflow:hidden;border:1px solid #d5b881ba;background:#03121e;
   text-align:center;line-height:1.25;box-shadow:0 15px 36px #01081750;
 }
-.match-link img,.match-link::after {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%;z-index:-2}
+.match-link app-game-photo,.match-link::after {position:absolute;inset:0;z-index:-2}
 .match-link::after {content:'';background:linear-gradient(90deg,transparent 20%,#010d19c9 42% 58%,transparent 80%);z-index:-1}
 .match-link p {color:#addfff;font:italic 900 clamp(11px,1.12vw,16px)/1.15 Arial,sans-serif;letter-spacing:.14em}
 .match-link h2 {font:italic 950 clamp(38px,4.5vw,67px)/1.22 'Noto Sans JP',Arial,sans-serif;letter-spacing:-.03em}
@@ -41,8 +41,8 @@ h1 {font-size:clamp(2.1rem,5.8vw,4.6rem);line-height:1.15;letter-spacing:-.045em
 .match-link svg{width:1.35em;stroke:currentColor;stroke-width:2.8;fill:none}
 .match-link:focus-visible {outline:3px solid #ffda86;outline-offset:4px}
 @media(hover:hover) and (prefers-reduced-motion:no-preference) {
-  .match-link img{transition:transform .35s}
-  .match-link:hover img{transform:scale(1.035)}
+  .match-link app-game-photo{transition:transform .35s}
+  .match-link:hover app-game-photo{transform:scale(1.035)}
   .match-link:hover strong{filter:brightness(1.12)}
 }
 @media(max-width:810px){
@@ -62,7 +62,7 @@ h1 {font-size:clamp(2.1rem,5.8vw,4.6rem);line-height:1.15;letter-spacing:-.045em
 .game-card.pitching {--accent:#77d5ff}
 .game-card.fielding {--accent:#73f3c4}
 .game-image {position:relative;aspect-ratio:1.14;overflow:hidden}
-.game-image img {width:100%;height:100%;object-fit:cover;object-position:center top;transition:transform .45s}
+.game-image app-game-photo {transition:transform .45s}
 .game-image::after {content:'';position:absolute;inset:0;background:linear-gradient(transparent 45%,#091d3320 54%,#091d33)}
 .game-copy {display:flex;flex-direction:column;flex:1;gap:.25rem;margin-top:-15%;padding:0 clamp(14px,1.55vw,24px);z-index:1}
 .role {position:absolute;top:12px;left:0;display:flex;align-items:center;gap:8px;line-height:1.35;
@@ -93,17 +93,15 @@ h1 {font-size:clamp(2.1rem,5.8vw,4.6rem);line-height:1.15;letter-spacing:-.045em
 .uniform-option.selected::after {position:absolute;right:6px;top:6px;content:'';width:13px;height:7px;transform:rotate(-45deg);border:2px solid #ffd079;border-width:0 0 2px 2px}
 .uniform-option:has(:focus-visible){outline:3px solid #fff;outline-offset:3px}
 .uniform-option input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
-.kit-swatch{grid-row:span 2;width:3rem;height:2.55rem;clip-path:polygon(27% 3%,41% 0,44% 11%,56% 11%,59% 0,73% 3%,100% 23%,88% 51%,76% 43%,76% 100%,24% 100%,24% 43%,12% 51%,0 23%);display:grid;place-items:center;background:#e9e5d8;color:#152c49;box-shadow:inset 0 0 10px #27395269}
-.kit-swatch[data-kit=classic-pinstripe]{color:#132544;background:linear-gradient(90deg,#172543 0 15%,transparent 15% 85%,#172543 85%),repeating-linear-gradient(90deg,#fbfcff 0 3px,#45587b 3px 4px)}
-.kit-swatch[data-kit=classic-pinstripe] svg{width:.85rem;height:.85rem;transform:translate(.35rem,-.02rem);overflow:visible}
-.kit-swatch[data-kit=gray-red]{color:#8b1726;background:linear-gradient(90deg,#a32036 0 24%,#cbd0d1 24% 76%,#a32036 76% 100%)}
-.kit-swatch span{font:bold 10px/1 Arial,sans-serif;padding:1px 2px;background:#ecebe3cc}
-.kit-swatch[data-kit=gray-red] span{font-size:8px;background:#e5e6e5cc}
+.kit-swatch {width:3.75rem;height:3.3rem;color:#152b4b;filter:drop-shadow(0 3px 3px #041123a8)}
+.kit-swatch .fabric {fill:#fffefa}
+.kit-swatch[data-kit=gray-red] {color:#9d1938}
+.kit-swatch[data-kit=gray-red] .fabric {fill:#d1d4d8}
 .kit-name{font-weight:700;font-size:clamp(.72rem,2.9vw,.86rem);line-height:1.3}
 .kit-detail{display:none}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
   .game-card:hover {border-color:var(--accent);transform:translateY(-4px)}
-  .game-card:hover img {transform:scale(1.04)}
+  .game-card:hover app-game-photo {transform:scale(1.04)}
   .uniform-option:hover,.rank-filters button:hover {border-color:#c8e7ff}
 }
 @media(max-width:810px){
@@ -116,8 +114,6 @@ h1 {font-size:clamp(2.1rem,5.8vw,4.6rem);line-height:1.15;letter-spacing:-.045em
   .game-grid {grid-template-columns:1fr;gap:10px}
   .game-card {display:grid;grid-template-columns:37% 1fr;min-height:clamp(124px,36vw,170px)}
   .game-image {aspect-ratio:auto;position:relative}
-  .game-image img {position:absolute;inset:0;object-position:46% 12%}
-  .fielding img {object-position:66% top}
   .game-image::after {background:linear-gradient(95deg,transparent 64%,#091d33),linear-gradient(transparent 65%,#091d33b5)}
   .role {top:auto;bottom:8px;font-size:12px;padding:3px 13px 3px 8px;gap:5px}
   .role span {font-size:10px;padding-left:5px}
@@ -130,7 +126,7 @@ h1 {font-size:clamp(2.1rem,5.8vw,4.6rem);line-height:1.15;letter-spacing:-.045em
   .game-play {font-size:.78rem;gap:4px}
   .game-play svg {height:13px}
   .uniform-option {min-height:86px;gap:6px}
-  .kit-swatch {width:2.6rem;height:2.25rem}
+  .kit-swatch {width:3.18rem;height:2.81rem}
   .section-label h2,.uniform-picker legend {font-size:1rem}
 }
 @media(max-width:355px){
@@ -140,4 +136,24 @@ h1 {font-size:clamp(2.1rem,5.8vw,4.6rem);line-height:1.15;letter-spacing:-.045em
   .game-footer,.game-description{font-size:.62rem}
   .game-play {font-size:.71rem}
   .game-card {min-height:112px}
+}
+
+
+.open-view,dialog button {display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  cursor:pointer;touch-action:manipulation;border:1px solid #6686a4;border-radius:7px;
+  background:#132c48;color:#edf6ff;min-height:40px;padding:0 12px}
+.open-view {font-family:inherit;font-weight:700;font-size:.83rem;margin:-7px 0}
+.open-view svg,dialog svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.open-view:hover,dialog button:hover {background:#2a5479}
+.open-view:focus-visible,dialog button:focus-visible {outline:3px solid white;outline-offset:2px}
+dialog {padding:0;margin:auto;width:min(730px,96vw);max-width:96vw;max-height:96dvh;
+  background:#0a1b31;color:white;border:1px solid #425f7c;border-radius:14px;overscroll-behavior:contain}
+dialog::backdrop {background:#010911d9}
+dialog header {display:flex;align-items:center;justify-content:space-between;padding:6px 8px 6px 16px}
+dialog h2 {font-size:1rem;font-weight:800;margin:0}
+dialog button {width:40px;padding:0;border-color:transparent;background:none}
+dialog p {padding:24px}
+@media (max-height:520px) and (orientation:landscape) {
+  dialog {width:min(850px,96vw)}
+  dialog header {padding-block:1px}
 }

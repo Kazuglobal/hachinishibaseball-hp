@@ -14,7 +14,7 @@ function save(key: string, value: string): void {
 
 @Injectable({ providedIn: 'root' })
 export class GameSettings {
-  readonly venue = signal<Venue>(load(PARK_KEY) === 'school' ? 'school' : 'night');
+  readonly venue = signal<Venue>(load(PARK_KEY) === 'night' ? 'night' : 'school');
   readonly sound = signal(load(SOUND_KEY) !== 'off');
 
   chooseVenue(value: Venue) {

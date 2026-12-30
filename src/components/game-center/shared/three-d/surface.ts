@@ -4,7 +4,7 @@ import { Joint } from './skeleton';
 export const enum Material {
   Kit, Pants, Navy, Trim, Gold, Skin, Lip, Hair, White, Leather, Lace, Palm,
   Boot, Helmet, Metal, Wood, Tape, Glove, Socks, Ball, Visor, Red, Uniform, Black,
-  Umpire, Pad, Eye, Seam, Rib, Wrist, Badge, Sleeve,
+  Umpire, Pad, Eye, Seam, Rib, Wrist, Cap, Sleeve, Upper, Collar,
 }
 
 export interface Geometry { vertices:Float32Array; indices:Uint16Array }

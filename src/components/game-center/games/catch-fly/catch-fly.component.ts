@@ -346,7 +346,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     } else {
       const ground = this.screenToGround(sx, sy);
       if (!ground) return;
-      const target = limitOutfield(ground.x, ground.z);
+      const target = limitOutfield(ground.x, ground.z,undefined,this.settings.venue());
       this.targetX = target.x; this.targetZ = target.z;
     }
     this.keys.clear();
@@ -442,7 +442,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     this.fvx = this.fvz = this.slowMotionT = this.screenShakeX = this.screenShakeY = 0;
     this.timeScale = 1;
 
-    const shot = this.match?.pending()?.shot ?? planFly(this.ballNumber(), this.fx, this.fz);
+    const shot = this.match?.pending()?.shot ?? planFly(this.ballNumber(), this.fx, this.fz,Math.random,this.settings.venue());
     if(this.match) this.flightT=.205;
     this.windSpeed.set(Math.round(shot.wind * 10) / 10);
     this.windDirDeg.set(Math.round(shot.dir * 180 / Math.PI));
@@ -566,7 +566,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
       const reachTop = 2.35 + jumpHeight;
       if (this.ballY >= 1.8 && this.ballY <= reachTop && dist < 2.1) {
         // フェンス際のジャンピングキャッチ
-        if (Math.hypot(this.ballX, this.ballZ) > fenceDistanceAt(this.ballSpray * 180 / Math.PI) - 6) return 'fence';
+        if (Math.hypot(this.ballX, this.ballZ) > fenceDistanceAt(this.ballSpray * 180 / Math.PI,this.settings.venue()) - 6) return 'fence';
         return 'jumping';
       }
       return null;
@@ -711,7 +711,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
       const p = this.diveT / this.DIVE_DURATION;
       if (p < 0.55) {
         const lunge = 6.0 * (1 - p / 0.55);
-        const next = limitOutfield(this.fx + this.diveDirX * lunge * dt, this.fz + this.diveDirZ * lunge * dt);
+        const next = limitOutfield(this.fx + this.diveDirX * lunge * dt, this.fz + this.diveDirZ * lunge * dt,undefined,this.settings.venue());
         this.runDistance += Math.hypot(next.x - this.fx, next.z - this.fz);
         this.fx = next.x; this.fz = next.z;
       }
@@ -743,7 +743,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
       }
     }
     const velocity = runVelocity(ix, iz, this.fvx, this.fvz, dt, auto);
-    const next = limitOutfield(this.fx + velocity.x * dt, this.fz + velocity.z * dt);
+    const next = limitOutfield(this.fx + velocity.x * dt, this.fz + velocity.z * dt,undefined,this.settings.venue());
     this.runDistance += Math.hypot(next.x - this.fx, next.z - this.fz);
     this.fvx = (next.x - this.fx) / dt; this.fvz = (next.z - this.fz) / dt;
     this.fx = next.x; this.fz = next.z;
@@ -852,7 +852,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
       const since=!ready && this.resolved ? this.resultClock-(slow?.65*Math.min(.9,this.resultClock):0) : null;
       const elapsed=since??0;
       const v=this.landingVelocity;
-      const flight=since!==null&&!caught ? looseBall(this.ballX,this.ballZ,v.x,v.z,elapsed)
+      const flight=since!==null&&!caught ? looseBall(this.ballX,this.ballZ,v.x,v.z,elapsed,this.settings.venue())
         : {x:this.ballX,y:this.ballY,z:this.ballZ};
       return outfieldStage(w,h,{
         x:this.camX,y:this.CAM_HEIGHT,z:this.camZ,focal:this.focal,horizon:this.horizonY,
@@ -952,7 +952,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   private drawBall(): void {
     if (this.resolved && this.plays().at(-1)?.caught) return;
     const v = this.landingVelocity;
-    const ball = this.resolved ? looseBall(this.ballX,this.ballZ,v.x,v.z,this.resultClock) :
+    const ball = this.resolved ? looseBall(this.ballX,this.ballZ,v.x,v.z,this.resultClock,this.settings.venue()) :
       {x:this.ballX,y:this.ballY,z:this.ballZ};
     const p = this.project(ball.x,ball.y,ball.z);
     if (this.resolved && p) {

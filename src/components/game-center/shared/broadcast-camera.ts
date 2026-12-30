@@ -63,7 +63,7 @@ export function fielderRoute(index:number, play:PlayResult, time:number) {
   const defender = DEFENSE[index];
   const out = play.outcome === 'out';
   const route = play.fielding;
-  const goal = out && route ? route.point.d : Math.min(play.distance, fenceDistanceAt(play.sprayAngleDeg)-1.6);
+  const goal = out && route ? route.point.d : Math.min(play.distance, fenceDistanceAt(play.sprayAngleDeg,play.venue)-1.6);
   const target = ballWorld(goal,play.sprayAngleDeg);
   const relay = relayLegs(play);
   const covering = relay.find(pass => pass.catcher===index);

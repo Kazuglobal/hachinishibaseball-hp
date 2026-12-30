@@ -750,14 +750,14 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
     }
 
     const speeds=this.match ? runningSpeeds(this.match.state()) : undefined;
-    const play = withRunners(resolveBattedBall(contact,this.contactRandom,speeds),
+    const play = withRunners(resolveBattedBall(contact,this.contactRandom,speeds,this.settings.venue()),
       this.match?.state().bases ?? [],this.match?.state().outs ?? 0,!!this.match,
       this.match ? runnerNumbers(this.match.state()) : undefined);
     play.delivery={
       view:'box',pitch:this.pitch,speed:this.pitchSpeedKmh,actual:{...this.pitchLocation},
       aim:{x:this.meetX(),y:this.meetY()},hands:{...this.handedness()},
       windupMs:this.windupMs,flightMs:this.pitchFlightMs,timingMs:timingErrorMs,
-      jersey:this.hitter()?.number ?? 8,photoPitcher:!this.match && this.uniform==='classic-pinstripe',
+      jersey:this.hitter()?.number ?? 8,
     };
     this.lastPlay.set(play);
     if (!this.reduceMotion) {
@@ -970,7 +970,7 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
     const play = this.lastPlay();
     if (this.flightTraj && play && now - this.flightStartMs >= BATTING.presentationMs) {
       const pos = drawFlight(c,w,h,play,this.flightFraction,this.park,this.settings.venue(),this.defenseKit,this.reduceMotion,this.uniform);
-      if (!this.clearedFence && play.outcome === 'homerun' && pos.distance > fenceDistanceAt(this.flightSpray)) {
+      if (!this.clearedFence && play.outcome === 'homerun' && pos.distance > fenceDistanceAt(this.flightSpray,play.venue)) {
         this.clearedFence = true;
         this.playSound(this.homerunSound);
         if (!this.reduceMotion) this.addFireworkParticles(pos.x,pos.y);
@@ -1005,7 +1005,6 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
       }:undefined,this.reduceMotion);
       if (!rendered) {
         const phase=state==='ready' ? 0 : deliveryPhase(now-this.pitchStartMs,this.windupMs);
-        const pitcherKit=this.match && this.uniform==='classic-pinstripe' ? 'classic' : this.uniform;
         const runner=runners?.[2]??0;
         if (!this.bgLayer) {
           useEquipment(c,this.park.image('player-gear'));
@@ -1026,7 +1025,7 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
         const runUp=FIELD.MOUND_TO_PLATE-RELEASE.z;
         const body=this.project(0,0,RELEASE.z+moundDeliveryDepth(phase,runUp));
         const plant=this.project(0,0,RELEASE.z+moundDeliveryDepth(FRONT_PLANT_PHASE,runUp));
-        drawPitcher(c,body,rubber,plant,phase,idle,hands.pitcher,pitcherKit);
+        drawPitcher(c,body,rubber,plant,phase,idle,hands.pitcher,this.defenseKit);
         const batterX=BATTER_X*handSign(hands.batter);
         const batter=this.project(batterX,0,0);
         drawBatter(c,batter.x,batter.y,batter.scale,frame,

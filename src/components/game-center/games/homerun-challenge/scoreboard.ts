@@ -61,7 +61,7 @@ export function scoreboard(state:MatchState|undefined,balls:number,strikes:numbe
 let lastPanel:{label:string;canvas:HTMLCanvasElement}|undefined;
 export function flightPanel(play:PlayResult,distance?:number) {
   const replay=distance===undefined;
-  const clear=!replay && play.outcome==='homerun' && distance>=fenceDistanceAt(play.sprayAngleDeg);
+  const clear=!replay && play.outcome==='homerun' && distance>=fenceDistanceAt(play.sprayAngleDeg,play.venue);
   const title=replay ? 'REPLAY' : clear ? 'HOME RUN' : 'IN PLAY';
   const value=clear ? play.distance+' m' : play.exitVelocityKmh+' km/h    '+
     (replay ? play.distance+' m' : play.launchAngleDeg+'°');

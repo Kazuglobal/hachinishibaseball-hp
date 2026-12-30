@@ -1,3 +1,4 @@
+import type { Venue } from './game-settings';
 import type { Handedness } from './handedness';
 import { BASE_PATH, fieldingHitChance, readDefense, type FieldingRoute } from './field-defense';
 
@@ -40,11 +41,15 @@ export const FIELD = {
   FOUL_ANGLE: 45,
 } as const;
 
+/** 学校の外野に掲げられた距離標。未指定は既存の試合・リプレイの寸法を保つ。 */
+export const SCHOOL_FIELD={...FIELD,FENCE_LINE:93,FENCE_CENTER:115} as const;
+
 /** 本塁のスプレー角からフェンスまでの距離（度: -45=左翼線, 0=中堅, +45=右翼線） */
-export function fenceDistanceAt(sprayAngleDeg: number): number {
+export function fenceDistanceAt(sprayAngleDeg: number, venue?: Venue): number {
+  const park = venue === 'school' ? SCHOOL_FIELD : FIELD;
   const t = Math.min(1, Math.abs(sprayAngleDeg) / FIELD.FOUL_ANGLE);
   // 中堅が最も深く、ラインに向かうほど浅くなる（実際の球場形状に近い曲線）
-  return FIELD.FENCE_CENTER - (FIELD.FENCE_CENTER - FIELD.FENCE_LINE) * Math.pow(t, 1.35);
+  return park.FENCE_CENTER - (park.FENCE_CENTER - park.FENCE_LINE) * Math.pow(t, 1.35);
 }
 
 // ====================================================================
@@ -480,10 +485,10 @@ export interface Delivery {
   flightMs:number;
   timingMs:number;
   jersey:number;
-  photoPitcher?:boolean;
 }
 
 export interface PlayResult {
+  venue?:Venue;
   delivery?:Delivery;
   backspin?:number;
   outcome: PlayOutcome;
@@ -506,8 +511,8 @@ export interface PlayResult {
 }
 
 /** フェンスの真上の1点を前後の軌跡サンプルから補間する。着地後の転がりは含めない。 */
-export function fenceCrossing(traj: BattedBallTrajectory, sprayAngleDeg: number) {
-  const d = fenceDistanceAt(sprayAngleDeg);
+export function fenceCrossing(traj: BattedBallTrajectory, sprayAngleDeg: number, venue?:Venue) {
+  const d = fenceDistanceAt(sprayAngleDeg,venue);
   const i = traj.path.findIndex(pt => pt.d >= d);
   if (i <= 0) return null;
   const a = traj.path[i - 1], b = traj.path[i];
@@ -516,18 +521,18 @@ export function fenceCrossing(traj: BattedBallTrajectory, sprayAngleDeg: number)
 }
 
 /** 打球のパラメータから打席結果を決定する */
-export function resolveBattedBall(contact: ContactResult, random: () => number = Math.random, runnerSpeeds?:readonly number[]): PlayResult {
+export function resolveBattedBall(contact: ContactResult, random: () => number = Math.random, runnerSpeeds?:readonly number[], venue?:Venue): PlayResult {
   const traj = simulateBattedBall(contact.exitVelocityKmh, contact.launchAngleDeg, contact.backspin);
   const battedType = classifyBattedBall(contact.launchAngleDeg);
   const barrel = isBarrel(contact.exitVelocityKmh, contact.launchAngleDeg);
 
   // ゴロは転がる距離を含めて「打球到達距離」として表示する
   const reportedDistance = battedType === 'ground'
-    ? Math.min(groundBallRoll(contact.exitVelocityKmh, traj.distance), fenceDistanceAt(contact.sprayAngleDeg)-.4)
+    ? Math.min(groundBallRoll(contact.exitVelocityKmh, traj.distance), fenceDistanceAt(contact.sprayAngleDeg,venue)-.4)
     : traj.distance;
 
   const base: Omit<PlayResult, 'outcome'> = {
-    battedType,runnerSpeeds,backspin:contact.backspin,
+    venue,battedType,runnerSpeeds,backspin:contact.backspin,
     exitVelocityKmh: contact.exitVelocityKmh,
     launchAngleDeg: contact.launchAngleDeg,
     sprayAngleDeg: contact.sprayAngleDeg,
@@ -543,8 +548,8 @@ export function resolveBattedBall(contact: ContactResult, random: () => number =
   }
 
   // 本塁打判定: フェンスまでの距離を越え、かつフェンスの高さをクリアしているか
-  const fence = fenceDistanceAt(contact.sprayAngleDeg);
-  const crossing = fenceCrossing(traj, contact.sprayAngleDeg);
+  const fence = fenceDistanceAt(contact.sprayAngleDeg,venue);
+  const crossing = fenceCrossing(traj, contact.sprayAngleDeg,venue);
   if (crossing) {
     if (crossing.h > FIELD.FENCE_HEIGHT) return { ...base, distance: Math.round(traj.distance), outcome: 'homerun' };
     // 最高到達点ではなく、フェンス位置における高さ。越え損ねた打球は壁直撃扱い。
@@ -675,6 +680,7 @@ export function batterSwingResult(
   speedKmh: number,
   anticipation = 0,
   batterSide: 1 | -1 = 1,
+  venue?: Venue,
 ): { kind: 'whiff' | 'foul' | 'inplay'; result?: PlayResult } {
   const dist = Math.max(Math.abs(location.x), Math.abs(location.y));
 
@@ -714,7 +720,7 @@ export function batterSwingResult(
   });
   if (contact.whiff) return { kind: 'foul' };
 
-  const result = resolveBattedBall({ ...contact, sprayAngleDeg: contact.sprayAngleDeg * batterSide });
+  const result = resolveBattedBall({ ...contact, sprayAngleDeg: contact.sprayAngleDeg * batterSide },Math.random,undefined,venue);
   if (result.outcome === 'foul') return { kind: 'foul' };
   return { kind: 'inplay', result };
 }

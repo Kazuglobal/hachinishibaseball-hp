@@ -10,8 +10,9 @@ main:focus {outline:none}
 .feature,.card,.history {border:1px solid #83b0da5e;background:linear-gradient(145deg,#132c49,#081b32);border-radius:10px;overflow:hidden;min-width:0;box-shadow:0 16px 40px #01091b2b}
 .feature{container-type:inline-size}
 .matchup{position:relative;background:#031225;overflow:hidden;aspect-ratio:2.35;isolation:isolate;border-bottom:2px solid #f2c06d}
-.matchup img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.matchup app-game-photo {z-index:-2}
 .matchup:before {position:absolute;content:'';inset:0;z-index:-1;background:linear-gradient(#0614222b,transparent 25%,transparent 72%,#061527a8)}
+.school .matchup:before{background:linear-gradient(90deg,transparent 14%,#08203b99 43% 57%,transparent 86%)}
 .center{position:absolute;inset:0;display:grid;align-content:center;text-align:center;justify-items:center;gap:5px;text-shadow:0 2px 8px #000a}
 .center p,.kicker {font:italic 900 clamp(9px,2cqw,14px) Arial,sans-serif;letter-spacing:.08em;color:#a9deff}
 .center strong{color:#ffda80;font:italic 900 clamp(26px,10cqw,76px)/1 Arial,sans-serif;letter-spacing:-.04em}
