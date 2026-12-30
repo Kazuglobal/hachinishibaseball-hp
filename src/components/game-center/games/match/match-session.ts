@@ -1,9 +1,9 @@
-import { computed, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { type PlayOutcome, type PlayResult } from '../../shared/baseball-physics';
 import { type FlightClip } from '../../shared/flight-replay.component';
 import { ParkCache } from '../../shared/stadium';
 import { opponentUniform } from './opponents';
-import { readUniformPreference } from '../../shared/uniform-preference';
+import { GameSettings } from '../../shared/game-settings';
 import {
   advanceHalf, appearance, completePlate, createMatch, matchSnapshot, playerAtBat,
   restoreMatch, teamName, type MatchOptions, type MatchState, type Side,
@@ -35,7 +35,8 @@ export class MatchSession {
   });
   readonly difficulty=computed(()=>this.state().options.level);
   readonly images=new ParkCache();
-  readonly userKit=readUniformPreference();
+  private readonly settings=inject(GameSettings);
+  get userKit() { return this.settings.uniform(); }
   get opponentKit() { return opponentUniform(this.state().options.opponent,this.userKit); }
   readonly pitchRead=computed(()=>({casual:-.21,standard:0,expert:.27})[this.difficulty()]);
   readonly meterSpeed=computed(()=>({casual:1.32,standard:1,expert:.84})[this.difficulty()]);

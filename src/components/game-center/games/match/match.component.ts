@@ -8,6 +8,7 @@ import { GameSettings } from '../../shared/game-settings';
 import { HandednessComponent } from '../../shared/handedness.component';
 import { readHandedness, type Hand } from '../../shared/handedness';
 import { KitViewerComponent } from '../../shared/kit-viewer.component';
+import { UniformPickerComponent } from '../../shared/uniform-picker.component';
 import { UniformShirtComponent } from '../../shared/uniform-shirt.component';
 import { VenuePickerComponent } from '../../shared/venue-picker.component';
 import { CatchFlyComponent } from '../catch-fly/catch-fly.component';
@@ -24,7 +25,7 @@ import { boxScore } from './lineup';
   standalone:true,
   selector:'app-baseball-match',
   providers:[MatchSession],
-  imports:[KitViewerComponent, UniformShirtComponent, OrderSheetComponent, GameBarComponent, GamePhotoComponent, VenuePickerComponent, HandednessComponent, LineScoreComponent,
+  imports:[KitViewerComponent, UniformPickerComponent, UniformShirtComponent, OrderSheetComponent, GameBarComponent, GamePhotoComponent, VenuePickerComponent, HandednessComponent, LineScoreComponent,
     FlightReplayComponent, RouterLink, HomerunChallengeComponent, StrikePitchingComponent, CatchFlyComponent],
   templateUrl:'./match.component.html',
   styleUrl:'./match.component.css',
@@ -41,13 +42,13 @@ export class MatchComponent {
     pitcher:readHandedness('pitching').pitcher, batter:readHandedness('homerun').batter,
     ...(this.game.resumePoint()?.options ?? {}),
   });
-  readonly opponents=OPPONENTS.map(team=>({...team,kit:opponentUniform(team.id,this.game.userKit)}));
+  readonly opponents=computed(()=>OPPONENTS.map(team=>({...team,kit:opponentUniform(team.id,this.game.userKit)})));
   readonly opponent=computed(()=>{
     const options=this.game.screen()==='lobby'?this.options():this.game.state().options;
-    return this.opponents.find(team=>team.id===options.opponent) ?? this.opponents[0];
+    return this.opponents().find(team=>team.id===options.opponent) ?? this.opponents()[0];
   });
   readonly savedOpponent=computed(()=>opponentFor(this.game.resumePoint()?.options.opponent).name);
-  readonly previewOpen=signal(false);
+  readonly previewOpen=signal<'home'|'opponent'|null>(null);
   readonly levels=[
     {id:'casual',label:'やさしい',hint:'打撃の判定は広め。投球メーターもゆっくり。'},
     {id:'standard',label:'標準',hint:'打撃と配球の両方が勝負。初球は直球。'},

@@ -94,12 +94,12 @@ test('3Dで胸章・帽子・ヘルメットと校舎を見て、選んだユニ
   await open.tap();
   await expect(screen).toHaveAttribute('data-renderer','webgl2');
   await expect(button('上半身')).toHaveAttribute('aria-pressed','true');
-  await expect(button('白×紺')).toHaveAttribute('aria-pressed','true');
+  await expect(button('ストライプ')).toHaveAttribute('aria-pressed','true');
   const first=await snapshot();
   await button('帽子').tap();
   await expect.poll(async()=>(await snapshot())!==first).toBe(true);
   const white=await snapshot();
-  await button('グレー×赤').tap();
+  await button('えんじ').tap();
   await expect.poll(async()=>(await snapshot())!==white).toBe(true);
   await button('打者').tap();
   await expect(button('ヘルメット')).toHaveAttribute('aria-pressed','true');
@@ -120,9 +120,9 @@ test('3Dで胸章・帽子・ヘルメットと校舎を見て、選んだユニ
   await expect.poll(()=>view.evaluate(el=>Math.max(el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight))).toBe(0);
   await page.keyboard.press('Escape');
   await expect(page.locator('app-kit-viewer')).toHaveCount(0);
-  await expect(page.getByRole('radio',{name:'グレー×赤'})).toBeChecked();
+  await expect(page.getByRole('radio',{name:'えんじ'})).toBeChecked();
   await open.tap();
-  await expect(button('グレー×赤')).toHaveAttribute('aria-pressed','true');
+  await expect(button('えんじ')).toHaveAttribute('aria-pressed','true');
   await button('閉じる').tap();
   await page.locator('a[href="/game/homerun"]').tap();
   await expect(page.locator('main canvas').first()).toHaveAttribute('data-renderer','webgl2');

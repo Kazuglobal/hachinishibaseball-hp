@@ -61,7 +61,7 @@ main[data-state="flying"] .swing {font-family:inherit;font-style:normal}
    .swing,.advance {min-height:47px}
 }
 @media(max-width:859px) and (min-height:521px) {
-  main[data-state=ready] .pitch-view {width:100%;max-height:clamp(208px,100svh - 420px,410px)}
+  main[data-state=ready] .pitch-view {width:100%;max-height:clamp(182px,100svh - 420px,410px)}
 }
 @media(max-width:859px) and (min-height:740px) {
   main[data-state=ready] .pitch-view {max-height:max(250px,100svh - 507px)}

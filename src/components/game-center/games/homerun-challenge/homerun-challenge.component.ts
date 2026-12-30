@@ -1,4 +1,4 @@
-import { opposingUniform, readUniformPreference } from '../../shared/uniform-preference';
+import { opposingUniform } from '../../shared/uniform-preference';
 import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
 import { Component, ChangeDetectionStrategy, signal, computed, inject, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, PLATFORM_ID, Inject, HostListener } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
@@ -13,6 +13,7 @@ import { MatchSession } from '../match/match-session';
 import { LineScoreComponent } from '../match/line-score.component';
 import { BasesComponent } from '../match/bases.component';
 import { GameBarComponent } from '../../shared/game-bar.component';
+import { UniformPickerComponent } from '../../shared/uniform-picker.component';
 import { VenuePickerComponent } from '../../shared/venue-picker.component';
 import { GameSettings } from '../../shared/game-settings';
 import { ParkImages, stitchedBall, strikeGrid } from '../../shared/stadium';
@@ -84,7 +85,7 @@ interface AtBatRecord {
 @Component({
   selector: 'app-homerun-challenge',
   standalone: true,
-  imports: [CommonModule, LineScoreComponent, BasesComponent, GameBarComponent, VenuePickerComponent, FlightReplayComponent, GameResultComponent, HandednessComponent],
+  imports: [CommonModule, LineScoreComponent, BasesComponent, GameBarComponent, UniformPickerComponent, VenuePickerComponent, FlightReplayComponent, GameResultComponent, HandednessComponent],
   templateUrl: './homerun-challenge.component.html',
   styleUrls: ['../../shared/match.css', './homerun-challenge.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -108,8 +109,8 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
   private seed = 0;
   private pitchRandom = randomStream(0);
   private contactRandom = randomStream(0);
-  private readonly uniform = this.match?.userKit ?? readUniformPreference();
-  private readonly defenseKit = this.match?.opponentKit ?? opposingUniform(this.uniform);
+  private get uniform() { return this.settings.uniform(); }
+  private get defenseKit() { return this.match?.opponentKit ?? opposingUniform(this.uniform); }
   private atBatStart = 0;
   readonly initialPitch = computed(() => this.pitchLog().length === 0 &&
     (!this.match || (this.match.offense().pitches===0 && this.match.difficulty()!=='expert')));
@@ -291,6 +292,11 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
     if (!this.reduceMotion) {
       this.stopPreview = stancePreview(this.canvasRef.nativeElement, now => this.drawGame(now-this.pausedDuration));
     }
+  }
+
+  refreshUniform(): void {
+    prepareFlight(this.ctx,this.park,this.uniform,this.defenseKit);
+    this.refreshPark(false);
   }
 
   refreshPark(background=true): void {

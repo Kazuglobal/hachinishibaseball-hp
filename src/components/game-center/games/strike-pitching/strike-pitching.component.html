@@ -41,6 +41,7 @@
             <p>球種とコースを選び、<b>球威と制球</b>を2回のタップで決めよう。3アウトで終了。</p>
           </div>
           <div class="setup">
+            @if (!match) { <app-uniform-picker (changed)="refreshUniform()" /> }
             <div>
               <h3 class="section-title">球場</h3>
               <app-venue-picker (venueChange)="refreshPark()" />

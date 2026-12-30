@@ -3,8 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { GameScoreService, GameType } from '../../services/game-score.service';
 import { SEOService } from '../../services/seo.service';
-import { UNIFORMS, readUniformPreference, saveUniformPreference, type HomeUniform } from './shared/uniform-preference';
-import { UniformShirtComponent } from './shared/uniform-shirt.component';
+import { UniformPickerComponent } from './shared/uniform-picker.component';
 import { OPPONENTS } from './games/match/opponents';
 import { GameSettings } from './shared/game-settings';
 import { GamePhotoComponent, type GamePhoto } from './shared/game-photo.component';
@@ -28,7 +27,7 @@ interface GameInfo {
 @Component({
   selector: 'app-game-center',
   standalone: true,
-  imports: [CommonModule, RouterLink, RankingBoardComponent, VenuePickerComponent, GamePhotoComponent, UniformShirtComponent, KitViewerComponent],
+  imports: [CommonModule, RouterLink, RankingBoardComponent, VenuePickerComponent, GamePhotoComponent, UniformPickerComponent, KitViewerComponent],
   templateUrl: './game-center.component.html',
   styleUrl: './game-center.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -41,15 +40,8 @@ export class GameCenterComponent implements OnInit {
 
   selectedRankingGame = signal<GameType>('homerun');
   readonly settings = inject(GameSettings);
-  readonly uniforms = UNIFORMS;
   readonly opponentCount = OPPONENTS.length;
   readonly previewOpen = signal<'park'|'pitcher'|null>(null);
-  readonly selectedUniform = signal<HomeUniform>(readUniformPreference());
-
-  selectUniform(id: HomeUniform): void {
-    saveUniformPreference(id);
-    this.selectedUniform.set(id);
-  }
 
   games: GameInfo[] = [
     {

@@ -41,6 +41,7 @@
             <p><b>黄色い輪</b>をタップすると走り出し、追いつけば自動で捕球します。</p>
           </div>
           <div class="setup">
+            @if (!match) { <app-uniform-picker (changed)="refreshUniform()" /> }
             <div>
               <h3 class="section-title">球場</h3>
               <app-venue-picker (venueChange)="refreshPark()" />

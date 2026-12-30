@@ -1,4 +1,4 @@
-import { opposingUniform, readUniformPreference } from '../../shared/uniform-preference';
+import { opposingUniform } from '../../shared/uniform-preference';
 import { Component, ChangeDetectionStrategy, signal, computed, inject, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, PLATFORM_ID, Inject, HostListener } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FlightReplayComponent, type FlightClip } from '../../shared/flight-replay.component';
@@ -14,6 +14,7 @@ import { useEquipment } from '../../shared/player-art';
 import { MatchSession } from '../match/match-session';
 import { LineScoreComponent } from '../match/line-score.component';
 import { GameBarComponent } from '../../shared/game-bar.component';
+import { UniformPickerComponent } from '../../shared/uniform-picker.component';
 import { VenuePickerComponent } from '../../shared/venue-picker.component';
 import { GameSettings } from '../../shared/game-settings';
 import { ParkImages, stitchedBall, strikeGrid } from '../../shared/stadium';
@@ -86,7 +87,7 @@ interface PitchRecord {
 @Component({
   selector: 'app-strike-pitching',
   standalone: true,
-  imports: [CommonModule, LineScoreComponent, GameBarComponent, VenuePickerComponent, FlightReplayComponent, GameResultComponent, HandednessComponent],
+  imports: [CommonModule, LineScoreComponent, GameBarComponent, UniformPickerComponent, VenuePickerComponent, FlightReplayComponent, GameResultComponent, HandednessComponent],
   templateUrl: './strike-pitching.component.html',
   styleUrls: ['../../shared/match.css', './strike-pitching.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -106,8 +107,8 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   private resizeHandler?: () => void;
   private resizeObserver?: ResizeObserver;
   private jobs: { at: number; run: () => void }[] = [];
-  readonly uniform = this.match?.userKit ?? readUniformPreference();
-  private readonly battingKit = this.match?.opponentKit ?? opposingUniform(this.uniform);
+  get uniform() { return this.settings.uniform(); }
+  private get battingKit() { return this.match?.opponentKit ?? opposingUniform(this.uniform); }
   readonly paused = signal(false);
   readonly inPlay = signal(false);
   private pausedAt = 0;
@@ -1234,6 +1235,12 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
     new PitchScene(field).stadium(image.naturalWidth ? image : undefined, venue,
       venue !== 'school' ? this.park.image('ballpark-clay') : undefined);
     return stadium;
+  }
+
+  refreshUniform(): void {
+    this.scene = undefined;
+    prepareFlight(this.ctx,this.park,this.uniform,this.battingKit);
+    this.refreshPark(false);
   }
 
   refreshPark(background=true): void {

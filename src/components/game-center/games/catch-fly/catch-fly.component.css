@@ -41,7 +41,10 @@
   .guide {display:none}
 }
 @media(max-width:859px) and (max-height:739px) and (min-height:521px){
-  main[data-state=ready] .screen {width:100%;max-height:max(265px,100svh - 325px)}
+  main[data-state=ready] .screen {width:100%;max-height:max(236px,100svh - 347px)}
+}
+@media(max-width:859px) and (min-height:740px) {
+  main[data-state=ready] .screen {width:100%;max-height:max(286px,100svh - 434px)}
 }
 @media (max-height:720px){.guide{display:none}.actions button{min-height:50px}}
 @media (max-height:565px){.live h2{font-size:14px}.tracking div{padding:5px 0}.actions button{font-size:14px}}

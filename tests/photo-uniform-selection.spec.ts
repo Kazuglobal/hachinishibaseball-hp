@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { withoutWebGL } from './canvas-fallback';
 
 for(const renderer of ['canvas','webgl2']) {
-  test('白×紺を320pxで選び、再読込と投打・守備への移動後も選択を保持する '+renderer, async ({page}) => {
+  test('ストライプを320pxで選び、再読込と投打・守備への移動後も選択を保持する '+renderer, async ({page}) => {
     if(renderer==='canvas') await withoutWebGL(page);
     else await page.addInitScript(()=>{
       // The 3D uniform uses a fabric shader. Observe the setting on each
@@ -28,7 +28,7 @@ for(const renderer of ['canvas','webgl2']) {
     page.on('pageerror', e=>errors.push(e.message));
     await page.goto('/game');
     const group=page.getByRole('group',{name:'ユニフォーム'});
-    const label='白×紺';
+    const label='ストライプ';
     await expect(group.getByRole('radio')).toHaveCount(3);
     await expect(group.getByText('白ストライプ',{exact:true})).toHaveCount(0);
     await expect(group.getByText(/写真モデル/)).toHaveCount(0);
@@ -61,17 +61,17 @@ for(const renderer of ['canvas','webgl2']) {
   });
 }
 
-test('廃止した白ストライプの保存値を白×紺へ引き継ぐ',async ({page})=>{
+test('旧pinstripeの保存値をストライプへ引き継ぐ',async ({page})=>{
   await page.addInitScript(()=>{
     const key='hachinishi.game.uniform.v1';
     if(!localStorage.getItem(key)) localStorage.setItem(key,'pinstripe');
   });
   await page.goto('/game');
   const group=page.getByRole('group',{name:'ユニフォーム'});
-  await expect(group.getByRole('radio',{name:'白×紺',exact:true})).toBeChecked();
+  await expect(group.getByRole('radio',{name:'ストライプ',exact:true})).toBeChecked();
   expect(await page.evaluate(()=>localStorage.getItem('hachinishi.game.uniform.v1'))).toBe('classic-pinstripe');
   await page.reload();
-  await expect(group.getByRole('radio',{name:'白×紺',exact:true})).toBeChecked();
+  await expect(group.getByRole('radio',{name:'ストライプ',exact:true})).toBeChecked();
 });
 
 

@@ -14,7 +14,7 @@
             <section class="matchup" [attr.aria-label]="'八戸西 対 '+opponent().name">
               <app-game-photo shot="matchup" />
               <!-- A separate image per team prevents a slow request from leaving the previous pitcher visible. -->
-              @for (team of opponents; track team.id) {
+              @for (team of opponents(); track team.id) {
                 @if (team.id!=='minato' && team.id===opponent().id) {
                   <div class="portrait" aria-hidden="true">
                     <app-uniform-shirt [kit]="team.kit" />
@@ -31,17 +31,18 @@
               </div>
             </section>
             @if (setup) {
+              <app-uniform-picker mode="match" (preview)="preview.showModal();previewOpen.set('home')" />
               <section class="opponents" aria-labelledby="opponents-title">
                 <div class="controls">
                   <h2 id="opponents-title">対戦相手</h2>
                   <button type="button" class="inspect" aria-haspopup="dialog" aria-label="ユニフォームを3Dで見る"
-                    (click)="preview.showModal();previewOpen.set(true)">
+                    (click)="preview.showModal();previewOpen.set('opponent')">
                     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>
-                    ユニフォームを3Dで見る
+                    3Dで見る
                   </button>
                 </div>
                 <div class="teams">
-                  @for (team of opponents;track team.id) {
+                  @for (team of opponents();track team.id) {
                     <button type="button" [attr.aria-pressed]="opponent().id===team.id" (click)="selectOpponent(team.id)">
                       <app-uniform-shirt [kit]="team.kit" />
                       <span>{{team.name}}</span>
@@ -50,18 +51,20 @@
                 </div>
                 <p>3アウトで攻守交代。最終回が同点なら引き分けです。</p>
               </section>
-              <dialog #preview aria-labelledby="uniform-title" (close)="previewOpen.set(false)">
+              <dialog #preview aria-labelledby="uniform-title" (close)="previewOpen.set(null)">
                 <header>
-                  <h2 id="uniform-title">{{opponent().name}}のユニフォーム</h2>
+                  <h2 id="uniform-title">{{previewOpen()==='home'?'八戸西':opponent().name}}のユニフォーム</h2>
                   <button type="button" aria-label="閉じる" (click)="preview.close()">
                     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg>
                   </button>
                 </header>
                 @defer (when previewOpen()) {
                   @if (previewOpen()) {
-                    <app-kit-viewer [opponentView]="true" [kit]="opponent().kit">
+                    <app-kit-viewer [opponentView]="previewOpen()==='opponent'"
+                      [kit]="previewOpen()==='home' ? settings.uniform() : opponent().kit"
+                      (picked)="settings.chooseUniform($event)">
                       <div class="pick" role="group" aria-label="対戦相手">
-                        @for (team of opponents;track team.id) {
+                        @for (team of opponents();track team.id) {
                           <button type="button" [attr.aria-pressed]="opponent().id===team.id"
                             (click)="selectOpponent(team.id)">{{team.name}}</button>
                         }

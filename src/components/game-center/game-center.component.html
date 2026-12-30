@@ -17,6 +17,8 @@
       </div>
     </header>
 
+    <app-uniform-picker mode="center" (preview)="preview.showModal(); previewOpen.set('pitcher')" />
+
     <a routerLink="/game/match" class="match-link" aria-label="対CPU戦　八戸西の対戦相手を選んで試合へ">
       <app-game-photo shot="matchup" />
       <div>
@@ -49,25 +51,6 @@
       }
     </section>
     <div class="clubhouse-lower">
-    <fieldset class="uniform-picker" aria-labelledby="uniform-title">
-      <legend><span id="uniform-title">ユニフォーム</span>
-        <button class="open-view" type="button" aria-haspopup="dialog" (click)="preview.showModal(); previewOpen.set('pitcher')">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>3Dで見る
-        </button>
-      </legend>
-      <div class="uniform-options">
-        @for (kit of uniforms; track kit.id) {
-          <label class="uniform-option" [class.selected]="selectedUniform() === kit.id">
-            <input type="radio" name="baseball-uniform" [value]="kit.id"
-              [checked]="selectedUniform() === kit.id" (change)="selectUniform(kit.id)"
-              [attr.aria-label]="kit.name">
-            <app-uniform-shirt class="kit-swatch" [kit]="kit.id" />
-            <span class="kit-name">{{kit.name}}</span>
-            <span class="kit-detail">{{kit.description}}</span>
-          </label>
-        }
-      </div>
-    </fieldset>
     <dialog #preview aria-labelledby="view-title" (close)="previewOpen.set(null)">
       <header>
         <h2 id="view-title">ユニフォーム・球場</h2>
@@ -77,7 +60,7 @@
       </header>
       @defer (when previewOpen()) {
         @if (previewOpen()) {
-          <app-kit-viewer [startPark]="previewOpen() === 'park'" [kit]="selectedUniform()" (picked)="selectUniform($event)" />
+          <app-kit-viewer [startPark]="previewOpen() === 'park'" [kit]="settings.uniform()" (picked)="settings.chooseUniform($event)" />
         }
       } @loading {
         <p role="status">3Dモデルを読み込んでいます…</p>

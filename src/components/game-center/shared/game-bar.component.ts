@@ -38,7 +38,7 @@ import { GameSettings } from './game-settings';
     button{justify-self:end;justify-content:end;font:bold 12px Arial,sans-serif;gap:7px;touch-action:manipulation}
     button[aria-pressed=true] svg{color:#83dbff}
     svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-    h1{font-size:clamp(.84rem,4.28vw,1.48rem);font-weight:900;line-height:1.15;letter-spacing:.025em;transform:skewX(-7deg);color:white}
+    h1{font-size:clamp(.84rem,4.55cqw,1.48rem);font-weight:900;line-height:1.15;letter-spacing:.025em;transform:skewX(-7deg);color:white}
     a:focus-visible,button:focus-visible{outline:3px solid #ffdf87;outline-offset:1px}
     /* In short landscapes the score is limited to the field's width. */
     .versus {display:flex;align-items:center;gap:clamp(4px,1.65cqw,16px);font-size:clamp(11px,3.9cqw,22px);transform:none}

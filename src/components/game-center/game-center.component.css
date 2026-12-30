@@ -82,33 +82,22 @@ h1 {font-size:clamp(2.1rem,5.8vw,4.6rem);line-height:1.15;letter-spacing:-.045em
 .game-footer strong {font:bold italic 1.22rem Arial,sans-serif;color:#fff;margin-left:3px}
 .game-play {font-size:.96rem;color:var(--accent);display:inline-flex;align-items:center;font-weight:900;gap:7px}
 .game-play svg {height:17px}
-.clubhouse-lower {display:grid;grid-template-columns:1.1fr 1fr;gap:clamp(24px,4vw,62px);margin-top:clamp(28px,3.5vw,48px)}
-.section-label,.uniform-picker legend{display:flex;align-items:center;justify-content:space-between;padding:0;width:100%;margin:0 0 16px}
-.section-label h2,.uniform-picker legend {color:#fff;font-size:1.14rem;font-weight:800}
+.clubhouse-lower {max-width:700px;margin:clamp(28px,3.5vw,48px) auto 0}
+app-uniform-picker {margin-bottom:clamp(12px,2vw,24px)}
+.section-label{display:flex;align-items:center;justify-content:space-between;padding:0;width:100%;margin:0 0 16px}
+.section-label h2 {color:#fff;font-size:1.14rem;font-weight:800}
 .section-label span{font-size:.8rem;color:#b1c8e4}
 .rank-filters {display:flex;gap:6px}
 .rank-filters button {flex:1;min-height:44px;border:1px solid #8bacc750;border-radius:5px;color:#caddf2;background:#102640;font-size:.9rem;font-weight:700}
 .rank-filters button[aria-pressed=true] {background:#164679;color:white;border-color:#72c4ff}
 .return-link{display:table;margin:1.5rem auto 0;padding:.8rem;color:#d5e7fa;font-weight:700;font-size:.87rem}
 .game-card:focus-visible,.rank-filters button:focus-visible,.return-link:focus-visible {outline:3px solid #ffdb91;outline-offset:4px}
-.uniform-picker {align-self:start;min-inline-size:0}
-.uniform-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.uniform-option {position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;
-  min-height:122px;border:1px solid #89acd048;border-radius:7px;background:#102640;color:#d6e5f5;cursor:pointer}
-.uniform-option.selected {background:linear-gradient(0deg,#1b3b60,#0d243f);border-color:#ffd079;color:#ffdc98}
-.uniform-option.selected::after {position:absolute;right:6px;top:6px;content:'';width:13px;height:7px;transform:rotate(-45deg);border:2px solid #ffd079;border-width:0 0 2px 2px}
-.uniform-option:has(:focus-visible){outline:3px solid #fff;outline-offset:3px}
-.uniform-option input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
-.kit-swatch {width:3.75rem;height:3.3rem}
-.kit-name{font-weight:700;font-size:clamp(.72rem,2.9vw,.86rem);line-height:1.3}
-.kit-detail{display:none}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
   .game-card:hover {border-color:var(--accent);transform:translateY(-4px)}
   .game-card:hover app-game-photo {transform:scale(1.04)}
-  .uniform-option:hover,.rank-filters button:hover {border-color:#c8e7ff}
+  .rank-filters button:hover {border-color:#c8e7ff}
 }
 @media(max-width:810px){
-  .clubhouse-lower {grid-template-columns:minmax(0,1fr)}
   .clubhouse-shell {max-width:570px}
   .clubhouse-hero {flex-direction:column;align-items:flex-start;gap:14px;padding:24px 0 18px}
   .clubhouse::before {height:265px;background-position:75% 0}
@@ -128,9 +117,7 @@ h1 {font-size:clamp(2.1rem,5.8vw,4.6rem);line-height:1.15;letter-spacing:-.045em
   .game-footer strong {font-size:1rem}
   .game-play {font-size:.78rem;gap:4px}
   .game-play svg {height:13px}
-  .uniform-option {min-height:86px;gap:6px}
-  .kit-swatch {width:3.18rem;height:2.81rem}
-  .section-label h2,.uniform-picker legend {font-size:1rem}
+  .section-label h2 {font-size:1rem}
 }
 @media(max-width:355px){
   .game-copy {padding-right:5px}
@@ -142,13 +129,12 @@ h1 {font-size:clamp(2.1rem,5.8vw,4.6rem);line-height:1.15;letter-spacing:-.045em
 }
 
 
-.open-view,dialog button {display:inline-flex;align-items:center;justify-content:center;gap:6px;
+dialog button {display:inline-flex;align-items:center;justify-content:center;gap:6px;
   cursor:pointer;touch-action:manipulation;border:1px solid #6686a4;border-radius:7px;
   background:#132c48;color:#edf6ff;min-height:40px;padding:0 12px}
-.open-view {font-family:inherit;font-weight:700;font-size:.83rem;margin:-7px 0}
-.open-view svg,dialog svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
-.open-view:hover,dialog button:hover {background:#2a5479}
-.open-view:focus-visible,dialog button:focus-visible {outline:3px solid white;outline-offset:2px}
+dialog svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+dialog button:hover {background:#2a5479}
+dialog button:focus-visible {outline:3px solid white;outline-offset:2px}
 dialog {padding:0;margin:auto;width:min(730px,96vw);max-width:96vw;max-height:96dvh;
   background:#0a1b31;color:white;border:1px solid #425f7c;border-radius:14px;overscroll-behavior:contain}
 dialog::backdrop {background:#010911d9}

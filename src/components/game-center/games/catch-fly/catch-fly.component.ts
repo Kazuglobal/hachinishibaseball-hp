@@ -3,6 +3,7 @@ import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { MatchSession } from '../match/match-session';
 import { LineScoreComponent } from '../match/line-score.component';
 import { GameBarComponent } from '../../shared/game-bar.component';
+import { UniformPickerComponent } from '../../shared/uniform-picker.component';
 import { VenuePickerComponent } from '../../shared/venue-picker.component';
 import { GameSettings } from '../../shared/game-settings';
 import { ParkImages, stitchedBall } from '../../shared/stadium';
@@ -21,7 +22,6 @@ import { CATCH, fieldingCue, looseBall, limitOutfield, planFly, runVelocity, sam
 import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
 import { releaseStage, renderStage } from '../../shared/three-d/stage';
 import { facing, outfieldStage } from '../../shared/three-d/outfield';
-import { readUniformPreference } from '../../shared/uniform-preference';
 import { FIELDER_ATLAS, SHEET_WIDTH, paintFielderSprite, paintPark, paintPlayer } from './catch-art';
 
 type GameState = 'ready' | 'flight' | 'result' | 'gameover';
@@ -45,7 +45,7 @@ interface PlayRecord {
 @Component({
   selector: 'app-catch-fly',
   standalone: true,
-  imports: [CommonModule, LineScoreComponent, GameBarComponent, VenuePickerComponent, GameResultComponent],
+  imports: [CommonModule, LineScoreComponent, GameBarComponent, UniformPickerComponent, VenuePickerComponent, GameResultComponent],
   templateUrl: './catch-fly.component.html',
   styleUrls: ['../../shared/match.css', './catch-fly.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -70,7 +70,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   private nextTrail = 0;
   private reduced = false;
   private hitSound?: HTMLAudioElement;
-  private readonly uniform = this.match?.userKit ?? readUniformPreference();
+  private get uniform() { return this.settings.uniform(); }
   private fielderAtlas?: HTMLImageElement;
 
 
@@ -837,6 +837,12 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     this.drawParticles();
     ctx.restore();
     this.drawHud();
+  }
+
+  refreshUniform(): void {
+    if (this.fielderAtlas) this.fielderAtlas.onload = null;
+    this.fielderAtlas = undefined;
+    this.refreshPark();
   }
 
   refreshPark(): void {

@@ -15,31 +15,39 @@ export type GamePhoto='matchup'|'hitter'|'pitcher'|'fielder';
       [attr.fetchpriority]="wide()?'high':'auto'">
     <svg aria-hidden="true" focusable="false" [attr.viewBox]="wide()?'0 0 2172 724':'0 0 1254 1254'"
       preserveAspectRatio="xMidYMin slice">
-      @switch(shot()){
-        @case ('matchup'){
-          <path class="shell" [attr.d]="mark" transform="matrix(5.75 .36 1.31 7.46 480 113)"/>
+      @if (shot()==='hitter') {
+        <path class="shell" [attr.d]="mark" transform="matrix(6.66 -1.02 1.84 6.93 681 105)"/>
+      }
+      @if (enji()) {
+        @if (wide()) {
+          <path class="cap" [attr.d]="mark" transform="matrix(5.5 -.3 -1.5 6.5 1788 104)"/>
         }
-        @case ('hitter'){
-          <path class="shell" [attr.d]="mark" transform="matrix(6.66 -1.02 1.84 6.93 681 105)"/>
-          <clipPath id="hitter-cloth">
-            <path d="M496 524H643L614 552 569 605 531 664 517 693H496Z"/>
-          </clipPath>
-          <g clip-path="url(#hitter-cloth)">
-            <path class="jersey" [attr.d]="mark" transform="matrix(10.9 -1 -1.6 13 620 644)"/>
-          </g>
-        }
-        @case ('pitcher'){
-          <path class="cap" [attr.d]="mark" transform="matrix(7.5 0 0 6.16 629 66)"/>
-          <clipPath id="pitcher-cloth">
-            <path d="M500 470H813V575L743 580 699 598 659 636 627 687 605 742 595 870H500Z"/>
-          </clipPath>
-          <g clip-path="url(#pitcher-cloth)">
-            <path class="jersey" [attr.d]="mark" transform="matrix(13 1.33 -3.6 14.25 681 664)"/>
-          </g>
-        }
-        @case ('fielder'){
-          <path class="cap" [attr.d]="mark" transform="matrix(3.78 -1.93 1.76 2.61 563 308)"/>
-          <path class="jersey" [attr.d]="mark" transform="matrix(10.86 -2.3 .13 12.13 620 777)"/>
+      } @else {
+        @switch(shot()){
+          @case ('matchup'){
+            <path class="shell" [attr.d]="mark" transform="matrix(5.75 .36 1.31 7.46 480 113)"/>
+          }
+          @case ('hitter'){
+            <clipPath id="hitter-cloth">
+              <path d="M496 524H643L614 552 569 605 531 664 517 693H496Z"/>
+            </clipPath>
+            <g clip-path="url(#hitter-cloth)">
+              <path class="jersey" [attr.d]="mark" transform="matrix(10.9 -1 -1.6 13 620 644)"/>
+            </g>
+          }
+          @case ('pitcher'){
+            <path class="cap" [attr.d]="mark" transform="matrix(7.5 0 0 6.16 629 66)"/>
+            <clipPath id="pitcher-cloth">
+              <path d="M500 470H813V575L743 580 699 598 659 636 627 687 605 742 595 870H500Z"/>
+            </clipPath>
+            <g clip-path="url(#pitcher-cloth)">
+              <path class="jersey" [attr.d]="mark" transform="matrix(13 1.33 -3.6 14.25 681 664)"/>
+            </g>
+          }
+          @case ('fielder'){
+            <path class="cap" [attr.d]="mark" transform="matrix(3.78 -1.93 1.76 2.61 563 308)"/>
+            <path class="jersey" [attr.d]="mark" transform="matrix(10.86 -2.3 .13 12.13 620 777)"/>
+          }
         }
       }
     </svg>
@@ -58,6 +66,8 @@ export class GamePhotoComponent {
   private readonly settings=inject(GameSettings);
   readonly school=computed(()=>this.settings.venue()==='school');
   readonly wide=computed(()=>this.shot()==='matchup');
-  readonly file=computed(()=>'assets/images/game/'+(this.school()?'school-':'koshien-')+this.shot()+'.webp');
+  readonly enji=computed(()=>this.settings.uniform()==='gray-red');
+  readonly file=computed(()=>'assets/images/game/'+(this.school()?'school-':'koshien-')+
+    this.shot()+(this.enji()?'-enji':'')+'.webp');
   readonly mark=CLASSIC_PINSTRIPE_MARK;
 }
