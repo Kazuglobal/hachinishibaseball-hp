@@ -4,10 +4,12 @@ import { camera, fieldTarget } from './camera';
 import type { Stage } from './device';
 import { Joint } from './skeleton';
 import { sub, unit, type V } from './space';
+import { chasePose } from './outfield';
 import { swing } from './swing';
 import { delivery3D, windup } from './windup';
 
-export type Subject = 'pitcher' | 'batter' | 'park';
+export type PlayerSubject = 'pitcher' | 'batter' | 'fielder';
+export type Subject = PlayerSubject | 'park';
 export type Detail = 'full' | 'chest' | 'head';
 
 /** Use the same rig and embroidery as play. Orbit a selected joint so
@@ -26,7 +28,10 @@ export function kitView(w:number,h:number,uniform:UniformId,subject:Subject,deta
   const pitching=subject==='pitcher';
   const crown=detail==='head',full=detail==='full';
   const frame=full? -1280 : crown? -910 : 0;
-  const rig=pitching ? windup(delivery3D(crown?-460:-182),0)
+  const rig=subject==='fielder' ? chasePose({
+    x:0,z:64,yaw:Math.PI,run:0,distance:0,jump:-1,dive:-1,
+    ball:[0,1,0],time:0,toCatch:0,since:null,caught:false,ready:true,
+  }) : pitching ? windup(delivery3D(crown?-460:-182),0)
     : swing(battingFrame(frame,frame,130),fieldTarget('box',{x:0,y:.81}),0);
   const point=rig.bones[crown?Joint.Head:Joint.Chest];
   const [x,y,z]=point.p;

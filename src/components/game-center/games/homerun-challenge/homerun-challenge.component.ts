@@ -79,7 +79,7 @@ interface AtBatRecord {
   exitVelocityKmh: number;
   launchAngleDeg: number;
   barrel: boolean;
-  play?: PlayResult;
+  clip?: FlightClip;
 }
 
 @Component({
@@ -155,8 +155,7 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
   score = signal(0);
   atBatResults = signal<AtBatRecord[]>([]);
   pitchLog = signal<PitchRecord[]>([]);
-  readonly clips = computed(() => this.atBatResults().flatMap((rec,i): FlightClip[] =>
-    rec.play ? [{play:rec.play,label:(i+1)+'打席目',uniform:this.defenseKit,battingKit:this.uniform}] : []));
+  readonly clips = computed(() => this.atBatResults().flatMap(rec => rec.clip ? [rec.clip] : []));
   readonly lastPitches = computed(() => [...this.pitchLog()].reverse());
 
   /** 打球データ（トラッキング表示用） */
@@ -296,7 +295,7 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
 
   refreshUniform(): void {
     prepareFlight(this.ctx,this.park,this.uniform,this.defenseKit);
-    this.refreshPark(false);
+    if (this.gameState() !== 'gameover') this.refreshPark(false);
   }
 
   refreshPark(background=true): void {
@@ -897,7 +896,9 @@ export class HomerunChallengeComponent implements OnInit, AfterViewInit, OnDestr
       exitVelocityKmh: play?.exitVelocityKmh ?? 0,
       launchAngleDeg: play?.launchAngleDeg ?? 0,
       barrel: play?.barrel ?? false,
-      play: play?.trajectory && play.outcome !== 'foul' ? play : undefined,
+      clip: play?.trajectory && play.outcome !== 'foul' ? {
+        play, label: (r.length+1)+'打席目', uniform:this.defenseKit, battingKit:this.uniform,
+      } : undefined,
     }]);
 
     if (outcome === 'out' || outcome === 'strikeout') {

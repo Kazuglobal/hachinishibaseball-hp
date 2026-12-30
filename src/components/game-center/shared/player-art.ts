@@ -236,6 +236,7 @@ function batterHelmetFront(c:C,p:BatPose,kit:Kit,mirrored:boolean) {
   line(c,'#14203294',.92,'M-8 -12.6 L-7.1 -10 M7.7 -12.5 L7.1 -9.8 M-6 -14 L-5.6 -12 M5.8 -13.9 L5.5 -12');
   line(c,'#d4e8fd68',.46,'M-9 -12.7 L-8.2 -10.4 M7 -12.6 L6.2 -10');
   if(kit.rival)capBadge(c,kit.rival,0,-10,!mirrored);
+  else if(kit===photoStripe)photoBadge(c,0,-10,.55,.58,'#ffedcd',!mirrored);
   else fill(c,'#fff3da','M-3.1 -7.2 V-12.4 H-1.34 L0 -10.25 L1.45 -12.4 H3 V-7.2 H1.56 V-10 L0 -8 L-1.6 -10 V-7.2Z');
   c.restore();
   c.save();c.translate(side*10.6,-4+2.9*pitch);c.rotate(.13*side);c.scale(1-.16*side,1);
@@ -246,7 +247,7 @@ function batterHelmetFront(c:C,p:BatPose,kit:Kit,mirrored:boolean) {
   c.restore(); c.restore();
 }
 
-function portrait(c:C,p:BatPose,s:number,kit:Kit,dir:number,mirrored:boolean) {
+function portrait(c:C,p:BatPose,s:number,uniform:Kit,dir:number,mirrored:boolean) {
   const detail=p.detail;
   const tone=detail ? batterSkin : skin;
   const chin = add(p.head,-2*s*dir,5*s);
@@ -256,8 +257,10 @@ function portrait(c:C,p:BatPose,s:number,kit:Kit,dir:number,mirrored:boolean) {
   c.restore();
   c.save(); c.translate(...p.neck);
   c.rotate(Math.atan2(p.neck[0]-p.hip[0],p.hip[1]-p.neck[1])); c.scale(s,s);
-  neckline(c,kit);
+  neckline(c,uniform);
   c.restore();
+  // Both batting views use the same navy helmet. Only the field cap is red.
+  const kit=uniform===scarlet ? photoStripe : uniform;
   c.save(); c.translate(...p.head); c.rotate(p.headTilt); c.scale(s*dir,s);
   if(!detail) {
     batterHelmetFront(c,p,kit,mirrored);
@@ -292,11 +295,9 @@ function portrait(c:C,p:BatPose,s:number,kit:Kit,dir:number,mirrored:boolean) {
   c.translate(3.12*turn,-.53*turn); c.scale(1-.09*turn,1);
   const fitted=accessory(c,0);
   if(fitted) {
-    line(c,kit===scarlet?photoStripe.trim:kit.trim,.89,'M-.2 8 Q1.7 11.4 6.4 12.1');
+    line(c,kit.trim,.89,'M-.2 8 Q1.7 11.4 6.4 12.1');
   } else {
-    // The grey/red kit has a navy batting helmet, but keeps the red field cap.
-    const helmetColors = kit===scarlet ? photoStripe.cap : kit.cap;
-    fill(c,ramp(c,-3,-16,-8,7,helmetColors),crown);
+    fill(c,ramp(c,-3,-16,-8,7,kit.cap),crown);
     const reflected=c.createRadialGradient(-5,-12,1,-5,-12,14);
     reflected.addColorStop(0,'#b3c6d66b'); reflected.addColorStop(1,'#a9c5d400');
     fill(c,reflected,crown);
@@ -304,18 +305,18 @@ function portrait(c:C,p:BatPose,s:number,kit:Kit,dir:number,mirrored:boolean) {
     surfaceGrain(c,crown,-17,-18,34,28,.15);
     line(c,'#021428aa',1.2,'M-9 -7 L-6 -7 M-8 -4.6 L-5 -4.6 M-7 -2.4 L-5 -2.5');
     oval(c,'#9bb6cf55',-1,3.4,2.33,2.9,.16); oval(c,'#081423',-1,3.1,1.63,2.3,.16);
-    line(c,kit===scarlet?photoStripe.trim:kit.trim,.8,'M-1 9 Q1.7 11.4 6.4 12.1');
+    line(c,kit.trim,.8,'M-1 9 Q1.7 11.4 6.4 12.1');
   }
   if (kit.rival)capBadge(c,kit.rival,7.85,-9.7,mirrored);
-  else if (kit===photoStripe || kit===scarlet) {
+  else if (kit===photoStripe) {
     c.save(); c.clip(path(crown));
     photoBadge(c,7.85,-9.7,.52,.58,'#ffedcd',mirrored);
     oval(c,'#0c1322',3.36,-14,.81,.51);
     oval(c,'#0c1322',9.17,-13.41,.72,.46);
     c.restore();
   }
-  if(!fitted) fill(c,kit===scarlet?'#172339':kit.trim,'M5 -5.8 Q11 -7 18 -4 Q19 -2 16 -2.4 L7 -3.3Z');
-  if(!fitted) line(c,kit===scarlet?'#70809a':kit.accent,.66,'M7 -5.5 Q13 -5.7 17.8 -3.7');
+  if(!fitted) fill(c,kit.trim,'M5 -5.8 Q11 -7 18 -4 Q19 -2 16 -2.4 L7 -3.3Z');
+  if(!fitted) line(c,kit.accent,.66,'M7 -5.5 Q13 -5.7 17.8 -3.7');
   c.restore();
 }
 

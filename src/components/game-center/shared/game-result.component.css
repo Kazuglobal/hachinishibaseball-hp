@@ -102,6 +102,7 @@
 .rank-btn:disabled {filter:saturate(.5);cursor:progress}
 .rank-confirmation {margin-top:3.5cqw;padding:3.4cqw;border:1px solid #5dcd8b;border-radius:3cqw;background:#0a3324;text-align:center;color:#caffe0;font-weight:750}
 .rank-confirmation span {display:block;font-size:1.3em}
+.result-actions app-uniform-picker {margin-top:3cqw}
 .secondary-actions {display:grid;grid-template-columns:1fr 1fr;gap:3cqw;margin-top:3cqw;}
 .secondary-actions button,.secondary-actions a {height:10.45cqw;font-size:3.65cqw;border-radius:3.45cqw;border-color:#9bd9f1aa;}
 .secondary-actions svg {width:5.55cqw;height:5.55cqw;flex:none}

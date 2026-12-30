@@ -81,7 +81,7 @@ interface PitchRecord {
   pitch: PitchType;
   speedKmh: number;
   judge: string;
-  play?: PlayResult;
+  clip?: FlightClip;
 }
 
 @Component({
@@ -178,8 +178,7 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
   private reducedMotion = false;
   private now = 0;
   readonly distanceFromAim = signal(0);
-  readonly clips = computed(() => this.pitchLog().flatMap((rec,i): FlightClip[] =>
-    rec.play ? [{play:rec.play,label:(i+1)+'球目',uniform:this.uniform,battingKit:this.battingKit}] : []));
+  readonly clips = computed(() => this.pitchLog().flatMap(rec => rec.clip ? [rec.clip] : []));
   readonly lastPitches = computed(() => this.pitchLog().slice().reverse());
   readonly soundOn = this.settings.sound;
   readonly step = computed(() => {
@@ -863,7 +862,9 @@ export class StrikePitchingComponent implements OnInit, AfterViewInit, OnDestroy
       pitch: this.selectedPitchType(),
       speedKmh: this.currentSpeed(),
       judge: judgeLabel,
-      play: this.contact && this.contact !== 'foul' ? this.contact : undefined,
+      clip: this.contact && this.contact !== 'foul' ? {
+        play:this.contact, label:(log.length+1)+'球目', uniform:this.uniform, battingKit:this.battingKit,
+      } : undefined,
     }]);
   }
 

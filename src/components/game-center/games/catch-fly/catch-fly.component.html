@@ -23,6 +23,7 @@
           @if (paused()) {
             <div class="veil">
               <b>PAUSED</b>
+              @if (!match) { <app-uniform-picker mode="pause" (changed)="refreshUniform()" /> }
               <button type="button" class="launch" (click)="togglePause()">プレーを再開</button>
             </div>
           } @else if(showResult()) {
@@ -41,7 +42,7 @@
             <p><b>黄色い輪</b>をタップすると走り出し、追いつけば自動で捕球します。</p>
           </div>
           <div class="setup">
-            @if (!match) { <app-uniform-picker (changed)="refreshUniform()" /> }
+            @if (!match) { <app-uniform-picker subject="fielder" (changed)="refreshUniform()" /> }
             <div>
               <h3 class="section-title">球場</h3>
               <app-venue-picker (venueChange)="refreshPark()" />
@@ -113,6 +114,6 @@
       {label:'最大連続',value:maxCombo(),icon:'flame'}]"
     stripLabel="走行距離" [stripValue]="totalRunDistance()" stripUnit="m"
     [(nickname)]="nickname" [saving]="rankingSaving()" [saved]="scoreSaved()"
-    [rank]="savedRank()" [error]="nicknameError()" (registerScore)="saveScore()" (restart)="startGame()">
+    [rank]="savedRank()" [error]="nicknameError()" (registerScore)="saveScore()" (uniformChange)="refreshUniform()" (restart)="startGame()">
   </app-game-result>
 }

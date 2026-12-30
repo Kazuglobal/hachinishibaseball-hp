@@ -1,4 +1,4 @@
-@if (!unavailable()) {
+@if (!unavailable() && !drill()) {
   <div class="tabs" role="group" aria-label="表示する対象">
     @for (view of views; track view[0]) {
       @if (!opponentView() || view[0] !== 'park') {
@@ -11,7 +11,7 @@
 <div class="stage" [hidden]="unavailable()">
   <canvas #screen role="img"
     [attr.aria-label]="(subject() === 'park' ? (venue() === 'school' ? '学校グラウンド' : '甲子園　' + stadiumView()) :
-      (subject() === 'pitcher' ? '投手' : '打者') + 'のユニフォーム') + '　回転角 ' + degrees() + '度'"
+      (subject() === 'pitcher' ? '投手' : subject() === 'fielder' ? '野手' : '打者') + 'のユニフォーム') + '　回転角 ' + degrees() + '度'"
     (pointerdown)="start($event)" (pointermove)="move($event)" (lostpointercapture)="stop($event)"></canvas>
   <button type="button" aria-label="左に回転" (click)="spin(-30)">
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>
@@ -21,7 +21,7 @@
   </button>
 </div>
 @if (unavailable()) {
-  <p role="status">この端末では3D表示を利用できません。試合は2Dで遊べます。</p>
+  <p role="status">この端末では3D表示を利用できません。{{ drill() ? '閉じてユニフォームを選ぶと、2Dで遊べます。' : '試合は2Dで遊べます。' }}</p>
 } @else {
   <div class="hint">
     <span>左右にドラッグで回転</span>
@@ -48,7 +48,7 @@
       <button type="button" [attr.aria-pressed]="detail() === 'full'" (click)="focus(subject(), 'full')">全身</button>
       <button type="button" [attr.aria-pressed]="detail() === 'chest'" (click)="focus(subject(), 'chest')">上半身</button>
       <button type="button" [attr.aria-pressed]="detail() === 'head'" (click)="focus(subject(), 'head')">
-        {{ subject() === 'pitcher' ? '帽子' : 'ヘルメット' }}
+        {{ subject() === 'batter' ? 'ヘルメット' : '帽子' }}
       </button>
     </div>
     @if (opponentView()) {

@@ -41,6 +41,16 @@ for(const [label,kit,shader,venue] of [
     await expect(rival).toHaveAttribute('aria-pressed','true');
     await expect(page.locator('.matchup app-game-photo img')).toHaveAttribute('src',
       'assets/images/game/'+venue+'-matchup'+(kit==='gray-red'?'-enji':'')+'.webp');
+    if(kit==='gray-red') {
+      // The shirt and the helmet must share the same centred cover crop.
+      const plate=page.locator('.matchup app-game-photo img');
+      await expect.poll(()=>plate.evaluate(img=>{
+        const host=img.parentElement!.getBoundingClientRect();
+        const actual=img.getBoundingClientRect();
+        return Math.abs(actual.width-Math.max(host.width,3*host.height))<1 &&
+          Math.abs(actual.height-actual.width/3)<1 && Math.abs(actual.left+actual.right-host.left-host.right)<1;
+      })).toBe(true);
+    }
     expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBe(kit);
     if(kit==='classic-pinstripe') await page.getByRole('button',{name:/後攻/}).tap();
     for(const action of ['.launch','.resume']) {
@@ -86,6 +96,14 @@ test('球場ごとの対戦・打撃・投球・守備の絵を八戸西のユ�
       await expect.poll(()=>pictures.evaluateAll((images:HTMLImageElement[])=>
         images.map(img=>img.complete && img.naturalWidth ? img.currentSrc.split('/').pop() : null)
       )).toEqual(['matchup','hitter','pitcher','fielder'].map(shot=>park+'-'+shot+suffix+'.webp'));
+      const banner=page.locator('.match-link app-game-photo');
+      await expect(banner.locator('.shell')).toHaveCount(1);
+      if(suffix) {
+        await expect(banner).toHaveCSS('background-image',new RegExp(park+'-matchup\\.webp'));
+        await expect(banner.locator('img')).toHaveCSS('clip-path',/^polygon/);
+      } else {
+        await expect(banner.locator('img')).toHaveCSS('clip-path','none');
+      }
     }
   }
 });

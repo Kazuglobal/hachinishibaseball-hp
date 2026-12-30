@@ -5,7 +5,7 @@ import {
 import { GameSettings } from './game-settings';
 import { ParkImages } from './stadium';
 import { UNIFORMS, type HomeUniform, type UniformId } from './uniform-preference';
-import { kitView, type Subject, type Detail } from './three-d/kit-view';
+import { kitView, type Subject, type Detail, type PlayerSubject } from './three-d/kit-view';
 import { releaseStage, renderStage } from './three-d/stage';
 import { KOSHIEN_VIEWS, koshienView, type KoshienView } from './three-d/koshien-view';
 import { wrapDegrees } from './three-d/camera';
@@ -26,6 +26,7 @@ export class KitViewerComponent implements AfterViewInit, OnDestroy {
     ['pitcher','投手'],['batter','打者'],['park','グラウンド'],
   ] as const;
   readonly startPark=input(false);
+  readonly drill=input<PlayerSubject>();
   readonly opponentView=input(false);
   readonly stadiumViews=KOSHIEN_VIEWS;
   readonly stadiumView=signal<KoshienView>('本塁');
@@ -49,7 +50,9 @@ export class KitViewerComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnInit() {
-    if(this.startPark())this.focus('park');
+    const player=this.drill();
+    if(player)this.focus(player,'full');
+    else if(this.startPark())this.focus('park');
   }
 
   ngAfterViewInit() {

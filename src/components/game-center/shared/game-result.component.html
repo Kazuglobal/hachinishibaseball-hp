@@ -79,6 +79,7 @@
     } @else {
       <div class="rank-confirmation" role="status">クラウドに保存しました<span>@if (rank > 0) { 共有ランキング {{rank | number}}位 } @else { 共有ランキング TOP 10 圏外 }</span></div>
     }
+    <app-uniform-picker mode="restart" (changed)="uniformChange.emit()" />
     <div class="secondary-actions">
       <button class="again" type="button" (click)="restart.emit()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 8A9 9 0 0 0 4 7L2 11m0-6v6h6m-4 5a9 9 0 0 0 16 1l2-4m0 6v-6h-6"/></svg>

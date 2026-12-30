@@ -48,8 +48,15 @@ for(const [game,selector,stat] of scenes) {
       game,nickname:'ファン07',score:2049,runId:expect.stringMatching(/^[0-9a-f-]{36}$/),
     }]);
     await expect(page.getByRole('link',{name:/記念ボール寄付の詳細/})).toBeVisible();
+    const next = page.getByRole('group',{name:'次のプレイのユニフォーム'});
+    await next.getByText('えんじ',{exact:true}).tap();
+    await expect(next.getByRole('radio',{name:'えんじ'})).toBeChecked();
+    await expect(page.getByTestId('final-score')).toHaveText('2,049');
+    expect(rankingRequests).toHaveLength(1);
     await page.getByRole('button',{name:'もう一度'}).tap();
     await expect(page.locator('app-game-result')).toHaveCount(0);
+    await page.getByRole('button',{name:'一時停止',exact:true}).tap();
+    await expect(page.getByRole('radio',{name:'えんじ'})).toBeChecked();
   });
 }
 test('320pxでも得点は切れず、5桁とスクロールを維持',async({page})=>{

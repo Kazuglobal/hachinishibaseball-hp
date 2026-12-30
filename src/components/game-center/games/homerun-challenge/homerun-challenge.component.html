@@ -27,6 +27,7 @@
           @if (paused()) {
             <div class="veil">
               <b>PAUSED</b>
+              @if (!match) { <app-uniform-picker mode="pause" (changed)="refreshUniform()" /> }
               <app-flight-replay [clips]="match ? match.clips() : clips()" [latest]="true" />
               <button type="button" class="launch" (click)="togglePause()">プレーを再開</button>
             </div>
@@ -49,7 +50,7 @@
             <p>白い輪が<b>黄色の輪</b>に重なる瞬間に振ろう。枠の外の球は見送ってもOK。</p>
           </div>
           <div class="setup">
-            @if (!match) { <app-uniform-picker (changed)="refreshUniform()" /> }
+            @if (!match) { <app-uniform-picker subject="batter" (changed)="refreshUniform()" /> }
             <div>
               <h3 class="section-title">球場</h3>
               <app-venue-picker (venueChange)="refreshPark()" />
@@ -179,7 +180,7 @@
       {label:'本塁打',value:homerunCount(),icon:'flame'}]"
     stripLabel="最長飛距離" [stripValue]="maxDistance()" stripUnit="m"
     [(nickname)]="nickname" [saving]="rankingSaving()" [saved]="scoreSaved()"
-    [rank]="savedRank()" [error]="nicknameError()" (registerScore)="saveScore()"
+    [rank]="savedRank()" [error]="nicknameError()" (registerScore)="saveScore()" (uniformChange)="refreshUniform()"
     (restart)="startGame()" [replay]="true" (repeat)="startGame(true)">
     <app-flight-replay highlight [clips]="clips()" />
     <p summary>最速打球 {{maxExitVelocity()}} km/h</p>

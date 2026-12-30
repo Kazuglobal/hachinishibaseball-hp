@@ -1,6 +1,7 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, EventEmitter, inject, Input, Output } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { UniformPickerComponent } from './uniform-picker.component';
 import { GameSettings } from './game-settings';
 import { GameSupportComponent } from './game-support.component';
 
@@ -15,7 +16,7 @@ export interface ResultStat {
 @Component({
   selector: 'app-game-result',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, GameSupportComponent],
+  imports: [DecimalPipe, RouterLink, GameSupportComponent, UniformPickerComponent],
   templateUrl: './game-result.component.html',
   styleUrl: './game-result.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,6 +37,7 @@ export class GameResultComponent {
   @Input() replay = false;
   @Output() readonly nicknameChange = new EventEmitter<string>();
   @Output() readonly registerScore = new EventEmitter<void>();
+  @Output() readonly uniformChange = new EventEmitter<void>();
   @Output() readonly restart = new EventEmitter<void>();
   @Output() readonly repeat = new EventEmitter<void>();
 
