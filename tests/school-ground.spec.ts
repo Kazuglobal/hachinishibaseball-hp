@@ -138,3 +138,47 @@ test('3Dを使えない端末でもプレビューを閉じて2Dで遊べる',as
   await page.locator('a[href="/game/pitching"]').tap();
   await expect(page.locator('main canvas').first()).toHaveAttribute('data-renderer','canvas');
 });
+
+test('外野の画像は寸法が判明しても読み込み完了までGPUに送らず、完了時に一度だけ描画する',async({page})=>{
+  let resume!:()=>void;
+  const pending=new Promise<void>(resolve=>{resume=resolve;});
+  await page.route('**/school-wings.webp',async route=>{
+    await pending;
+    await route.continue();
+  });
+  await page.addInitScript(()=>{
+    // Image headers can report a size while the compressed body is in flight.
+    const image=HTMLImageElement.prototype;
+    const isWings=(img:HTMLImageElement)=>img.src.endsWith('/school-wings.webp');
+    for(const [key,size] of Object.entries({naturalWidth:2048,naturalHeight:758})){
+      const original=Object.getOwnPropertyDescriptor(image,key)!.get!;
+      Object.defineProperty(image,key,{get(this:HTMLImageElement){
+        return isWings(this)&&!this.complete ? size : original.call(this);
+      }});
+    }
+    const uploads:boolean[]=[];
+    Object.assign(window,{uploads});
+    const gl=WebGL2RenderingContext.prototype;
+    const original=gl.texImage2D;
+    gl.texImage2D=function(this:WebGL2RenderingContext,...args:unknown[]){
+      const source=args[5];
+      if(source instanceof HTMLImageElement && isWings(source))uploads.push(source.complete);
+      return Reflect.apply(original,this,args);
+    };
+  });
+  const uploads=()=>page.evaluate(()=>(window as unknown as {uploads:boolean[]}).uploads);
+  await page.goto('/game');
+  const view=page.getByRole('dialog');
+  try {
+    await page.getByRole('button',{name:'3Dで見る'}).tap();
+    await expect(view.locator('canvas')).toHaveAttribute('data-renderer','webgl2');
+    await view.getByRole('button',{name:'グラウンド'}).tap();
+    expect(await uploads()).toEqual([]);
+  } finally {
+    resume();
+  }
+  await expect.poll(uploads).toEqual([true]);
+  await view.getByRole('button',{name:'右翼'}).tap();
+  await expect(view.locator('canvas')).toHaveAttribute('aria-label',/回転角 44度/);
+  expect(await uploads()).toEqual([true]);
+});

@@ -195,7 +195,10 @@ export class Device {
       this.images.set(slot,hit);
     }
     gl.bindTexture(gl.TEXTURE_2D,hit.texture);
-    if(!source || hit.source===source || ('naturalWidth' in source && !source.naturalWidth))return;
+    if(!source || hit.source===source)return;
+    // A WebP header exposes the size before WebGL can read its pixels.
+    // ParkImages requests another frame on load. Keep the slot retryable.
+    if('complete' in source && (!source.complete || !source.naturalWidth || !source.naturalHeight))return;
     this.picture(source,slot===9);
     hit.source=source;
     if(this.plate)this.plate.key=undefined;
