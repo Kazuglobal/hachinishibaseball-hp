@@ -1,14 +1,15 @@
 import { clamp, FIELD, fenceDistanceAt, type PlayResult } from './baseball-physics';
+import { fieldStage, renderStage } from './three-d/stage';
 import { BALLPARK_LIGHT } from './ballpark-light.generated';
 import { DEFENSE } from './field-defense';
 import { BAGS, runnerRoute, sequenceFrame } from './relay';
 import { flightView, fielderRoute, sprayLabel } from './broadcast-camera';
 import { type Venue } from './game-settings';
 import { flightPanel, outfieldStand } from '../games/homerun-challenge/scoreboard';
-import { type ParkImages, drawInfield, standLayout, stands, stitchedBall, vignette, wash } from './stadium';
+import { type ParkImages, drawInfield, fieldPanorama, standLayout, stands, stitchedBall, vignette, wash } from './stadium';
 import { defenderFrame, extendedGlove, positionNumbers, runnerFrame } from './diamond-poses';
 import { DIAMOND_WIDTH, drawAthlete } from './diamond-art';
-import type { UniformId } from './uniform-preference';
+import { opposingUniform, type UniformId } from './uniform-preference';
 
 type Ctx = CanvasRenderingContext2D;
 type View = ReturnType<typeof flightView>;
@@ -28,8 +29,37 @@ function oval(c:Ctx,p:Point,rx:number,ry:number,color:string) {
   c.beginPath(); c.ellipse(p.x,p.y,rx,ry,0,0,tau); c.fillStyle=color; c.fill();
 }
 
+const LABEL_FONT='bold 13px sans-serif';
+const DISTANCE_FONT='italic 900 26px Arial';
+const SEGMENTS=18;
+const trailInk=Array.from({length:SEGMENTS},(_,i)=>{
+  const t=(i+.5)/SEGMENTS,hot=clamp((t-.6)/.4,0,1);
+  return 'rgba(255,'+Math.round(207+41*hot)+','+Math.round(101+115*hot)+','+t+')';
+});
+
+// Rasterize the translucent HUD once. Compiling three new gradient
+// variations on the first live field frame can stall the GPU for a cut.
+let overlays:{banner:HTMLCanvasElement;halo:HTMLCanvasElement}|undefined;
+function flightPaint() {
+  if(overlays)return overlays;
+  const sheet=(w:number,h:number)=>{
+    const image=document.createElement('canvas');
+    image.width=w;image.height=h;
+    return image.getContext('2d',{willReadFrequently:true})!;
+  };
+  const banner=sheet(2,116),halo=sheet(80,80);
+  banner.fillStyle=wash(banner,0,116,'#041428ed','#061b307e','#0b224000');
+  banner.fillRect(0,0,2,116);
+  const light=halo.createRadialGradient(40,40,1,40,40,40);
+  light.addColorStop(0,'#fffabbca');light.addColorStop(1,'#fbb54400');
+  oval(halo,{x:40,y:40},40,40,'#f9c6671a');
+  halo.fillStyle=light;
+  halo.fillRect(0,0,80,80);
+  return overlays={banner:banner.canvas,halo:halo.canvas};
+}
+
 let noise: HTMLCanvasElement | undefined;
-function grain(c:Ctx,w:number,h:number) {
+function fieldGrain() {
   if (!noise) {
     noise = document.createElement('canvas');
     noise.width = noise.height = 256;
@@ -44,7 +74,29 @@ function grain(c:Ctx,w:number,h:number) {
     }
     n.putImageData(pixels,0,0);
   }
-  c.fillStyle=c.createPattern(noise,'repeat')!;
+  return noise;
+}
+
+/** Prepare the first cut while the player is choosing a pitch or batting
+ * stance. The call is idempotent inside a match and never gates input. */
+export function prepareFlight(ctx:Ctx,images:ParkImages,uniform:UniformId) {
+  flightPaint();
+  if(ctx.canvas.dataset.renderer==='canvas') {
+    outfieldAtlas(images,uniform);
+    outfieldAtlas(images,opposingUniform(uniform));
+    fieldGrain();
+  }
+  ctx.save();
+  ctx.font=LABEL_FONT;
+  // Resolve both HUD fonts before the camera follows the first hit.
+  ctx.measureText('左中間・中堅・右翼　132 km/h　30°');
+  ctx.font=DISTANCE_FONT;
+  ctx.measureText('0123456789 m');
+  ctx.restore();
+}
+
+function grain(c:Ctx,w:number,h:number) {
+  c.fillStyle=c.createPattern(fieldGrain(),'repeat')!;
   c.fillRect(0,0,w,h);
 }
 
@@ -95,7 +147,7 @@ function drawDiamond(c:Ctx, w:number, h:number, view:View, venue:Venue, sky:HTML
   } else {
     c.fillStyle=wash(c,0,wallBase.y,'#4982b9','#a2cced','#ebefe3');
     c.fillRect(0,0,w,h);
-    if(sky.naturalWidth) c.drawImage(sky,-w*(.25+lead*.35),0,w*1.5,wallBase.y+1);
+    if(sky.naturalWidth) c.drawImage(fieldPanorama(sky),-w*(.25+lead*.35),0,w*1.5,wallBase.y+1);
   }
   // The edge segments continue around foul territory, so shots down either line
   // still have a complete ground plane at long zoom.
@@ -183,14 +235,13 @@ function telemetry(c:Ctx, view:View, play:PlayResult, w:number, h:number, progre
   const width=w/scale;
   const distance = Math.round(view.point.d);
   const crossed = play.outcome==='homerun' && view.point.d>fenceDistanceAt(play.sprayAngleDeg);
-  const banner=wash(c,0,58,'#041428ed','#061b307e','#0b224000');
-  c.fillStyle=banner;c.fillRect(0,0,width,58);
+  c.drawImage(flightPaint().banner,0,0,width,58);
   c.textBaseline='middle';c.textAlign='left';c.fillStyle='#f3faff';
-  c.font='bold 13px sans-serif';
+  c.font=LABEL_FONT;
   c.fillText(sprayLabel(play.sprayAngleDeg),13,20);
   c.textAlign='right';c.fillStyle='#cbeeff';
   c.fillText(play.exitVelocityKmh+' km/h   '+play.launchAngleDeg+'°',width-13,20);
-  c.textAlign='center';c.font='italic 900 26px Arial';c.fillStyle='#ffda7e';
+  c.textAlign='center';c.font=DISTANCE_FONT;c.fillStyle='#ffda7e';
   c.fillText(distance+' m',width*.47,22);
   const end=play.outcome==='out' && play.fielding && (progress>.94 || view.action.leg);
   if ((crossed || end) && progress < 1) {
@@ -201,7 +252,7 @@ function telemetry(c:Ctx, view:View, play:PlayResult, w:number, h:number, progre
     strip.addColorStop(.7,'#07172fdf');strip.addColorStop(1,'#06224b00');
     c.fillStyle=strip;c.fillRect(0,y-17,width,36);
     c.fillStyle=accent;
-    c.font=crossed?'italic 900 26px Arial':'bold 16px sans-serif';
+    c.font=crossed?DISTANCE_FONT:'bold 16px sans-serif';
     const pass=view.action.leg;
     const label=!pass ? DEFENSE[play.fielding?.index ?? 0].position+' が捕球'
       : pass.carry ? '一塁ベースへ' : pass.bag===2 ? '二塁送球' : '一塁送球';
@@ -226,38 +277,55 @@ export function drawFlight(c:Ctx, w:number, h:number, play:PlayResult, fraction:
   venue:Venue, uniform:UniformId, reduced=false, battingKit?:UniformId) {
   const view = flightView(play,fraction,w,h,reduced);
   c.save();
-  drawDiamond(c,w,h,view,venue,images.view(venue,'outfield'),play,reduced);
-  const runners = battingKit ?? (uniform === 'gray-red' ? 'classic' : 'gray-red');
-  players(c,view,play,w,h,outfieldAtlas(images,uniform),outfieldAtlas(images,runners));
+  const runners = battingKit ?? opposingUniform(uniform);
+  const rendered=renderStage(c,w,h,images,venue,()=>fieldStage(w,h,view,play,uniform,runners,reduced,
+    flightPanel(play,view.point.d)));
+  if(!rendered) {
+    drawDiamond(c,w,h,view,venue,images.view(venue,'outfield'),play,reduced);
+    players(c,view,play,w,h,outfieldAtlas(images,uniform),outfieldAtlas(images,runners));
+  } else {
+    // Preserve the tracking marks above occupied bases on the broadcast shot.
+    c.fillStyle='#fff1b1';
+    for(let i=0;i<4;i++) {
+      if(i>0 && !play.basesBefore?.[i-1])continue;
+      const route=runnerRoute(play,i,view.action.time);
+      if(route.retired)continue;
+      const {x,y}=view.project(route.x,route.z,1.98);
+      c.beginPath();c.moveTo(x,y);c.lineTo(x+3,y-5);c.lineTo(x-3,y-5);c.fill();
+    }
+  }
   const {radial,point}=view;
-  const ball=view.action.leg ? onThrow(view,view.action) : view.ball;
+  const ball=view.action.leg && !rendered ? onThrow(view,view.action) : view.ball;
   const shadow=view.project(view.action.target.x,view.action.target.z);
   const radius=clamp(2.6+w*.004,4,7);
   if ((!view.action.leg || view.action.thrown) && point.d<fenceDistanceAt(play.sprayAngleDeg)) {
     oval(c,shadow,radius*.93,radius*.36,'#06102988');
   }
   if (!reduced && fraction>0 && fraction<1 && (!view.action.leg || view.action.thrown)) {
-    const tail:Point[]=[];
     const start=Math.max(0,fraction-(view.action.leg ? .084 : .26));
-    for(let i=0;i<=18;i++){
-      const v=sequenceFrame(play,start+(fraction-start)*i/18);
-      tail.push(onThrow(view,v));
+    // Fade by elapsed time along the arc, including at the top of a
+    // pop-up where two samples can project onto the same screen point.
+    c.lineWidth=clamp(h/180,1.6,3.6);
+    let previous:Point|undefined;
+    for(let i=0;i<=SEGMENTS;i++){
+      const v=i===SEGMENTS ? view.action : sequenceFrame(play,start+(fraction-start)*i/SEGMENTS);
+      const current=rendered?view.project(v.target.x,v.target.z,v.altitude):onThrow(view,v);
+      if(previous){
+        c.strokeStyle=trailInk[i-1];
+        c.beginPath();
+        c.moveTo(previous.x,previous.y);
+        c.lineTo(current.x,current.y);
+        c.stroke();
+      }
+      previous=current;
     }
-    const ribbon = c.createLinearGradient(tail[0].x,tail[0].y,ball.x,ball.y);
-    ribbon.addColorStop(0,'#ffdd8400');
-    ribbon.addColorStop(.6,'#ffcf65a0');
-    ribbon.addColorStop(1,'#fff8d8');
-    path(c,tail,ribbon,clamp(h/180,1.6,3.6));
   }
   const behindWall = play.outcome==='homerun' && point.d>fenceDistanceAt(play.sprayAngleDeg)
     && ball.y > radial(fenceDistanceAt(play.sprayAngleDeg),play.sprayAngleDeg,FIELD.FENCE_HEIGHT).y - radius;
   if (!behindWall && (!view.action.leg || view.action.thrown) && (fraction<1 || play.outcome!=='out')) {
-    const glow=c.createRadialGradient(ball.x,ball.y,.5,ball.x,ball.y,radius*3);
-    glow.addColorStop(0,'#fffabbca'); glow.addColorStop(1,'#fbb54400');
-    oval(c,ball,radius*3,radius*3,'#f9c6671a');
-    c.fillStyle=glow;c.fillRect(ball.x-radius*3,ball.y-radius*3,radius*6,radius*6);
+    c.drawImage(flightPaint().halo,ball.x-radius*3,ball.y-radius*3,radius*6,radius*6);
     const light=BALLPARK_LIGHT.fielding;
-    stitchedBall(c,ball.x,ball.y,radius,reduced ? 0 : view.action.time*13,light.ball,light.keyX,true);
+    if(!rendered)stitchedBall(c,ball.x,ball.y,radius,reduced ? 0 : view.action.time*13,light.ball,light.keyX,true);
   }
   telemetry(c,view,play,w,h,fraction);
   c.restore();

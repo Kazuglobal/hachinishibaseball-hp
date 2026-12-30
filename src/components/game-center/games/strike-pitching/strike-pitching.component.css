@@ -8,7 +8,7 @@
   font-size:clamp(12px,2.7vw,16px);font-weight:750;background:#051326e0;white-space:nowrap;
   padding:.42em 1.2em;border-radius:4px;border:1px solid #aadfff88}
 .steps {display:flex;gap:3px;text-align:center}
-.steps span {flex:1;min-width:0;font:700 clamp(10px,3vw,12px)/1.8 sans-serif;
+.steps span {flex:1;min-width:0;font-weight:700;font-size:clamp(10px,3vw,12px);line-height:1.8;
   border-bottom:3px solid #33506b;color:#9eb3c9;padding-bottom:3px}
 .steps .active {border-color:var(--gold);color:var(--gold)}
 .steps .done {border-color:var(--ice);color:white}
@@ -22,9 +22,10 @@
 }
 .choices button:hover,.choices button:focus-visible {border-color:var(--tone)}
 .choices svg {position:absolute;left:4px;width:clamp(28px,8vw,36px);top:50%;transform:translateY(-50%);color:var(--tone)}
-.choices button strong {font-size:clamp(13px,3.4vw,15px);font-weight:850;white-space:nowrap}
-.choices button span {font-size:11px;line-height:1.45;color:#c7d6e6;font-weight:600}
-.choices button span:last-child {color:color-mix(in srgb,var(--tone),white 48%);font-weight:750}
+/* Reuse the setup screen's Japanese font weights on the first pitch. */
+.choices button strong {font-size:clamp(13px,3.4vw,15px);font-weight:800;white-space:nowrap}
+.choices button span {font-size:11px;line-height:1.45;color:#c7d6e6;font-weight:700}
+.choices button span:last-child {color:color-mix(in srgb,var(--tone),white 48%)}
 .targets {display:grid;grid-template-columns:minmax(132px,1fr) minmax(0,1fr);align-items:center;gap:14px;margin-block:auto}
 .targets p {margin:8px 0}
 .zones {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));aspect-ratio:1;gap:3px}
@@ -32,7 +33,7 @@
 .zones button:nth-child(5) {color:var(--gold);border-color:var(--gold)}
 .undo {padding-inline:8px}
 .meter-area {margin-block:auto;padding:10px 0}
-.values {color:#cbe5ff;font-size:14px;font-weight:850}
+.values {color:#cbe5ff;font-size:14px;font-weight:800}
 .values strong {font:italic 900 36px/1 var(--mono);color:#fff}
 .gauge {
   position:relative;isolation:isolate;margin:14px 6px;height:36px;border-radius:4px;
@@ -53,7 +54,7 @@
 .opponent {margin-top:auto;border-top:1px solid #8bbce539;padding-top:14px;font-size:12px;color:var(--muted)}
 .opponent h3 {margin:0}
 .skills {display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:12px;font-size:11px}
-.skills b {color:white;font:italic 800 16px var(--mono);float:right}
+.skills b {color:white;font:italic 900 16px var(--mono);float:right}
 .skills .tank {margin-top:7px;clear:both}
 .skills i {background:var(--ice)}
 @media (max-width:385px),(max-height:720px) {

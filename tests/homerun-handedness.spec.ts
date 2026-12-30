@@ -1,3 +1,4 @@
+import { withoutWebGL } from './canvas-fallback';
 import { expect, test } from '@playwright/test';
 import { breakOffsetAt, computeContact, FIELD, PITCH_TYPES, type ContactInput } from '../src/components/game-center/shared/baseball-physics';
 import { pitcherPose, batterPose, BARREL } from '../src/components/game-center/shared/player-motion';
@@ -53,6 +54,7 @@ test('左打ちは引っ張りと流し打ちが逆になる。右打ちと乱�
 });
 
 test('実描画で左打者が反対側へ立ち、ユニフォームの文字は読める', async ({page})=>{
+  await withoutWebGL(page);
   await page.addInitScript(()=>{
     Object.defineProperty(window,'kitLabel',{value:{x:0,width:0,determinant:0}});
     const proto=CanvasRenderingContext2D.prototype;

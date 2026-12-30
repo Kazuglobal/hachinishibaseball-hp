@@ -4,7 +4,7 @@ import { handSign, type Hand } from '../../shared/handedness';
 /** 端から端までの時間。フレーム数ではなく実際に経過したミリ秒で進める。 */
 export const POWER_SWEEP_MS = 690;
 export const SET_MS = 180;
-export const WINDUP_MS = 560;
+export const WINDUP_MS = 760;
 export const SWING_MS = 135;
 
 /** Kept in sync with the palm illustration and the pitch camera fit. */

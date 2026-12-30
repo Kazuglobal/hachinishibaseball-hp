@@ -16,6 +16,13 @@ const light = BALLPARK_LIGHT.pitching;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const ease = (t: number) => (1 - Math.cos(Math.PI * clamp(t, 0, 1))) / 2;
 
+/** Track the actual pitch through the plate. On contact the catcher
+ * relaxes the receiving arm during the follow-through, in either view. */
+export function mittFollow(progress: number, sinceHitMs?: number): number {
+  const track = ease((progress - .52) / .48);
+  return sinceHitMs === undefined ? track : track * (1 - ease(sinceHitMs / 240));
+}
+
 /** 放送カメラの絵作り。描画座標は 480×360 を基準に拡縮。 */
 export class PitchScene {
   constructor(private c: Surface, private uniform: UniformId = 'classic', private crew?: HTMLImageElement) {}
@@ -388,13 +395,13 @@ export class PitchScene {
   }
 
   /** バットの芯が接触時刻で投球地点を通る。 */
-  batter(t:number,tx:number,ty:number,swing:boolean,missed:boolean,idle:number,hand:Hand,centerX:number,jersey=8):void {
+  batter(t:number,tx:number,ty:number,swing:boolean,missed:boolean,idle:number,hand:Hand,centerX:number,jersey=8,reducedMotion=false):void {
     const c = this.c, left = hand === 'left';
     // Transform the hitter and inverse-transform the contact point, not the field or the zone.
     const p = awayBatterPose(t,left ? 2 * centerX - tx : tx,ty,swing,missed,idle);
     c.save();
     if (left) { c.translate(2 * centerX,0); c.scale(handSign(hand),1); }
-    paintBatter(c,p,true,false,swing && t>115 && t<535,this.uniform,left,jersey);
+    paintBatter(c,p,true,this.uniform,left,jersey,reducedMotion);
     c.restore();
   }
 

@@ -32,11 +32,25 @@ export const BATTING = {
   guideDelayMs: 68, buttonAssist: 0.88, tapAssist: 0.37,
 } as const;
 
-/** The contact frame can arrive partway through a display refresh. Once a
- * hit is scored both the bat and the outgoing ball start on that frame. */
-export function swingClock(now:number,swingStart:number,contactFrame:number|null,holdMs:number) {
+/** Live play keeps the sub-frame time through contact. Only an explicitly
+ * paused presentation may substitute a frozen contact frame. */
+export function swingClock(now:number,swingStart:number,contactFrame:number|null=null,holdMs=0) {
   return contactFrame===null ? now-swingStart-BATTING.swingLagMs :
     Math.max(0,now-contactFrame-holdMs);
+}
+
+/** Display-only correction for an assisted hit. The pitch follows the
+ * original clock until input and reaches the bat at the accepted contact
+ * time. Keep the approach monotone even when the button was pressed late. */
+export function approachProgress(elapsed:number,flight:number,timing=0) {
+  const lag=BATTING.swingLagMs;
+  if (timing>=lag) return Math.min(1,elapsed/flight);
+  const start=flight+timing-lag;
+  if (!timing || elapsed<=start) return elapsed/flight;
+  const u=clamp((elapsed-start)/lag,0,1);
+  if (timing<0) return (start+lag*u-timing*u*u*(3-2*u))/flight;
+  const remaining=Math.max(0,flight-start);
+  return 1-(remaining/flight)*(1-u)/(1+timing*u/Math.max(remaining,.001));
 }
 
 /** Power adds bat speed at the cost of a smaller sweet spot and a shorter window. */

@@ -5,6 +5,24 @@ import { BATTING, pitchFlightX } from '../games/homerun-challenge/batting';
 import { pitchDisplayRadius, pitchLanePosition, PITCHER_HAND_BALL_RADIUS } from '../games/strike-pitching/pitch-model';
 import { sequenceDuration } from './relay';
 
+/** Recover from an isolated display stall during a delivery. Wait for
+ * 200 ms of regular frames before treating a gap as an interruption.
+ * A continuously slow device must still run at the intended game speed.
+ * Meter input, selection and results always use the unmodified clock. */
+export class DeliveryPacing {
+  private steadyMs=0;
+
+  stall(elapsed:number,active:boolean):number {
+    if(!active || elapsed>=50) {
+      const interrupted=active && elapsed>100 && this.steadyMs>=200;
+      this.steadyMs=0;
+      return interrupted ? elapsed-1000/30 : 0;
+    }
+    if(elapsed>0)this.steadyMs+=elapsed;
+    return 0;
+  }
+}
+
 export const RELEASE = {x:-.35,y:1.85,z:FIELD.MOUND_TO_PLATE-1.4};
 export const BATTER_X = -.85;
 const middle = (FIELD.ZONE_TOP+FIELD.ZONE_BOTTOM)/2;

@@ -73,7 +73,7 @@
             @for (p of pitchTypes; track p.id) {
               <button type="button" (click)="selectPitchType(p)" [style.--tone]="p.color" [disabled]="paused()">
                 <svg aria-hidden="true" viewBox="0 0 38 42">
-                  <path d="M19 4V39" stroke="#b8d8ff5e" stroke-dasharray="3 3" />
+                  <path d="M19 4V39" stroke="#b8d8ff33" />
                   <path [attr.d]="breakPath(p)" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
                   <circle [attr.cx]="breakX(p)" [attr.cy]="breakY(p)" r="4" fill="currentColor"/>
                 </svg>

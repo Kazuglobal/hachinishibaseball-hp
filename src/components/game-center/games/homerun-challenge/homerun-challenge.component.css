@@ -5,7 +5,7 @@
 .count i {width:9px;height:9px;border-radius:50%;background:#07162d;box-shadow:0 0 0 1px #ffffff33}
 .count .on {background:#54f2c0;box-shadow:0 0 5px #54f2c050}
 .count span+span .on {background:var(--gold);box-shadow:0 0 5px #f2cb5750}
-.live {font-size:clamp(12px,3.55vw,15px);font-weight:750}
+.live {font-size:clamp(12px,3.55vw,15px);font-weight:700}
 .pitch {border-left:3px solid var(--tone);padding-left:9px;font-size:13px}
 .pitch b {font:italic 900 20px var(--mono)}
 .forms {display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -16,16 +16,18 @@
 .bat-controls{display:grid;grid-template-columns:36% minmax(0,1fr);gap:7px}
 .precise{touch-action:none;-webkit-touch-callout:none;user-select:none;display:flex;gap:6px;align-items:center;justify-content:center;
   background:linear-gradient(#166085,#0c3154);color:#f2fbff;border-radius:6px;border:1px solid #5bbee3;
-  box-shadow:0 3px #0b4265;font-size:clamp(13px,3.4vw,15px);font-weight:850;line-height:1.25;cursor:move}
+  box-shadow:0 3px #0b4265;font-size:clamp(13px,3.4vw,15px);font-weight:800;line-height:1.25;cursor:move}
 .precise span,.precise svg{pointer-events:none}
 .precise svg {width:20px;fill:none;stroke:#8ef8ff;stroke-width:2}
-.precise small{display:block;color:#b7e7f5;font-size:10px;font-weight:650;margin-top:3px}
+.precise small{display:block;color:#b7e7f5;font-size:10px;font-weight:700;margin-top:3px}
 .precise.hold{border-color:#9efcff;box-shadow:inset 0 0 16px #00b6f2a8;transform:none}
 .precise:disabled{opacity:.6}
 .advance{min-height:clamp(54px,8svh,82px);font-size:19px;background:linear-gradient(#2c5684,#1a3c68);border-color:#75bbe9;box-shadow:0 3px #0c2c4a;color:white}
 .advance span{font-size:27px;color:#a3eaff}
 @media(max-width:365px){.precise{gap:3px}.precise svg{width:16px}.precise small{font-size:9px}}
 .swing {font-size:clamp(21px,5vw,28px);min-height:clamp(54px,8svh,82px)}
+/* Use the loaded Japanese face when SWING! changes to 打球を追跡中. */
+main[data-state="flying"] .swing {font-family:inherit;font-style:normal}
 .swing.power{background:linear-gradient(#ffb873,#ff734b);border-color:#ffbe8d;box-shadow:inset 0 1px #ffe4c6,0 3px #a33920}
 .track {height:10px;border-radius:4px;background:linear-gradient(90deg,#4987b7,#8ce6ff 37%,#fad688 46%,#ffb135 50%,#fad688 54%,#8ce6ff 63%,#4987b7);margin-block:8px;position:relative}
 .track:before,.track i {height:20px;width:2px;position:absolute;top:-5px;left:50%;background:#07182b70;content:""}

@@ -1,3 +1,4 @@
+import { withoutWebGL } from './canvas-fallback';
 import { expect, test, type Page } from '@playwright/test';
 import { FIELD, PITCH_TYPE_LIST, breakOffsetAt, isStrike } from '../src/components/game-center/shared/baseball-physics';
 import { battedSprayRadians, pitchLanePosition, resolveRelease, SET_MS } from '../src/components/game-center/games/strike-pitching/pitch-model';
@@ -44,6 +45,7 @@ declare global {
 }
 
 async function observePitching(page: Page) {
+  await withoutWebGL(page);
   // Read actual painted geometry using the browser's transforms. No game-state/rule stubs.
   await page.addInitScript(() => {
     const observed = window.pitchSides = {flight: []} as Window['pitchSides'];
@@ -93,7 +95,32 @@ async function observePitching(page: Page) {
 
 test.use({ hasTouch: true, viewport: {width:390,height:844} });
 
+test('構えで投手の両手と打者のバットが動き、動きを減らす設定では静止する',async({page})=>{
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const {main,geometry}=await observePitching(page);
+  const start=await geometry();
+  await expect.poll(async()=>{
+    const next=await geometry();
+    return Math.min(Math.abs(next.held!-start.held!),Math.abs(next.bat!.barrel-start.bat!.barrel));
+  }).toBeGreaterThan(.0001);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await expect(main).toHaveAttribute('data-state','ready');
+  const still=await geometry();
+  await page.evaluate(()=>new Promise<void>(resolve=>{
+    const start=performance.now();
+    const tick=(t:number)=>t-start>=200 ? resolve() : requestAnimationFrame(tick);
+    requestAnimationFrame(tick);
+  }));
+  const after=await geometry();
+  expect(after.held).toBe(still.held);
+  expect(after.bat).toEqual(still.bat);
+});
+
 test('ストライクピッチングで左右を独立して切り替え、軌道・表示・着弾が一致する', async ({page}) => {
+  // Compare identical instants of the set. Breathing and bat waggle
+  // otherwise move the grip between the three touchscreen taps.
+  await page.emulateMedia({reducedMotion:'reduce'});
   const {main, controls, hand, radio, geometry} = await observePitching(page);
   await expect(radio('右投げ')).toBeChecked();
   await expect(radio('右打ち')).toBeChecked();

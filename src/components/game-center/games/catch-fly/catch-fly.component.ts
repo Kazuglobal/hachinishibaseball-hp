@@ -19,6 +19,8 @@ import {
 
 import { CATCH, fieldingCue, looseBall, limitOutfield, planFly, runVelocity, samplePath } from './catch-dynamics';
 import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
+import { releaseStage, renderStage } from '../../shared/three-d/stage';
+import { facing, outfieldStage } from '../../shared/three-d/outfield';
 import { readUniformPreference } from '../../shared/uniform-preference';
 import { FIELDER_ATLAS, SHEET_WIDTH, paintFielderSprite, paintPark, paintPlayer } from './catch-art';
 
@@ -129,6 +131,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   /** 野手の位置 */
   private fx = 0;
   private fz = 84;
+  private bodyYaw = Math.PI;
   private fvx = 0;
   private fvz = 0;
   private runDistance = 0;
@@ -220,13 +223,6 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!canvas) return;
 
     this.ctx = canvas.getContext('2d')!;
-    const atlas = new Image();
-    this.fielderAtlas = atlas;
-    atlas.decoding = 'async';
-    atlas.onload = () => {
-      if (this.gameState() === 'ready') this.drawReadyScreen();
-    };
-    atlas.src = FIELDER_ATLAS[this.uniform];
     this.resizeCanvas();
     this.resizeHandler = () => this.resizeCanvas();
     window.addEventListener('resize', this.resizeHandler);
@@ -242,6 +238,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    releaseStage(this.ctx);
     this.park.destroy();
     if (this.animationId) cancelAnimationFrame(this.animationId);
     if (this.isBrowser && this.resizeHandler) window.removeEventListener('resize', this.resizeHandler);
@@ -437,6 +434,7 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     this.showResult.set(false);
     this.resolved = false;
     this.jumpT = this.diveT = -1;
+    this.bodyYaw = Math.PI;
     this.ballTrail = [];
     this.particles = [];
     this.resetInput();
@@ -482,6 +480,9 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
         for (let left = raw; left > 0 && !this.resolved; left -= CATCH.step) {
           const step = Math.min(left, CATCH.step);
           this.updateFielder(step);
+          const dive = this.diveT >= 0;
+          this.bodyYaw = facing(this.bodyYaw, dive ? this.diveDirX : this.fvx,
+            dive ? this.diveDirZ : this.fvz, step);
           this.updateFlight(step);
         }
       } else {
@@ -826,12 +827,13 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
       }
     }
     ctx.translate(this.screenShakeX, this.screenShakeY);
-    this.drawField();
+    const rendered=this.drawOutfield(false);
+    if (!rendered) this.drawField();
     this.drawLandingMarker();
     this.drawBallShadow();
-    this.drawFielder();
+    if (!rendered) this.drawFielder();
     if (!this.reduced && !this.resolved) this.drawBallTrail();
-    this.drawBall();
+    if (!rendered) this.drawBall();
     this.drawParticles();
     ctx.restore();
     this.drawHud();
@@ -842,7 +844,39 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     else if (this.paused()) this.drawGame();
   }
 
+  private drawOutfield(ready:boolean): boolean {
+    const w=this.canvasWidth,h=this.canvasHeight;
+    return renderStage(this.ctx,w,h,this.park,this.settings.venue(),()=>{
+      const caught=!ready && this.resolved && !!this.plays().at(-1)?.caught;
+      const slow=caught && !this.reduced && (this.jumpT>=0 || this.diveT>=0);
+      const since=!ready && this.resolved ? this.resultClock-(slow?.65*Math.min(.9,this.resultClock):0) : null;
+      const elapsed=since??0;
+      const v=this.landingVelocity;
+      const flight=since!==null&&!caught ? looseBall(this.ballX,this.ballZ,v.x,v.z,elapsed)
+        : {x:this.ballX,y:this.ballY,z:this.ballZ};
+      return outfieldStage(w,h,{
+        x:this.camX,y:this.CAM_HEIGHT,z:this.camZ,focal:this.focal,horizon:this.horizonY,
+      },{
+        x:-this.fx,z:this.fz,yaw:this.bodyYaw,distance:this.runDistance,
+        run:clamp(Math.hypot(this.fvx,this.fvz)/CATCH.speed,0,1),
+        jump:this.jumpT<0?-1:(this.jumpT+elapsed)/this.JUMP_DURATION,
+        dive:this.diveT<0?-1:(this.diveT+elapsed)/this.DIVE_DURATION,
+        time:this.flightT,toCatch:this.meetTime-this.flightT,
+        ball:[-flight.x,flight.y,flight.z],since,caught,ready,
+      },this.uniform,this.reduced);
+    });
+  }
+
   private drawField(): void {
+    if (!this.fielderAtlas) {
+      const atlas = new Image();
+      this.fielderAtlas = atlas;
+      atlas.decoding = 'async';
+      atlas.onload = () => {
+        if (this.gameState() === 'ready') this.drawReadyScreen();
+      };
+      atlas.src = FIELDER_ATLAS[this.uniform];
+    }
     const venue = this.settings.venue();
     paintPark(this.ctx, this.canvasWidth, this.canvasHeight, this.camX, this.camZ, this.project.bind(this),
       this.fielderAtlas, this.park.view(venue,'infield'), this.uniform, venue);
@@ -1006,9 +1040,10 @@ export class CatchFlyComponent implements OnInit, AfterViewInit, OnDestroy {
     this.setupCamera();
     this.camX = 0;
     this.camZ = this.fz + this.CAM_BEHIND;
-    this.drawField();
-    this.drawFielder();
-
+    if(!this.drawOutfield(true)){
+      this.drawField();
+      this.drawFielder();
+    }
   }
 
   // ====================================================================

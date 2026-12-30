@@ -1,8 +1,10 @@
+import { withoutWebGL } from './canvas-fallback';
 import {expect,test} from '@playwright/test';
 
 test.use({hasTouch:true,viewport:{width:390,height:844}});
 for(const mode of ['homerun','pitching'] as const){
   test(`${mode}: 実際のCanvasで左右の両手袋と手首が別々に描画される`,async({page})=>{
+    await withoutWebGL(page);
     await page.addInitScript(()=>{
       const state={gloves:[] as {x:number;y:number}[], cuffs:[] as {x:number;y:number}[]};
       Object.assign(window,{batGripProbe:state});

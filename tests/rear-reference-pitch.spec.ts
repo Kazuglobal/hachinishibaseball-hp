@@ -4,6 +4,7 @@ import {
   PITCH_COCK_MS, PITCH_PLANT_MS, PITCH_STRIDE_MS, PHOTO_WINDUP_MS, referenceRearPitcherPose,
 } from '../src/components/game-center/games/strike-pitching/reference-pitch-motion';
 import type { Point } from '../src/components/game-center/shared/player-motion';
+import { controlSweepMs, POWER_SWEEP_MS, SET_MS } from '../src/components/game-center/games/strike-pitching/pitch-model';
 
 const release:Point=[136.13,98.19];
 const pose=(ms:number)=>referenceRearPitcherPose(ms,...release,0);
@@ -53,7 +54,6 @@ async function saveFrame(page:Page, name:string) {
 
 test.use({hasTouch:true,viewport:{width:390,height:844}});
 test('スマホ操作で両方のフォームを通り、離球とストライク判定まで進む',async({page})=>{
-  await page.clock.install();
   await page.addInitScript(()=>{
     window.localStorage.setItem('hachinishi.game.uniform.v1','pinstripe');
     Math.random=()=>.99;
@@ -61,17 +61,27 @@ test('スマホ操作で両方のフォームを通り、離球とストライ�
   await page.goto('/game/pitching',{waitUntil:'domcontentloaded'});
   const main=page.locator('main.mound');
   const button=(name:RegExp)=>main.getByRole('button',{name});
+  await expect(button(/START GAME/)).toBeVisible();
+  // Stop the clock before the first meter starts. A slow browser must not
+  // advance the delivery between a touchscreen tap and a later pauseAt.
+  const epoch=Date.now();
+  await page.clock.install({time:new Date(epoch)});
+  await page.clock.pauseAt(new Date(epoch+2000));
   await button(/音 ON/).tap();
   await button(/START GAME/).tap();
+  await page.clock.runFor(32);
   await button(/ストレート/).tap();
+  await page.clock.runFor(32);
   await button(/真ん中/).tap();
+  await page.clock.runFor(POWER_SWEEP_MS/2);
   const stop=button(/STOP/);
   await stop.tap();
-  await page.waitForFunction(()=>Number(document.querySelector('.values strong')?.textContent)>=41);
+  await page.clock.runFor(SET_MS+controlSweepMs(50,100)/2);
+  expect(Number(await main.locator('.values strong').first().textContent())).toBeGreaterThanOrEqual(41);
   const box=(await stop.boundingBox())!;
   await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+  await page.clock.runFor(32);
   await expect(main).toHaveAttribute('data-state','throwing');
-  await page.clock.pauseAt(await page.evaluate(()=>new Date(Date.now()+45)));
   const begin=await readTiming(page);
   for(const [name,phase] of [['stride',PITCH_STRIDE_MS],['cock',PITCH_COCK_MS],['release',0]] as const) {
     const t0=await page.evaluate(()=>performance.now());
@@ -80,6 +90,19 @@ test('スマホ操作で両方のフォームを通り、離球とストライ�
     expect(Math.abs(actual-phase)).toBeLessThanOrEqual(18);
     await saveFrame(page,name);
   }
+  // Resume in mid-flight. Neither the ball's spin clock nor the pose
+  // should have advanced by the time spent looking at the pause menu.
+  await page.clock.runFor(64);
+  const beforePause=await readTiming(page);
+  await button(/一時停止/).tap();
+  await page.clock.runFor(1360);
+  expect(await readTiming(page)).toEqual(beforePause);
+  await button(/プレーを再開/).tap();
+  await page.clock.runFor(32);
+  const afterPause=await readTiming(page);
+  expect(afterPause.pitchStartMs).toBe(beforePause.pitchStartMs);
+  expect(afterPause.now-beforePause.now).toBeGreaterThan(0);
+  expect(afterPause.now-beforePause.now).toBeLessThanOrEqual(48);
   await page.clock.runFor(begin.pitchFlightMs+48);
   await expect(main.locator('.log li').first()).toContainText('見逃しストライク');
 });

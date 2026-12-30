@@ -195,9 +195,11 @@ test('学校グラウンド・音量設定は3種目と試合で共通。小型�
   await expect(page.locator('main').first()).toHaveClass(/school/);
   await page.clock.resume();
   for (const mode of ['catch','match','pitching']) {
-    const atlas=mode==='pitching'?page.waitForResponse(r=>r.url().endsWith('/plate-crew.webp')):null;
+    // The backstop is shared across renderers. The catcher atlas is only used by the canvas fallback.
+    const backdrop=mode==='pitching'?page.waitForResponse(r=>r.url().endsWith('/pitch-backstop.webp')):null;
     await page.goto('/game/'+mode,{waitUntil:'domcontentloaded'});
-    if (atlas) expect((await atlas).ok()).toBe(true);
+    // A previous 3D view can already have fetched this venue in the same browser.
+    if (backdrop) expect([200,304]).toContain((await backdrop).status());
     await expect(page.locator('main').first()).toHaveClass(/school/);
     await expect(button(page,'音 OFF')).toHaveAttribute('aria-pressed','false');
     await expect(button(page,/試合開始|START GAME/)).toBeInViewport({ratio:.99});
@@ -257,6 +259,60 @@ test('打撃の一時停止中にインパクトと前後1コマを確認して�
   const impact=Number(await slider.inputValue());
   expect(impact).toBeGreaterThan(.15);
   expect(impact).toBeLessThan(.4);
+  const frame=dialog.locator('canvas');
+  if(await frame.getAttribute('data-renderer')==='webgl2'){
+    const camera=dialog.getByRole('group',{name:'投打のカメラ'});
+    const render=()=>frame.evaluate((canvas:HTMLCanvasElement)=>{
+      const ctx=canvas.getContext('2d')!;
+      const data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+      let hash=0;
+      for(let i=0;i<data.length;i+=396)hash=Math.imul(31,hash)+data[i];
+      return hash;
+    });
+    const images=new Set<number>();
+    for(const name of ['試合視点','投手側面','打者側面']){
+      await tap(page,name);
+      await expect(camera.getByRole('button',{name})).toHaveAttribute('aria-pressed','true');
+      expect(Number(await slider.inputValue())).toBeCloseTo(impact,3);
+      images.add(await render());
+    }
+    expect(images.size).toBe(3);
+    await tap(page,'投手側面');
+    await tap(page,'リリース');
+    const release=Number(await slider.inputValue());
+    expect(release).toBeGreaterThan(0);
+    expect(release).toBeLessThan(impact);
+    const neutral=await render();
+    const area=(await frame.boundingBox())!;
+    const x=area.x+area.width/2,y=area.y+area.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+area.width*.27,y,{steps:6});
+    await page.mouse.up();
+    await move(page,32);
+    expect(await render()).not.toBe(neutral);
+    await expect(frame).toHaveAttribute('aria-label',/現在-4[34-6]度/);
+    expect(Number(await slider.inputValue())).toBeCloseTo(release,3);
+    await frame.press('Home');
+    await move(page,32);
+    expect(await render()).toBe(neutral);
+    await frame.press('ArrowRight');
+    await move(page,32);
+    await expect(frame).toHaveAttribute('aria-label',/現在10度/);
+    for(let i=0;i<10;i++)await frame.press('ArrowRight');
+    await frame.press('ArrowUp');
+    await move(page,32);
+    await expect(frame).toHaveAttribute('aria-label',/現在110度、上から10度/);
+    const high=await render();
+    await frame.press('ArrowDown');
+    await move(page,32);
+    expect(await render()).not.toBe(high);
+    expect(Number(await slider.inputValue())).toBeCloseTo(release,3);
+    await tap(page,'打者側面');
+    await expect(frame).toHaveAttribute('aria-label',/現在0度/);
+    expect(Number(await slider.inputValue())).toBeCloseTo(release,3);
+    await tap(page,'インパクト');
+  }
   await tap(page,/1コマ ▶/);
   expect(Number(await slider.inputValue())).toBeGreaterThan(impact);
   await tap(page,/◀ 1コマ/);
@@ -293,6 +349,10 @@ test('横画面で投球側のリプレイを開き、ボールの位置と三�
   const bounds=(await dialog.boundingBox())!;
   expect(bounds.y).toBeGreaterThanOrEqual(0);
   expect(bounds.y+bounds.height).toBeLessThanOrEqual(390);
+  await page.setViewportSize({width:568,height:320});
+  await expect.poll(()=>dialog.evaluate(d=>d.scrollWidth-d.clientWidth)).toBeLessThanOrEqual(1);
+  const controls=dialog.locator('.precision button');
+  expect(await controls.evaluateAll(items=>items.every(item=>item.scrollWidth<=item.clientWidth+1))).toBe(true);
   await tap(page,'全景');
   await expect(dialog.locator('.stamp')).toHaveCount(0);
   await tap(page,/閉じる/);
@@ -318,6 +378,43 @@ test('初回の描画が止まっても初球を見てから振れる。画像�
   await move(page,240);
   await expect(page.locator('main').first()).toHaveAttribute('data-state','flying');
   await expect(page.locator('.history li')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('投球の途中で一度描画が止まっても、打席では球を見てから振れる',async({page})=>{
+  const errors=await mount(page,'homerun');
+  await tap(page,/START GAME/);
+  await page.clock.runFor(1260);
+  const game=page.locator('main').first();
+  await expect(game).toHaveAttribute('data-state','pitching');
+  await page.clock.fastForward(550);
+  await expect(game).toHaveAttribute('data-state','pitching');
+  await expect(game.locator('.history li')).toHaveCount(0);
+  await page.clock.runFor(205);
+  await tap(page,/SWING/);
+  await page.clock.runFor(190);
+  await expect(game).toHaveAttribute('data-state','flying');
+  await expect(game.locator('.history li')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('投手側も離球後の処理落ちで本塁通過と判定を飛ばさない',async({page})=>{
+  const errors=await mount(page,'pitching');
+  await tap(page,/START GAME/);
+  await tap(page,/ストレート/);
+  await tap(page,'真ん中');
+  await move(page,298);
+  await tap(page,/STOP/);
+  await move(page,457);
+  await tap(page,/STOP/);
+  await page.clock.runFor(854);
+  await page.clock.fastForward(460);
+  const game=page.locator('main.mound');
+  await expect(game).toHaveAttribute('data-state','throwing');
+  await expect(game.locator('.log li')).toHaveCount(0);
+  await page.clock.runFor(425);
+  await expect(game).toHaveAttribute('data-state','result');
+  await expect(game.locator('.log li')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 

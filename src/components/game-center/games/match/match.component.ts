@@ -72,7 +72,7 @@ export class MatchComponent {
       const scene=this.game.screen();
       if(scene!=='lobby' && scene!=='interval') return;
       const batting=scene==='lobby' ? this.options().userSide===0 : !this.game.playerBatting();
-      this.game.images.prepare(this.settings.venue(),batting,this.game.opponentKit);
+      this.game.images.prepare(this.settings.venue(),batting);
     });
     effect(() => {
       const scene=this.game.screen();

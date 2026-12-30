@@ -6,12 +6,24 @@
   <dialog #dialog aria-labelledby="replay-title" (close)="closed()" (keydown)="$event.stopPropagation()">
     <div class="head">
       <h2 id="replay-title">打球リプレイ</h2>
+      @if(canRotate()) {
+        <span class="rotate-note" aria-hidden="true">
+          @if (round(orbit()) || round(elevation())) {
+            ↔ {{round(orbit())}}°　↕ {{round(elevation())}}°
+          } @else {
+            ドラッグで回転
+          }
+        </span>
+      }
       <button type="button" (click)="dialog.close()" autofocus>閉じる ×</button>
     </div>
     @let current = clips[selected()];
     @let time = timeline();
     <div class="stage">
-      <canvas #screen aria-label="記録された投球とスイング、打球の軌道と守備"></canvas>
+      <canvas #screen [class.orbit]="canRotate()" [attr.tabindex]="canRotate()?0:null"
+        [attr.aria-label]="canRotate() ? '左右キーで回転、上下キーで高さを調整、Homeで元に戻す。現在'+round(orbit())+'度、上から'+round(elevation())+'度' : '記録された投球とスイング、打球の軌道と守備'"
+        (pointerdown)="startTurn($event)" (pointermove)="turning($event)"
+        (lostpointercapture)="endTurn()" (keydown)="keyTurn($event)"></canvas>
       @if (fraction()<time.cut && current?.play?.delivery; as d) {
         <div class="stamp"><strong>REPLAY</strong><span>{{d.pitch.name}}　{{d.speed}} km/h</span></div>
       }
@@ -34,9 +46,19 @@
         <button type="button" (click)="slow.set(!slow())" [attr.aria-pressed]="slow()">0.5倍速</button>
         <button type="button" (click)="lens()" [attr.aria-pressed]="wide()">全景</button>
       </div>
+      @if(has3D() && current?.play?.delivery) {
+        <div class="angles" role="group" aria-label="投打のカメラ">
+          <button type="button" (click)="view('game')" [attr.aria-pressed]="angle()==='game'">試合視点</button>
+          <button type="button" (click)="view('pitcher')" [attr.aria-pressed]="angle()==='pitcher'">投手側面</button>
+          <button type="button" (click)="view('batter')" [attr.aria-pressed]="angle()==='batter'">打者側面</button>
+        </div>
+      }
       <div class="precision">
         <button type="button" [disabled]="fraction()<=0" (click)="step(-1)">◀ 1コマ</button>
         @if(time.impact) {
+          @if(has3D()) {
+            <button type="button" class="cue" (click)="release()">リリース</button>
+          }
           <button type="button" class="impact" (click)="impact()">インパクト</button>
         }
         <button type="button" [disabled]="fraction()>=1" (click)="step(1)">1コマ ▶</button>

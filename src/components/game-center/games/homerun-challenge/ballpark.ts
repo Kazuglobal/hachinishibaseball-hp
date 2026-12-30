@@ -3,7 +3,7 @@ import type { UniformId } from '../../shared/uniform-preference';
 import { infieldClay, stands, turfGrain, vignette, wash } from '../../shared/stadium';
 import type { Venue } from '../../shared/game-settings';
 import { BALLPARK_LIGHT } from '../../shared/ballpark-light.generated';
-import { homerunBatterPose, pitcherPose } from '../../shared/player-motion';
+import { homerunBatterPose, pitcherPose, type BattingFrame } from '../../shared/player-motion';
 import { paintBatter, paintPitcher } from '../../shared/player-art';
 import { FIELD, lerp } from '../../shared/baseball-physics';
 import { moundPivotLock, moundFrontLock, randomStream } from './batting';
@@ -162,10 +162,10 @@ export function drawBallpark(c: Ctx, w: number, h: number, plateScale: number,
 }
 
 /** The same anatomical rig drives the two camera angles. */
-export function drawBatter(c:Ctx,x:number,y:number,scale:number,load:number,swing:number,aimX:number,aimHeight:number,idle=0,uniform:UniformId='classic',hand:Hand='right',jersey=8) {
+export function drawBatter(c:Ctx,x:number,y:number,scale:number,frame:BattingFrame,aimX:number,aimHeight:number,idle=0,uniform:UniformId='classic',hand:Hand='right',jersey=8,reducedMotion=false) {
   const sign=handSign(hand);
   c.save(); c.translate(x,y); c.scale(sign*scale/100,scale/100);
-  paintBatter(c,homerunBatterPose(load,swing,sign*aimX,aimHeight,idle),false,false,swing>1.52 && swing<2.61,uniform,hand==='left',jersey);
+  paintBatter(c,homerunBatterPose(frame.load,frame.swing,sign*aimX,aimHeight,idle,frame.landing),false,uniform,hand==='left',jersey,reducedMotion);
   c.restore();
 }
 
@@ -183,12 +183,13 @@ export function moundShoeAnchor(body:MoundProjection,anchor:MoundProjection,
     lerp(foot[1],(rest[1]+set[1])*ratio+(anchor.y-body.y)/scale-now[1],locked),
   ];
 }
+const setPose=pitcherPose(0), plantPose=pitcherPose(.80);
 export function drawPitcher(c:Ctx,body:MoundProjection,rubber:MoundProjection,plant:MoundProjection,phase:number,idle=0,hand:Hand='right',uniform:UniformId='classic') {
   const sign=handSign(hand);
-  const pose=pitcherPose(phase,idle), start=pitcherPose(0), step=pitcherPose(.80);
+  const pose=pitcherPose(phase,idle);
   const projected=body.scale/100;
-  pose.feet[0]=moundShoeAnchor(body,rubber,start.feet[0],start.toes[0],pose.toes[0],pose.feet[0],moundPivotLock(phase));
-  pose.feet[1]=moundShoeAnchor(body,plant,step.feet[1],step.toes[1],pose.toes[1],pose.feet[1],moundFrontLock(phase));
+  pose.feet[0]=moundShoeAnchor(body,rubber,setPose.feet[0],setPose.toes[0],pose.toes[0],pose.feet[0],moundPivotLock(phase));
+  pose.feet[1]=moundShoeAnchor(body,plant,plantPose.feet[1],plantPose.toes[1],pose.toes[1],pose.feet[1],moundFrontLock(phase));
   c.save(); c.translate(body.x,body.y); c.scale(sign*projected,projected);
   paintPitcher(c,pose,phase<1,false,uniform,hand==='left');
   c.restore();

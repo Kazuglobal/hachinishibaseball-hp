@@ -56,7 +56,7 @@ export function flightView(play: PlayResult, progress: number, w: number, h: num
     const p=ballWorld(distance,angle);
     return project(p.x,p.z,altitude);
   };
-  return {action,point,project,radial,ball:project(target.x,target.z,altitude),horizon,lead};
+  return {depth,height,offset,lens,x0,action,point,project,radial,ball:project(target.x,target.z,altitude),horizon,lead};
 }
 
 export function fielderRoute(index:number, play:PlayResult, time:number) {

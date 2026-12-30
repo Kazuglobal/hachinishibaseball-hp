@@ -4,6 +4,9 @@ export const UNIFORMS = [
   { id: 'classic-pinstripe', name: '白×紺', description: '濃紺の長袖と左胸の組み文字', mark: '紺' },
 ] as const;
 export type UniformId = typeof UNIFORMS[number]['id'];
+/** Keep the same two teams on screen when cutting from the plate to the field. */
+export const opposingUniform=(kit:UniformId):UniformId=>kit==='gray-red'?'classic':'gray-red';
+
 const key = 'hachinishi.game.uniform.v1';
 let lastChoice: UniformId = 'classic';
 const isUniform = (value: string | null): value is UniformId => UNIFORMS.some(x => x.id === value);

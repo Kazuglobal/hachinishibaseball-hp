@@ -181,10 +181,10 @@ const mix = ([x,y]:Point,[a,b]:Point,f:number):Point => [x+(a-x)*f,y+(b-y)*f];
 const dist = (a:Point,b:Point) => Math.hypot(b[0]-a[0], b[1]-a[1]);
 
 /** Orient the local Y axis down a bone. X widths preserve volume when bent. */
-function bone(c:C,a:Point,b:Point,s:number,length:number) {
+function bone(c:C,a:Point,b:Point,s:number,length:number,minScale=.12) {
   const dx=b[0]-a[0], dy=b[1]-a[1];
   c.save(); c.translate(...a); c.rotate(Math.atan2(-dx,dy));
-  c.scale(s, Math.max(s*length*.12,Math.hypot(dx,dy))/length);
+  c.scale(s, Math.max(s*length*minScale,Math.hypot(dx,dy))/length);
   // A continuous key direction, no flipping highlights as the arm arcs.
   return (dy*.9+dx*.44)/(Math.hypot(dx,dy)||1);
 }
@@ -218,11 +218,49 @@ function surfaceGrain(c:C,outline:string,x:number,y:number,w:number,h:number,opa
   c.drawImage(batterWeave,x,y,w,h); c.restore();
 }
 
-/** Back-of-helmet, jaw and neck overlap, even when the gaze leads the shoulders. */
-function portrait(c:C,p:Body,s:number,kit:Kit,helmet:boolean,dir:number,mirrored:boolean) {
-  const detail = 'detail' in p ? p.detail : undefined;
-  const tone = detail ? batterSkin : skin;
-  const back = !helmet && !visiting(kit);
+/** Viewed from the mound the batter looks nearly into the camera, then
+ * turns towards the ball. Keep the eye line, ear guard and brim together. */
+function batterHelmetFront(c:C,p:BatPose,kit:Kit,mirrored:boolean) {
+  const key=BALLPARK_LIGHT.pitching.keyX*(mirrored?1:-1);
+  const yaw=p.headYaw, side=Math.sin(yaw), pitch=Math.max(-.16,Math.min(.45,-p.headTilt));
+  const guard='M-12.9 -6 Q-13.8 2 -11.5 6.8 Q-9.4 10.8 -6.6 9.1 Q-4.9 8 -5.45 4.1 L-6.5 -5Z';
+  c.save(); c.scale(-1,1); c.translate(-1.5*side,-.5);
+  fill(c,ramp(c,-13,2,-6,2,kit.cap),guard);
+  c.restore();
+  c.save();
+  c.translate(0,2*pitch);
+  c.scale(1,1-.13*pitch);
+  paintPitcherFaceFront(c,yaw,key,Math.min(1,Math.max(0,pitch*3)));
+  c.restore();
+  c.save(); c.translate(4.4*side,.2);
+  fill(c,ramp(c,-13,0,-6,2,kit.cap),guard);
+  oval(c,'#c2cfde57',-9.3,3.7,1.85,2.6,-.12);
+  oval(c,'#101524',-9.26,3.54,1.36,2.11,-.12);
+  line(c,'#ebdcc578',.52,'M-12.43 -.8 Q-12.7 6.3 -10 8.17');
+  c.restore();
+  c.save(); c.translate(0,1.6*pitch);
+  const shell='M-13.1 -2.9 C-13.7 -11.4 -8.8 -16.7 -.9 -16.8 Q10 -17.1 12.4 -9.2 Q13.7 -6 12.7 -2.9 Q-.9 -5 -11.1 -2.1Z';
+  fill(c,ramp(c,key*5,-16,-key*6,-1,kit.cap),shell);
+  c.save(); c.clip(path(shell));
+  const sky=c.createRadialGradient(key*6,-12,.6,key*6,-12,11);
+  sky.addColorStop(0,'#f6f6ed94');sky.addColorStop(.32,'#c1d0e43d');sky.addColorStop(1,'#a3bad100');
+  fill(c,sky,shell);
+  c.translate(side*10,0); c.scale(Math.cos(yaw),1);
+  line(c,'#14203294',.92,'M-8 -12.6 L-7.1 -10 M7.7 -12.5 L7.1 -9.8 M-6 -14 L-5.6 -12 M5.8 -13.9 L5.5 -12');
+  line(c,'#d4e8fd68',.46,'M-9 -12.7 L-8.2 -10.4 M7 -12.6 L6.2 -10');
+  fill(c,'#fff3da','M-3.1 -7.2 V-12.4 H-1.34 L0 -10.25 L1.45 -12.4 H3 V-7.2 H1.56 V-10 L0 -8 L-1.6 -10 V-7.2Z');
+  c.restore();
+  c.save();c.translate(side*10.6,-4+2.9*pitch);c.rotate(.13*side);c.scale(1-.16*side,1);
+  const visor='M-11.4 -.35 Q-8.76 -2.76 -.54 -2.69 Q9.9 -2.66 12 -.8 Q13 .9 10.24 1.44 Q-.14 3.42 -10.25 1.25 Q-12.1 .83 -11.4 -.35Z';
+  fill(c,ramp(c,0,-2.74,0,2.3,[kit.cap[0],kit.cap[1],kit.cap[2],'#111a2b']),visor);
+  line(c,'#d6dfed89',.5,'M-10.4 -.27 Q-4 -3.59 8.1 -1.2');
+  line(c,'#141b29',.57,'M-10 1.2 Q.8 3.34 11 1.1');
+  c.restore(); c.restore();
+}
+
+function portrait(c:C,p:BatPose,s:number,kit:Kit,dir:number,mirrored:boolean) {
+  const detail=p.detail;
+  const tone=detail ? batterSkin : skin;
   const chin = add(p.head,-2*s*dir,5*s);
   const k=bone(c,add(p.neck,0,7*s),chin,s,20);
   fill(c,light(c,9,k,tone),'M-7 2 Q-5 9 -7 22 L6 22 Q5 7 7 2 Q0 0 -7 2 Z');
@@ -233,81 +271,60 @@ function portrait(c:C,p:Body,s:number,kit:Kit,helmet:boolean,dir:number,mirrored
   neckline(c,kit);
   c.restore();
   c.save(); c.translate(...p.head); c.rotate(p.headTilt); c.scale(s*dir,s);
-  if (detail) c.transform(1-.21*detail.gaze,detail.headPitch*.26,.045+detail.headPitch*.19,1,detail.gaze,-.7*detail.gaze);
+  if(!detail) {
+    batterHelmetFront(c,p,kit,mirrored);
+    c.restore();
+    return;
+  }
+  c.transform(1-.12*detail.gaze,detail.headPitch*.26,.045+detail.headPitch*.19,1,detail.gaze,-.7*detail.gaze);
   // Profile: brow, nose, philtrum, lips, chin and mandible, not a round icon.
   const face='M-10 6 Q-14 -2 -9 -10 Q0 -16 9 -9 L10.7 -4 L10.5 -.4 Q10 .5 11 1.4 L13.3 4 Q13.6 5 11 5.3 L11.3 6.6 L10.9 7.1 L11.2 8 L10.3 8.8 Q11 11.5 9 12 L6.8 12.2 Q3 11 -1 8.7 L-6 8.6Z';
   fill(c,ramp(c,-8,9,13,-2,tone),face);
-  if (detail) {
-    const cheek=c.createRadialGradient(7,4,.4,7,4,6.6);
-    cheek.addColorStop(0,'#dfb590b0'); cheek.addColorStop(1,'#c5806700');
-    fill(c,cheek,face);
-    fill(c,ramp(c,0,4,1,13,['#64505200','#51353582']),
-      'M-6 7 Q1 6 6 8 Q9 10 10.1 9.2 L10 12 L6.8 12.2 Q3 11 -1 8.7 L-6 8.6Z');
-    surfaceGrain(c,face,-13,-11,27,24,.2);
-  }
+  const cheek=c.createRadialGradient(7,4,.4,7,4,6.6);
+  cheek.addColorStop(0,'#dfb590b0'); cheek.addColorStop(1,'#c5806700');
+  fill(c,cheek,face);
+  fill(c,ramp(c,0,4,1,13,['#64505200','#51353582']),
+    'M-6 7 Q1 6 6 8 Q9 10 10.1 9.2 L10 12 L6.8 12.2 Q3 11 -1 8.7 L-6 8.6Z');
+  surfaceGrain(c,face,-13,-11,27,24,.2);
   fill(c,'#68382f75','M-5 -5 Q4 -9 11 -5 L10.7 1 L6 .3 L3 5 L-1 4 L1 9 L-4 8Z');
-  if (!detail) fill(c,'#ffcc914f','M3 3 L9 1.3 L8 5 L5 7Z');
   line(c,'#fbc791',.56,'M10.8 2 L12.7 4 M8.4 8 Q10 8.3 10.7 8');
   line(c,'#6b3931',.63,'M10 5 L11.7 4.9 M7.8 7 Q9.2 6.6 11 7 M8 9 L9.5 9.1');
-  if(!back) {
-    fill(c,detail?'#dab99f':'#fff4dd','M5.6 .1 Q7.1 -.8 9.3 .25 Q7.9 1.7 5.6 .1Z');
-    oval(c,'#211b22',8+(detail?.gaze??0)*.45,.29,.84,detail ? .62 : .95);
-    if (!detail) oval(c,'#fff9de',8.36,-.02,.25,.25);
-    line(c,'#261c24',.64,'M5.2 .2 Q6.9 -.8 9.45 .1');
-    line(c,'#34211f',.98,'M4.2 -2 Q6.5 -2.8 9.3 -1.35');
-    line(c,'#914c35',.37,'M6 1.4 L8.8 1.8 M8.9 1.9 L9.1 3.7');
-    fill(c,'#34262a','M-11 -6 Q-13 1 -9 7 L-7.8 6 L-7.4 8 L-5.5 6 L-5 8 L-3.5 5 L1 4 L2 -1 L6 -5Z');
-  } else {
-    fill(c,ramp(c,-9,9,6,-2,['#1c1c26','#382830','#211f28']),
-      'M-11 -6 Q-13 0 -9 6.5 L-8 5.5 L-7 7.5 L-6 6.8 L-5.3 8 L-3 7.1 L-2.4 8.1 Q1 6.9 2 7.2 L4 5.3 L6 5 L8 -1 L9 -6Z');
-    line(c,'#bc766451',.53,'M-9 0 L-8 4 M-7 2 L-6 5 M-4 3 L-3.7 6 M0 3 L0 5');
-    line(c,'#412a29',.8,'M8.1 -1.5 L10.2 -1');
-    fill(c,'#f2dec2','M8.3 .2 L10.1 .15 L9.4 1.1Z');
-    oval(c,'#211a24',9.55,.42,.52,.64);
-  }
-  c.save();c.translate(back?5:0,2);
-  fill(c,ramp(c,-2,4,2,-3,skin),'M2 -2 Q.8 -4.6 -1 -3 Q-3 -2 -1.7 1 Q-1 4 .5 3 Q2 3 2 -2');
-  line(c,'#783f36',.56,'M-1 -1 Q.5 -3 1 -1 L-.1 .5 L.4 1.7'); c.restore();
+  fill(c,'#dab99f','M5.6 .1 Q7.1 -.8 9.3 .25 Q7.9 1.7 5.6 .1Z');
+  oval(c,'#211b22',8+detail.gaze*.78,.29+.3*detail.headPitch,.84,.62);
+  oval(c,'#fff9de9c',8.3+detail.gaze*.78,.06,.19,.18);
+  line(c,'#261c24',.64,'M5.2 .2 Q6.9 -.8 9.45 .1');
+  line(c,'#34211f',.98,'M4.2 -2 Q6.5 -2.8 9.3 -1.35');
+  line(c,'#914c35',.37,'M6 1.4 L8.8 1.8 M8.9 1.9 L9.1 3.7');
+  fill(c,'#34262a','M-11 -6 Q-13 1 -9 7 L-7.8 6 L-7.4 8 L-5.5 6 L-5 8 L-3.5 5 L1 4 L2 -1 L6 -5Z');
   // Shadow cast from the bill, and the narrow warm reflected edge on the brim.
   fill(c,'#25192956','M-8 -5 H12 L10 0 L4 -1 L-2 1Z');
-  const crown = helmet
-    ? 'M-12 2 C-17 -7 -12 -15 -4 -16 Q5 -18 11 -12 Q14 -9 13 -5 L9 -4 L6 -4 Q3 -4 3.1 2 Q4 9 -1 9.4 Q-5 9 -6 4.1Z'
-    : 'M-12 -1 Q-13 -9 -7 -12 Q-2 -15 5 -13 Q11 -12 12 -5 Q8 -5 4 -3 L-3 -1Z';
-  const fitted=helmet && accessory(c,kit===away ? 1 : 0);
+  const crown='M-12 2 C-17 -7 -12 -15 -4 -16 Q5 -18 11 -12 Q14 -9 13 -5 L9 -4 L6 -4 Q3 -4 3.1 2 Q4 9 -1 9.4 Q-5 9 -6 4.1Z';
+  // As the head turns toward the field, the ear guard overlaps the cheek.
+  const turn=detail.gaze;
+  c.translate(3.12*turn,-.53*turn); c.scale(1-.09*turn,1);
+  const fitted=accessory(c,0);
   if(fitted) {
     line(c,kit===scarlet?striped.trim:kit.trim,.89,'M-.2 8 Q1.7 11.4 6.4 12.1');
-  } else if(helmet) {
+  } else {
     // The grey/red kit has a navy batting helmet, but keeps the red field cap.
     const helmetColors = kit===scarlet ? striped.cap : kit.cap;
     fill(c,ramp(c,-3,-16,-8,7,helmetColors),crown);
-    if (detail) {
-      const reflected=c.createRadialGradient(-5,-12,1,-5,-12,14);
-      reflected.addColorStop(0,'#b3c6d66b'); reflected.addColorStop(1,'#a9c5d400');
-      fill(c,reflected,crown);
-      line(c,'#b5cad266',.54,'M-10 -10 Q-8 -13 -2 -13.8 M2 -14 L3.2 -13.9 M6 -12.5 L8 -11.2');
-      surfaceGrain(c,crown,-17,-18,34,28,.15);
-    } else {
-      fill(c,'#a1c2d444','M-12 -6 Q-10 -15 -.2 -15 Q8 -15 10 -10 Q2 -13 -1 -9 L-3 -7Z');
-      line(c,'#fff0c2d9',.65,'M-11 -10 Q-8 -14 -1 -14.6 M5 -14 L8 -12.5');
-    }
+    const reflected=c.createRadialGradient(-5,-12,1,-5,-12,14);
+    reflected.addColorStop(0,'#b3c6d66b'); reflected.addColorStop(1,'#a9c5d400');
+    fill(c,reflected,crown);
+    line(c,'#b5cad266',.54,'M-10 -10 Q-8 -13 -2 -13.8 M2 -14 L3.2 -13.9 M6 -12.5 L8 -11.2');
+    surfaceGrain(c,crown,-17,-18,34,28,.15);
     line(c,'#021428aa',1.2,'M-9 -7 L-6 -7 M-8 -4.6 L-5 -4.6 M-7 -2.4 L-5 -2.5');
     oval(c,'#9bb6cf55',-1,3.4,2.33,2.9,.16); oval(c,'#081423',-1,3.1,1.63,2.3,.16);
     line(c,kit===scarlet?striped.trim:kit.trim,.8,'M-1 9 Q1.7 11.4 6.4 12.1');
-  } else {
-    fill(c,ramp(c,0,-13,0,-1,kit.cap),crown);
-    line(c,'#b7ccde77',.46,'M-10 -9 Q-7 -12 -1 -13 M-1 -13 Q4 -11 5 -4 M-1 -13 Q-4 -8 -3 -2 M5 -13 Q9 -10 10 -5');
-    line(c,'#12233999',.8,'M-11 -2 Q-4 -2 5 -4');
-    fill(c,'#111c2d','M-8 -1 Q-6 -5 -2 -2 L-2 -1Z');
-    oval(c,kit.trim,-.5,-13.25,1.6,.75);
-    oval(c,'#181e26',-.7,-7.7,.63,.56);
   }
   if (kit===photoStripe) {
     c.save(); c.clip(path(crown));
-    photoBadge(c,7.85,helmet?-9.7:-8.6,helmet?.52:.44,helmet?.58:.46,'#fffefa',mirrored);
+    photoBadge(c,7.85,-9.7,.52,.58,'#fffefa',mirrored);
     c.restore();
   } else if (kit===striped || kit===scarlet) {
     c.save(); c.clip(path(crown));
-    c.transform(helmet ? .51 : .38,-.06,.06,helmet ? .61 : .48,helmet ? 8.6 : 7.7,helmet ? -9.4 : -8.7);
+    c.transform(.51,-.06,.06,.61,8.6,-9.4);
     if(mirrored) c.scale(-1,1);
     fill(c,'#fff7eb',crest); c.restore();
   }
@@ -353,7 +370,13 @@ function leg(c:C,p:Body,i:0|1,s:number,dir:number,kit:Kit,side=0) {
   line(c,kit===photoStripe?'#f7f6f761':'#fff5dd94',.51,'M-6 29 L2 33 M-7 32 Q-3 35 .2 35 M8 17 L8.3 23 M-8.7 10 Q-6 8 1 9');
   line(c,kit===photoStripe?'#393e563b':'#393e565e',.71,'M-8 36 Q-1 39 4 37 M3 25 Q5 24 9 21 M-4 5 L-8.6 8');
   c.restore();
+  // Rotate around the ankle, preserving the push-off stud's lever arm.
+  // The lead shoe foreshortens as it opens to the target and stays planted.
+  const pitcher='hand' in p;
+  const open=p.plant;
+  const length=i===0 ? (pitcher ? .77 : 1) : .95-.35*open;
   c.save(); c.translate(...foot); c.rotate(p.toes[i]); c.scale(dir*s,s);
+  c.transform(length, i===1 ? (pitcher && p.leadGround!==undefined ? -.075:.045)*open : 0,0,1,0,0);
   if(accessory(c,5)) { c.restore();return; }
   fill(c,ramp(c,0,-9,0,3,['#485662','#182737','#0b1420']),
     'M-7 1 Q-8 -4 -6 -9 L0 -8 L4 -10 Q9 -5 13 -4.2 Q20 -3 18 1.2 Q12 3 1 1.9 L-6 2Z');
@@ -397,6 +420,23 @@ const numerals = [
 function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photoFront=false,jersey=8) {
   const detail = 'detail' in p ? p.detail : undefined;
   const delivery = 'delivery' in p ? p.delivery : undefined;
+  // The sleeve rotates about the glenohumeral joint. Connect the shoulder
+  // cap to the collar and rib cage even at maximum abduction and tilt.
+  const [nx,ny]=p.neck;
+  for(const [x,y] of p.shoulders) {
+    const side=Math.max(-1,Math.min(1,(x-nx)/(4*s)));
+    const outer=x+side*7*s;
+    const rim=ny+3*s;
+    const armpit=nx+.36*(p.hip[0]-nx)+side*13*p.torso*s;
+    c.beginPath();
+    c.moveTo(nx,ny+2*s);
+    c.bezierCurveTo(nx+side*6*s,rim,nx+side*9*s,y-7*s,x,y-7*s);
+    c.quadraticCurveTo(outer,y-6*s,outer,y+4*s);
+    c.quadraticCurveTo(outer,y+8*s,armpit,ny+26*s);
+    c.lineTo(nx,ny+18*s);c.closePath();
+    c.fillStyle=ramp(c,x,y-7*s,armpit,ny+26*s,[kit.pants[2],kit.pants[1],kit.shade[1]]);
+    c.fill();
+  }
   const rot=Math.atan2(p.neck[0]-p.hip[0],p.hip[1]-p.neck[1]);
   c.save(); c.translate(...p.hip); c.rotate(rot);
   c.scale(s*p.torso, dist(p.neck,p.hip)/55);
@@ -496,9 +536,19 @@ function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photo
   if('grip' in p || photoFront) {
     // Roll front and back panels around the ribs, clipped to one silhouette.
     // The catcher's camera sees the chest before the stride, the number after.
-    const u = Math.min(1,Math.max(0,(p.turn-.08)/.88));
-    const back = photoFront ? 0 : visiting(kit) ? 1-u : u;
+    const facing=(p.shoulders[1][0]-p.shoulders[0][0])/(38*s);
+    const back = photoFront ? 0 : Math.max(0,Math.min(1,.5-.5*facing));
     c.save(); c.clip(path(shirt));
+    if(!photoFront) {
+      c.save();
+      c.globalAlpha*=1-Math.min(1,Math.abs(facing));
+      c.translate(18*(2*back-1),0);
+      fill(c,ramp(c,-17,-19,14,-28,['#31425300','#3646655e','#faf4ea35','#c1ccdb00']),
+        'M-17 -52 H15 V5 H-17Z');
+      line(c,'#23354d73',.64,'M-1 -45 Q-6 -31 -.8 -18 L0 .7');
+      line(c,'#fff9e7a6',.52,'M-.2 -45 Q-5.2 -31 0 -18 L.8 .7');
+      c.restore();
+    }
     if(back<1) {
       c.save(); c.translate(photoFront ? frontShift : 3+back*31,-1);
       if(photoFront) c.globalAlpha*=frontPanel.opacity;
@@ -546,7 +596,7 @@ function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photo
     // The home pitcher shows his back. Keep the number and use the team
     // insignia on the yoke rather than drawing the front placket backwards.
     c.save();
-    if(kit!==home) c.clip(path(shirt));
+    c.clip(path(shirt));
     const backPanel=pitcherJerseyProjection('chestYaw' in p ? p.chestYaw??0 : 0);
     c.globalAlpha*=backPanel.opacity;
     c.transform(backPanel.width,p.turn*.07,-p.turn*.08,1,backPanel.x,-1);
@@ -599,13 +649,14 @@ function torso(c:C,p:Body,s:number,kit:Kit,lighting:Light,mirrored:boolean,photo
     line(c,'#bac0cb54',.45,'M-18 .3 Q0 3.6 17.6 -.25');
     const loop=kit===striped || kit===photoStripe?'#e6e8ee':'#c2c5c8';
     line(c,loop,1.8,'M-13.9 .1 L-14.2 4.3 M12.5 0 L12.2 4.1');
-    if(photoFront || ('grip' in p && p.turn<.45)) {
+    if(photoFront || 'grip' in p) {
       c.save();
+      c.clip(path(belt));
       if(photoFront) {
         const yaw='hipYaw' in p ? p.hipYaw??frontYaw : frontYaw;
         c.translate(-Math.sin(yaw)*11,0);
         c.scale(.4+.6*Math.max(0,Math.cos(yaw)),1);
-      } else c.translate((mirrored?-1:1)*3+p.turn*25,0);
+      } else c.translate(4+p.turn*32,0);
       const buckle='M-3.8 1.2 H2.7 Q3.4 1.2 3.4 2 V4.9 Q3.4 5.6 2.7 5.6 H-3 Q-3.8 5.6 -3.8 4.8Z';
       fill(c,'#253144',buckle); line(c,'#aeb3bd',.66,buckle);
       line(c,kit===photoStripe?'#e8e8eabd':'#e8e8ea',.42,'M-3.35 1.6 L2.85 1.6 M-1 3.35 H2.9'); c.restore();
@@ -647,25 +698,26 @@ function arm(c:C,top:Point,elbow:Point,wrist:Point,s:number,kit:Kit,near:boolean
       line(c,kit.knit[0],.76,'M-4.4 21.7 Q0 23 4.35 21.4');
       line(c,kit.knit[2],.44,'M-4.05 20.6 Q.3 21.85 4.3 20.4');
       c.restore();
-  }
-  line(c,'#141e333a',.86,'M-3.1 3 Q0 4 3 1 M-2 9 L-1.2 17');
-  line(c,'#ffe5ba52',.62,'M2 6 Q4 10 1.3 20');
-  if(batter) {
-    fill(c,light(c,5,k,white,24),'M-4 20 Q.1 21.4 4 20 L4 26 H-4Z');
-    line(c,kit.trim,.82,'M-4 21 Q.1 22.3 4 21');
-  }
-  c.restore();
+    }
+    line(c,'#141e333a',.86,'M-3.1 3 Q0 4 3 1 M-2 9 L-1.2 17');
+    line(c,'#ffe5ba52',.62,'M2 6 Q4 10 1.3 20');
+    if(batter) {
+      fill(c,light(c,5,k,white,24),'M-4 20 Q.1 21.4 4 20 L4 26 H-4Z');
+      line(c,kit.trim,.82,'M-4 21 Q.1 22.3 4 21');
+    }
+    c.restore();
   }
   if(layer==='forearm') return;
-  k=bone(c,top,cuff,s*.9,17);
+  k=bone(c,top,cuff,s,17,.66);
+  c.scale(near?.94:.90,Math.min(1,17*s/dist(top,cuff)));
   const shell=kit===photoStripe
-    ? 'M-8.9 16.6 Q-7.6 12.3 -9 8.7 C-12.2 -.25 -11.8 -10.7 -5.15 -12.4 Q1.5 -14.3 6.5 -10.9 Q9.6 -7.3 8.85 5.9 L9.7 12.4 L8.7 17.1 Q-1.1 19.45 -8.9 16.6Z'
+    ? 'M-8.9 16.6 Q-7.6 12.3 -9 8.7 C-11.8 .3 -10.5 -7.2 -5.15 -8.52 Q1.5 -10.6 6.5 -7.15 Q9.6 -5.3 8.85 5.9 L9.7 12.4 L8.7 17.1 Q-1.1 19.45 -8.9 16.6Z'
     : uniformSleeves ? 'M-8.7 16.6 Q-7.4 12.7 -9.1 9.2 C-11.7 2.2 -10 -5.4 -5.4 -7.9 Q.5 -9.8 5.8 -7.45 Q10 -5.8 8.8 5.9 L10 12.4 L8.7 17.1 Q-1 19.5 -8.7 16.6Z'
     : 'M-9 15 L-8.7 10 C-13 1 -10 -6 -5 -8 Q2 -11 7 -7 Q10 -5 9 6 L10 10 L8.2 17 Q0 20 -9 17Z';
   cloth(c,kit,light(c,10,k,near?kit.pants:kit.shade),shell,'sleeve');
   c.save(); c.clip(path(shell));
   const capLight=c.createRadialGradient(2,-5,.7,2,-5,15);
-  capLight.addColorStop(0,'#fffdf059');capLight.addColorStop(.49,'#f2f6ff09');capLight.addColorStop(1,'#11284444');
+  capLight.addColorStop(0,'#fffdf033');capLight.addColorStop(.53,'#f2f6ff09');capLight.addColorStop(1,'#1128443d');
   fill(c,capLight,shell);
   line(c,'#ffffff94',.57,'M-9.2 -5.5 Q-4 -10.4 3 -8.5 M7.2 -6.6 Q10 -1 8.2 3.2');
   c.restore();
@@ -700,23 +752,19 @@ function arm(c:C,top:Point,elbow:Point,wrist:Point,s:number,kit:Kit,near:boolean
   c.restore();
 }
 
-function bat(c:C,p:BatPose,s:number,part:'all'|'barrel'|'handle'='all') {
+function bat(c:C,p:BatPose,s:number) {
   const n=dist(p.grip,p.tip)/s;
   c.save(); c.translate(...p.grip); c.rotate(p.bat); c.scale(s,s);
-  if(part!=='handle') {
-    c.save(); c.scale(n/80,1);
-    fill(c,ramp(c,0,3.6,0,-3.7,['#573523','#b47844','#deb174','#fff1c4','#cd8e4b']),
-      'M-1 -1.1 Q24 -.7 40 -2.5 Q48 -3.6 77 -3.6 Q80 -3.6 80 0 Q80 3.6 77 3.6 Q52 3.8 40 2.5 Q24 .7 -1 1.1Z');
-    line(c,'#fcf3cf85',.42,'M38 -1.3 Q52 -2 77 -1.95 M50 -.38 Q62 -.7 72 .24');
-    line(c,'#4d29184d',.28,'M14 -.55 Q31 .1 69 2.55 M49 -1.67 Q61 -2.39 77 -2.13');
-    line(c,'#7246256f',.44,'M35 -1.6 Q53 -2.5 74 -2.4 M34 .4 Q65 .1 78 1.6 M57 1 Q72 2 78 2');
-    line(c,'#65452d',.6,'M50 -2.9 V3 M52 -3 V3.1'); c.restore();
-  }
-  if(part!=='barrel') {
-    fill(c,'#212a38','M-12 -2.4 H-10 L-9 -1.4 H12 V1.4 H-9 L-10 2.4 H-12Z');
-    line(c,'#968772',.65,'M9 -1.5 L11 1.5 M11 -1.5 L12 1.5 M-7 -1.5 L-5 1.5');
-    line(c,'#d7b98e',.85,'M-11.2 -2.15 V2.1');
-  }
+  c.save(); c.scale(n/80,1);
+  fill(c,ramp(c,0,3.6,0,-3.7,['#573523','#b47844','#deb174','#fff1c4','#cd8e4b']),
+    'M-1 -1.1 Q24 -.7 40 -2.5 Q48 -3.6 77 -3.6 Q80 -3.6 80 0 Q80 3.6 77 3.6 Q52 3.8 40 2.5 Q24 .7 -1 1.1Z');
+  line(c,'#fcf3cf85',.42,'M38 -1.3 Q52 -2 77 -1.95 M50 -.38 Q62 -.7 72 .24');
+  line(c,'#4d29184d',.28,'M14 -.55 Q31 .1 69 2.55 M49 -1.67 Q61 -2.39 77 -2.13');
+  line(c,'#7246256f',.44,'M35 -1.6 Q53 -2.5 74 -2.4 M34 .4 Q65 .1 78 1.6 M57 1 Q72 2 78 2');
+  line(c,'#65452d',.6,'M50 -2.9 V3 M52 -3 V3.1'); c.restore();
+  fill(c,'#212a38','M-12 -2.4 H-10 L-9 -1.4 H12 V1.4 H-9 L-10 2.4 H-12Z');
+  line(c,'#968772',.65,'M9 -1.5 L11 1.5 M11 -1.5 L12 1.5 M-7 -1.5 L-5 1.5');
+  line(c,'#d7b98e',.85,'M-11.2 -2.15 V2.1');
   c.restore();
 }
 
@@ -732,8 +780,9 @@ function battingWrist(c:C,center:Point,elbow:Point,s:number,kit:Kit) {
   line(c,kit.trim,.72,'M3.45 -2.7 Q4.15 .5 3.4 2.96');
   c.restore();
 }
-function battingHand(c:C,center:Point,s:number,angle:number,kit:Kit,trail:boolean) {
+function battingHand(c:C,center:Point,s:number,angle:number,kit:Kit,trail:boolean,roll:number) {
   c.save(); c.translate(...center); c.rotate(angle); c.scale(s,trail?-s:s);
+  c.transform(1,0,.13-.25*roll,1-.14*Math.sin(Math.PI*roll),0,0);
   const mitt=trail
     ? 'M-3.48 3.6 Q-4.46 2.68 -4.0 -.9 L-3.76 -2.8 Q-3.34 -3.82 -2.26 -3.18 Q-1.67 -4.1 -.49 -3.47 Q.34 -4.13 1.37 -3.37 Q2.57 -3.83 3.38 -2.55 Q4.27 -.9 4.12 1.31 L3.56 2.98 Q2.1 4.05 -.72 4.17Z'
     : 'M-3.72 3.23 Q-4.32 2.13 -4.1 .53 L-3.88 -2.24 Q-3.31 -3.62 -2.36 -3.13 Q-1.75 -4.12 -.53 -3.47 Q.44 -4.21 1.40 -3.32 Q2.65 -3.81 3.52 -2.24 Q4.19 -.85 4.14 .86 L3.55 2.79 Q2.46 4.27 .36 4.28Z';
@@ -750,7 +799,18 @@ function mitt(c:C,p:PitchPose,s:number) {
   const face=p.gloveFace===undefined?1:.62+.38*p.gloveFace;
   const open=1-(p.delivery?.gloveClose??0);
   c.scale(s*face*(1+.12*open),s*(1-.09*open));
-  if(accessory(c,2+Math.round(2*(1-open)))) { c.restore();return; }
+  const frame=2+2*(1-open);
+  const from=Math.floor(frame);
+  if(accessory(c,from)) {
+    // Keep the leather in the hand as the web folds over. A hard atlas
+    // frame change can look like a second, smaller glove popping into view.
+    const f=frame-from;
+    if(f>0) {
+      c.globalAlpha*=f*f*(3-2*f);
+      accessory(c,from+1);
+    }
+    c.restore();return;
+  }
   fill(c,ramp(c,-9,7,8,-12,['#482525','#80442a','#bc7342','#e8a65b']),
     'M-5 11 Q-12 8 -13 -4 Q-13 -11 -10 -11 L-6 -7 L-5 -14 Q-4 -17 -1 -15 Q2 -17 4 -14 Q8 -15 8 -11 Q12 -11 12 -7 L11 1 Q8 10 3 11Z');
   fill(c,'#521f1c94','M-11 -7 L-5 -2 L-2 3 L5 3 L7 -5 L4 7 L-4 7Z');
@@ -765,8 +825,12 @@ function mitt(c:C,p:PitchPose,s:number) {
 function throwingHand(c:C,p:PitchPose,s:number,held:boolean) {
   c.save(); c.translate(...p.hand);
   const forearm = Math.atan2(p.hand[1]-p.elbows[0][1],p.hand[0]-p.elbows[0][0]);
-  const roll=p.delivery ? -.40*p.delivery.layback+.86*p.delivery.pronation : 0;
-  c.rotate(forearm+Math.PI*.5+roll); c.scale(s,s);
+  const extend=p.delivery?.extendFingers ?? 0;
+  const gather=p.delivery?.gather ?? 0;
+  const snap=extend*(p.delivery?.pronation??0);
+  const roll=p.delivery ? -.36*p.delivery.layback+.48*p.delivery.pronation+.56*snap : 0;
+  c.rotate(forearm+Math.PI*.5+(p.leadGround===undefined?roll:-roll));
+  c.scale(s,s*(1-.42*snap));
   fill(c,ramp(c,-5,2,5,-3,skin),'M-3 7 Q-6 3 -4 -2 L2 -3 L4 0 Q5 3 2.6 7Z');
   line(c,'#633828a3',.52,'M-3 4 Q.5 3 2 1 M-2 6 L2 5');
   if(held) {
@@ -774,20 +838,25 @@ function throwingHand(c:C,p:PitchPose,s:number,held:boolean) {
     g.addColorStop(0,'#fffcef');g.addColorStop(.66,'#eee7ce');g.addColorStop(1,'#aab2b6');
     oval(c,g,0,0,PITCHER_HAND_BALL_RADIUS,PITCHER_HAND_BALL_RADIUS);
     line(c,'#b0322e',.46,'M-2 -3 Q0 0 -2 3 M-2.4 -1 L-1 -.4 M-2 .3 L-.9 .6 M-2 1.4 L-1.2 1.9');
-    line(c,'#9e5b42',1.9,'M-2 5 L-4 1.5 L-3.4 -.6 M3 3 L3.5 -.8 L2 -2.4 M1 3 L1.4 -.8 L.7 -3');
-    line(c,'#f3b37d',1.28,'M-3.8 1.5 L-3.4 -.6 M3 3 L3.5 -.8 L2 -2.4 M1 3 L1.4 -.8 L.7 -3');
-    line(c,'#ffdeaa',.5,'M2 .6 L2 -1 L1 -3 M3.8 -.4 L2.6 -2.4');
-  } else {
-    // Finger extension at release gives way to a relaxed palm during deceleration.
-    const flex=1-(p.delivery?.pronation??1);
-    const fingers=`M-3 3 L-5 -.3 L${-5-flex} ${-2+flex}
-      M-3 1 Q-5 -3 -3 ${-5.7-1.1*flex}
-      M-1 1 Q-3 -3 0 ${-6.9-1.0*flex}
-      M1 1 Q.4 -4 2.4 ${-6.5-.8*flex}
-      M3 2 Q3.4 -2 4.6 ${-4.4-.6*flex}`;
-    line(c,'#a36247',1.66,fingers);
-    line(c,'#f0b387',.91,fingers);
   }
+  // Same knuckles in the grip, at release, and during deceleration.
+  // Draw the moving points directly so they never enter the static path cache.
+  const relax=held ? 0 : (1-gather)*(1-extend);
+  const span=1-.22*(p.delivery?.pronation??0);
+  c.scale(span,1);
+  c.beginPath();
+  c.moveTo(-2.6,4.4);
+  c.quadraticCurveTo(-4.8,2.7,-4.2-1.1*extend, .1-1.4*extend+relax);
+  for(let i=0;i<4;i++) {
+    const open=extend+relax;
+    const x=(.62+i*1.14)*(1-open)+(-2.37+i*1.62)*open;
+    const outer=Math.abs(i-1.5);
+    const tip=-3.8+outer*.93-extend*(3.3-outer*.24)-relax*(1.75-outer*.53);
+    c.moveTo(x,2.1+outer*.25);
+    c.quadraticCurveTo(x*1.14+.1,-1.4-extend,x*(.82+.54*extend+.26*relax)-.55*relax,tip);
+  }
+  c.strokeStyle='#995640'; c.lineWidth=1.89;c.stroke();
+  c.strokeStyle='#f2b584'; c.lineWidth=1.23;c.stroke();
   c.restore();
 }
 function contactShadow(c:C,point:Point,w:number,h:number,opacity:number) {
@@ -796,29 +865,58 @@ function contactShadow(c:C,point:Point,w:number,h:number,opacity:number) {
   g.addColorStop(0,'rgba(20,16,32,'+opacity+')');g.addColorStop(1,'#231a3300');
   c.fillStyle=g; c.fillRect(-1,-1,2,2); c.restore();
 }
+
+/** In each view the far shoe is a few centimetres higher on screen. */
+function shoeGround(p:Body,i:number,s:number,ground:number) {
+  if('grip' in p) return ground-s*(p.detail ? 8*i : 6*(1-i));
+  if(p.leadGround!==undefined) return i ? p.leadGround : 493;
+  return ground;
+}
+
+function toeLever(p:Body,i:number) {
+  return i ? 15*(.95-.35*p.plant) : 'grip' in p ? 15 : 11;
+}
 /** A low-angle shadow follows the actual skeleton, including the airborne heel
  * and bat. Keep the shadow separate from contact occlusion at the cleats. */
 function castShadow(c:C, p:Body, s:number, ground:number, direction:number) {
-  c.save();
-  c.translate(0,ground);
-  c.transform(1,0,direction*.54,-.14,0,0);
-  c.translate(0,-ground);
-  c.strokeStyle='#09132936'; c.lineCap='round';
-  const segment=(width:number,...points:Point[])=>{
-    c.lineWidth=width*s; c.beginPath();
-    for(const point of points) c.lineTo(...point);
-    c.stroke();
+  const hitter='grip' in p;
+  const elevation=.37;
+  const project=([x,y]:Point,floor=ground):Point=>[
+    x+direction*.49*(y-floor),(floor+.12*(floor-y))/elevation,
+  ];
+  // One silhouette with one opacity. Overlapping arms and legs used to
+  // leave dark doubled edges that flickered as the joints crossed.
+  c.save();c.scale(1,elevation);c.beginPath();
+  const segment=(a:Point,b:Point,r:number,q=r)=>{
+    const size=dist(a,b);
+    if(size<.01) return;
+    const x=(b[1]-a[1])*s/size,y=(a[0]-b[0])*s/size;
+    c.moveTo(a[0]+x*r,a[1]+y*r);
+    c.lineTo(b[0]+x*q,b[1]+y*q);
+    c.lineTo(b[0]-x*q,b[1]-y*q);
+    c.lineTo(a[0]-x*r,a[1]-y*r);
+    c.closePath();
+    c.moveTo(b[0]+q*s,b[1]); c.arc(...b,q*s,0,Math.PI*2);
   };
+  const hip=project(p.hip),neck=project(p.neck);
   for (const i of [0,1] as const) {
-    segment(12,p.feet[i],p.knees[i]);
-    segment(19,p.knees[i],[p.hip[0]+(i?1:-1)*7*s,p.hip[1]]);
-    const end = 'grip' in p ? p.grip : i===0 ? p.hand : p.glove;
-    segment(10,p.shoulders[i],p.elbows[i],end);
+    const floor=shoeGround(p,i,s,ground);
+    const foot=project(p.feet[i],floor);
+    const knee=project(p.knees[i],.63*floor+.37*ground);
+    segment(hip,knee,11,8);segment(knee,foot,7,4.4);
+    const toeLength=toeLever(p,i)*s*(hitter && !p.detail ? -1 : 1);
+    const toe=project(add(p.feet[i],toeLength*Math.cos(p.toes[i]),
+      2*s+toeLength*Math.sin(p.toes[i])),floor);
+    segment(foot,toe,4,3);
+    const elbow=project(p.elbows[i]);
+    segment(project(p.shoulders[i]),elbow,8,5);
+    segment(elbow,project(hitter?p.grip:i===0?p.hand:p.glove),5,4);
   }
-  segment(32,p.hip,p.neck);
-  segment(18,p.neck,p.head);
-  if('grip' in p) segment(4.2,p.grip,p.tip);
-  c.restore();
+  segment(hip,neck,16,18);
+  segment(neck,project(p.head),7,11);
+  if(hitter) segment(project(p.grip),project(p.tip),1,3);
+  c.fillStyle=ramp(c,p.hip[0],ground/elevation,p.hip[0]-s*90*direction,(ground+22*s)/elevation,['#0a162c31','#0e1a3010']);
+  c.fill();c.restore();
 }
 function lowerBody(c:C,p:Body,s:number,kit:Kit,dir:number,lighting:Light,ground?:number,side=0) {
   if(ground!==undefined) {
@@ -830,9 +928,12 @@ function lowerBody(c:C,p:Body,s:number,kit:Kit,dir:number,lighting:Light,ground?
     contactShadow(c,[0,0],64*s,8*s,.32);
     c.restore();
     for(const [i,[x,y]] of p.feet.entries()) {
-      const floor = 'grip' in p && i===1 ? ground-6*s : ground;
-      const lift=Math.max(0,(floor-y)/s-5);
-      if(lift<22) contactShadow(c,[x+s*dir*4,floor],20*s,3.6*s,.56-lift*.025);
+      const floor=shoeGround(p,i,s,ground);
+      const lever=toeLever(p,i);
+      const lift=Math.max(0,(floor-y)/s-lever*dir*Math.sin(p.toes[i])-5);
+      const pivot=Math.abs(Math.sin(p.toes[i]));
+      const toe=dir*(4+pivot*(lever-4))*Math.cos(p.toes[i]);
+      if(lift<22) contactShadow(c,[x+s*toe,floor],(20-9*pivot)*s,3.6*s,.56-lift*.025);
     }
   }
   c.save(); c.translate(...p.hip); c.scale(s*(1-.42*Math.abs(side)),s);
@@ -847,36 +948,63 @@ function lowerBody(c:C,p:Body,s:number,kit:Kit,dir:number,lighting:Light,ground?
       if(Math.abs(y-floor)<3) contactShadow(c,[x,floor+2],6,1.7,.33*weight);
     }
   }
-  const near = 'grip' in p && dir===1 ? 0 : 1;
+  // The pivot leg is nearest to the camera behind the pitcher and the
+  // stride leg is nearest to the batter. Do not reverse them at knee lift.
+  const near = ('grip' in p ? dir===1 : p.leadGround!==undefined) ? 0 : 1;
   leg(c,p,near?0:1,s,dir,kit,side); leg(c,p,near,s,dir,kit,side);
 }
-export function paintBatter(c:C,p:BatPose,opponent=false,arc=false,wrapped=false,uniform:UniformId='classic',mirrored=false,jersey=8) {
+/** Integrate a short exposure from the previous shaft to this one. The
+ * edge at the current position stays sharp. No screen-space path history. */
+function barrelSweep(c:C,p:BatPose,s:number) {
+  const from=p.shutter;
+  if(!from) return;
+  const travel=dist(from.tip,p.tip)/s;
+  if(travel<3) return;
+  const a=mix(from.grip,from.tip,.22), b=mix(p.grip,p.tip,.22);
+  c.save();
+  c.globalAlpha*=Math.min(1,(travel-3)/13);
+  c.fillStyle=ramp(c,...from.tip,...p.tip,['#f8db9b00','#ffe3a310','#ffdaa33b']);
+  c.beginPath();c.moveTo(...a);c.lineTo(...from.tip);c.lineTo(...p.tip);c.lineTo(...b);
+  c.closePath();c.fill();c.restore();
+}
+
+export function paintBatter(c:C,p:BatPose,opponent=false,uniform:UniformId='classic',mirrored=false,jersey=8,reducedMotion=false) {
   const s=opponent?1.14:1, kit=opponent?visitors(uniform):kits[uniform], dir=opponent?-1:1;
   c.save(); c.lineJoin=c.lineCap='round';
-  const lighting = opponent?BALLPARK_LIGHT.pitching:BALLPARK_LIGHT.batting;
+  const lighting=opponent?BALLPARK_LIGHT.pitching:BALLPARK_LIGHT.batting;
   castShadow(c,p,s,opponent?278:0,lighting.keyX*(mirrored?-1:1));
   lowerBody(c,p,s,kit,dir,lighting,opponent?278:0);
-  if(wrapped) bat(c,p,s,'barrel');
   const {trail,lead}=battingGripPoints(p.grip,p.bat,s);
-  // The far upper arm recedes behind the jersey, but its forearm crosses
-  // in front of the torso to reach the handle. The final cuffs bridge the
-  // grip even when the far arm briefly passes behind the helmet.
-  const farSide=opponent?0:1, nearSide=opponent?1:0, hands=[trail,lead] as const;
-  const limb=(i:number,near:boolean,layer:'all'|'upper'|'forearm'='all')=>
-    arm(c,p.shoulders[i],p.elbows[i],hands[i],s,kit,near,true,mirrored,layer);
-  limb(farSide,false,'upper');
-  torso(c,p,s,kit,lighting,mirrored,false,jersey);
-  limb(farSide,false,'forearm');
-  portrait(c,p,s,kit,true,dir,mirrored);
-  limb(nearSide,true);
-  if(arc) {
-    c.beginPath(); c.arc(...p.grip,dist(p.grip,p.tip)*.85,p.bat,p.bat+.43);
-    c.strokeStyle='#ffead441'; c.lineWidth=s*3; c.stroke();
+  const hands=[trail,lead] as const;
+  const near=opponent?1:0, far=opponent?0:1;
+  const limb=(i:0|1,layer:'upper'|'forearm')=>
+    arm(c,p.shoulders[i],p.elbows[i],hands[i],s,kit,i===near,true,mirrored,layer);
+  const swing=()=>{
+    if(!reducedMotion) barrelSweep(c,p,s);
+    bat(c,p,s);
+    for(const i of [far,near]) battingWrist(c,hands[i],p.elbows[i],s,kit);
+    for(const i of [far,near]) battingHand(c,hands[i],s,p.bat,kit,i===0,p.depth.roll);
+  };
+
+  // The lead elbow clears the chest before the wrists roll over. From
+  // behind the plate its forearm must already pass under the near sleeve
+  // at contact, even while the bat remains in front of the silhouette.
+  const behind=!opponent && p.depth.grip>0 && p.depth.roll>.035;
+  const farSide=behind || (!opponent && p.depth.grip>0 && p.depth.elbows[1]>.85*p.depth.shoulder);
+  limb(far,'upper');
+  if(farSide) limb(far,'forearm');
+  if(behind) {
+    limb(near,'forearm');
+    swing();
   }
-  bat(c,p,s,wrapped?'handle':'all');
-  // Both wrists and their fingers must stay visible on the same handle.
-  for(const i of [farSide,nearSide]) battingWrist(c,hands[i],p.elbows[i],s,kit);
-  for(const i of [farSide,nearSide]) battingHand(c,hands[i],s,p.bat,kit,i===0);
+  torso(c,p,s,kit,lighting,mirrored,false,jersey);
+  if(!farSide) limb(far,'forearm');
+  limb(near,'upper');
+  portrait(c,p,s,kit,dir,mirrored);
+  if(!behind) {
+    limb(near,'forearm');
+    swing();
+  }
   c.restore();
 }
 /** These two views look down the same pitching lane from opposite ends.
@@ -960,20 +1088,25 @@ export function paintPitcher(c:C,p:PitchPose,held:boolean,close=false,uniform:Un
   c.save(); c.lineJoin=c.lineCap='round';
   const lighting = close?BALLPARK_LIGHT.pitching:BALLPARK_LIGHT.batting;
   const depth=p.armDepth??1;
-  const gloveDepth=close?0:(p.gloveDepth??1);
   const closed=Math.sin(p.hipYaw ?? 0);
-  const shirtWidth=1-(close?.43:.48)*(1-Math.max(0,Math.cos(p.chestYaw??0)));
+  const shirtWidth=1-.32*(1-Math.max(0,Math.cos(p.chestYaw??0)));
   const shirtPose={...p,torso:p.torso*shirtWidth};
+  const folding=close && (p.delivery?.pronation??0)>.48;
+  const throwingLimb=(layer:'all'|'upper'|'forearm')=>
+    arm(c,p.shoulders[0],p.elbows[0],p.hand,s,kit,true,false,mirrored,layer);
   const throwArm=()=>{
-    arm(c,p.shoulders[0],p.elbows[0],p.hand,s,kit,true,false,mirrored);
+    // As viewed from behind, the fingers fold beyond the sleeve, never
+    // across its visible surface. Change order while the arm is extended.
+    throwingLimb(folding ? 'forearm' : 'all');
     throwingHand(c,p,s,held);
+    if(folding) throwingLimb('upper');
   };
   const gloveArm=()=>{
     arm(c,p.shoulders[1],p.elbows[1],p.glove,s,kit,!close,false,mirrored);
     mitt(c,p,s);
   };
   castShadow(c,p,s,close ? 491-32*(p.delivery?.brace??0) : 0,lighting.keyX*(mirrored?-1:1));
-  if(gloveDepth<1) gloveArm();
+  if(close) gloveArm();
   if(depth<1) throwArm();
   if(close) {
     const planted=p.delivery?.brace??0,trailLoad=p.delivery?.trailLoad??1;
@@ -997,13 +1130,19 @@ export function paintPitcher(c:C,p:PitchPose,held:boolean,close=false,uniform:Un
     c.save();
     if(depth<1) {
       c.beginPath();
-      const band = 30*s, sweep = (1-depth)*band*1.6;
+      const band = 30*s, sweep = (1-depth)*band*(close?1.24:1.6);
       const sideY=p.neck[1]-s*68, endY=p.hip[1]+s*65;
       if(close) {
-        c.moveTo(p.neck[0]-band+sweep,sideY);
+        // The sleeve remains visible on the outside of the shoulder as
+        // the forearm passes in front of the belt on the far side.
+        const shoulderEdge=p.neck[0]-band+sweep;
+        const beltEdge=p.hip[0]-band+sweep+13*s*(1-depth);
+        c.moveTo(shoulderEdge,sideY);
         c.lineTo(p.neck[0]+s*94,sideY);
         c.lineTo(p.hip[0]+s*94,endY);
-        c.lineTo(p.hip[0]-band+sweep,endY);
+        c.lineTo(beltEdge,endY);
+        c.lineTo(beltEdge,p.hip[1]);
+        c.lineTo(shoulderEdge,p.shoulders[0][1]-4*s);
       } else {
         // Viewed from home, the right arm is on the left of the screen.
         c.moveTo(p.neck[0]-s*115,sideY);
@@ -1017,18 +1156,19 @@ export function paintPitcher(c:C,p:PitchPose,held:boolean,close=false,uniform:Un
     throwArm();
     c.restore();
   }
-  if(!close && gloveDepth>0) {
+  if(!close) gloveArm();
+  else if(p.delivery && p.delivery.gather>0) {
+    // The glove slips behind the throwing arm when the hands separate.
+    // Keep the leather opaque on either side of that moving edge.
     c.save();
-    if(gloveDepth<1) {
-      const b=(.5-gloveDepth)*s*66, top=p.neck[1]-s*68, bottom=p.hip[1]+s*75;
+    if(p.delivery.gather<1) {
+      const edge=p.glove[0]+(1-2*p.delivery.gather)*19*s;
       c.beginPath();
-      c.moveTo(p.neck[0]+b,top);
-      c.lineTo(p.neck[0]+s*125,top);
-      c.lineTo(p.hip[0]+s*125,bottom);
-      c.lineTo(p.hip[0]+b,bottom);
-      c.closePath();c.clip();
+      c.ellipse(edge+48*s,p.glove[1],48*s,42*s,-.12,0,Math.PI*2);
+      c.clip();
     }
-    gloveArm();c.restore();
+    mitt(c,p,s);
+    c.restore();
   }
   c.restore();
 }

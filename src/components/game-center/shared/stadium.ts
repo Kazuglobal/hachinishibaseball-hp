@@ -1,4 +1,5 @@
 import { BASE_PATH } from './field-defense';
+import { prepareAthleteSheets } from './diamond-art';
 import { clamp } from './baseball-physics';
 import type { Venue } from './game-settings';
 
@@ -9,6 +10,13 @@ const backdrop = {
   backstop: ['night-backstop', 'pitch-backstop'],
   infield: ['night-infield', 'ballpark-skyline'],
 } as const;
+
+// A decoded WebP can still take a full frame to rasterize on its first
+// draw. Keep the outfield ready for the camera cut, scoped to its image.
+const panoramas = new WeakMap<HTMLImageElement, ImageBitmap>();
+export function fieldPanorama(image: HTMLImageElement) {
+  return panoramas.get(image) ?? image;
+}
 
 /** Share decoded sprites for one match, including its replay dialog. */
 export class ParkCache {
@@ -21,20 +29,26 @@ export class ParkCache {
     image.decoding = 'async';
     image.src = 'assets/images/game/' + name + '.webp';
     this.images.set(name, image);
+    const prepare = async () => {
+      if (name.startsWith('diamond-')) return prepareAthleteSheets(image);
+      if (backdrop.outfield.some(asset => asset === name) && typeof createImageBitmap === 'function') {
+        const bitmap = await createImageBitmap(image).catch(() => null);
+        if (bitmap) panoramas.set(image,bitmap);
+      }
+    };
+    // Start decoding on request, including both uniforms requested while
+    // picking the pitch. No frame waits for the background or sprite sheet.
+    if (image.decode) void image.decode().then(prepare).catch(()=>{ /* offline fallback */ });
+    else image.addEventListener('load',prepare,{once:true});
     return image;
   }
 
   /** Warm only the selected opening angle. A failed decode leaves the
    * normal canvas fallback in place without delaying the first pitch. */
-  prepare(venue:Venue, batting:boolean, defenseKit:string) {
+  prepare(venue:Venue, batting:boolean) {
     const angle=batting ? 'outfield' : 'backstop';
-    const assets=[backdrop[angle][venue==='night'?0:1],'player-gear',
-      batting ? 'diamond-'+defenseKit : 'plate-crew'];
-    if (batting || venue==='night') assets.push('ballpark-clay');
-    for(const name of assets) {
-      if (this.images.has(name)) continue;
-      this.get(name).decode?.().catch(()=>{ /* The venue is playable offline. */ });
-    }
+    this.get(backdrop[angle][venue==='night'?0:1]);
+    this.get('ballpark-clay');
   }
 }
 
@@ -102,7 +116,7 @@ export function stands(ctx: Context, image: HTMLImageElement | undefined, width:
   ctx.fillRect(-10, -10, width + 20, base + 12);
   if (image?.naturalWidth) {
     const cut = behindFence ? .797 : angle === 'outfield' ? .967 : 1;
-    ctx.drawImage(image, 0, 0, image.naturalWidth, image.naturalHeight * cut, x, y, w, h + 1);
+    ctx.drawImage(fieldPanorama(image), 0, 0, image.naturalWidth, image.naturalHeight * cut, x, y, w, h + 1);
     if (y > 0) {
       ctx.fillStyle = wash(ctx, -8, y + h * .13, '#041032', '#091f50', '#06154300');
       ctx.fillRect(-10, -10, width + 20, y + h * .13 + 11);
